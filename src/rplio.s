@@ -386,7 +386,31 @@ ot_file:
         str r0, [r11, #U_CX]    @ U_CX for now)
         movs r0, #0
         str r0, [r11, #U_GS]
-        addw r0, r11, #U_TMP    @ IFERR name RCL THEN DROP "" END ...
+        str r0, [r11, #U_LOADF]
+        ldr r0, [r11, #U_ISVAR]
+        cmp r0, #0
+        bne ot_rcl
+@ A file is read by ReadFile straight into the buffer: RCL would make a
+@ text of it first, and the buffer a second copy. Here its size first.
+        str r0, [r11, #U_TLEN]  @ (no room: only the size)
+        addw r0, r11, #U_NAME
+        movs r1, #0
+        movs r2, #0
+        addw r3, r11, #U_TLEN
+        rpl ReadFile
+        cmp r0, #0
+        bne ot_fnew
+        ldr r4, [r11, #U_TLEN]
+        movs r0, #1
+        str r0, [r11, #U_LOADF]
+        b ot_free
+ot_fnew:
+        ldr r0, =SRC_ERRMCLR    @ Not there (its message on the stack)
+        bl eval_lbl
+        b ot_newmsg
+ot_rcl:
+        addw r0, r11, #U_TMP    @ A variable: IFERR name RCL ... (no copy:
+                                @ RCL gives the variable's own text)
         ldr r1, =SRC_IFERR
         bl sb_lbl
         bl sb_name
@@ -401,6 +425,7 @@ ot_file:
         beq ot_loaded           @ text
         cmp r1, #2
         beq ot_nottext
+ot_newmsg:
         addw r0, r11, #U_MSGBUF @ "New file (message)"
         ldr r1, =STR_NEWFILE
         bl sb_lbl
@@ -427,6 +452,7 @@ ot_loaded:
         movs r1, #0
         bl pop_text
         mov r4, r1
+ot_free:
         ldr r0, =SRC_FREE       @ Free memory
         bl eval_lbl
         cmp r0, #0
@@ -434,7 +460,8 @@ ot_loaded:
         bl pop_int
         mov r5, r1
 @ Size: S_UNDO + undo log + text + room to type. Set aside first:
-@ RESERVE, and what building takes (about 1.5 times the text plus 8K).
+@ RESERVE, and what building takes (Assemble works on the buffer: its
+@ tables and output, about half the text plus 16K).
 @ Of the rest a quarter is room to type (SLACKMIN to SLACKMAX), the
 @ rest the undo log. The whole is at most SCRMAX (it is copied from the
 @ flash when pushed).
@@ -443,8 +470,8 @@ ot_loaded:
         movw r0, #S_UNDO
         subs r5, r5, r0
         subs r5, r5, r4         @ r5 = room after the text
-        add r1, r4, r4, lsr #1  @ What building needs
-        add r1, r1, #8192
+        lsr r1, r4, #1          @ What building needs
+        add r1, r1, #16384
         subs r6, r5, r1         @ r6 = the rest
         movw r0, #SLACKMIN + UNDOMIN
         cmp r6, r0
@@ -506,7 +533,27 @@ ot_size:
         str r1, [r11, #U_GE]
         movs r0, #0
         str r0, [r11, #U_GS]
-        ldr r0, =SRC_SWAP       @ (it is under the scratch)
+        ldr r0, [r11, #U_LOADF]
+        cmp r0, #0
+        beq ot_pop
+        str r4, [r11, #U_TLEN]  @ The file, read into the end of the
+        addw r0, r11, #U_NAME   @ buffer (the scratch is level 1)
+        movs r1, #1
+        ldr r2, [r11, #U_BUFOFF]
+        ldr r3, [r11, #U_GE]
+        add r2, r2, r3
+        addw r3, r11, #U_TLEN
+        rpl ReadFile
+        mov r6, r0
+        bl relocate
+        cmp r6, #0
+        bne ot_readerr
+        ldr r0, [r11, #U_TLEN]  @ (changed meanwhile?)
+        cmp r0, r4
+        bne ot_readerr
+        b ot_read
+ot_pop:
+        ldr r0, =SRC_SWAP       @ The text (it is under the scratch)
         bl eval_lbl
         ldr r0, [r11, #U_BUF]
         ldr r1, [r11, #U_GE]
@@ -515,6 +562,7 @@ ot_size:
         bl pop_text
         cmp r0, #0
         bne ot_lost
+ot_read:
         bl no_crlf              @ PC line ends: CR LF -> LF
         bl text_kind            @ RPL?
         ldr r0, [r11, #U_CX]    @ The cursor where it was
@@ -533,6 +581,12 @@ ot_size:
         bl now_ms
         str r0, [r11, #U_TKEY]
 ot_quiet:
+        pop {r4-r8, pc}
+ot_readerr:
+        ldr r0, =SRC_CLRERR
+        bl eval_lbl
+        ldr r0, =STR_READFAIL
+        bl abort_msg
         pop {r4-r8, pc}
 ot_badname:
         ldr r0, =STR_BADNAME
@@ -814,35 +868,36 @@ svf_done:
         pop {r4, pc}
 
 @ save_file: -> r0 = 0 if the file was stored (else a message is set)
-@    r4 depth   r5 cursor
+@ WriteFile writes it straight from the buffer (the gap moved to the end
+@ meanwhile): no copy of the text.
+@    r4 length   r5 cursor   r6 result
 save_file:
         push {r4-r6, lr}
-        rpl Depth
+        bl cursor
+        mov r5, r0
+        bl text_len
         mov r4, r0
-        bl push_all
-        cmp r0, #0
-        bne sf_nomem
-        addw r0, r11, #U_TMP    @ IFERR "name" STO 0 THEN errm 1 END
-        ldr r1, =SRC_IFERR
-        bl sb_lbl
-        bl sb_name
-        ldr r1, =SRC_STO01
-        bl sb_lbl
-        addw r0, r11, #U_TMP
-        bl eval_src
-        cmp r0, #0
-        bne sf_fail
-        bl pop_int
-        cmp r1, #0
+        bl move_gap
+        addw r0, r11, #U_NAME   @ (the scratch is level 1)
+        movs r1, #1
+        ldr r2, [r11, #U_BUFOFF]
+        mov r3, r4
+        rpl WriteFile
+        mov r6, r0
+        bl relocate
+        mov r0, r5
+        bl move_gap
+        cmp r6, #0
         bne sf_err
         movs r0, #0
         str r0, [r11, #U_DIRTY]
-        mov r0, r4
-        bl drop_to
-        movs r0, #0
         pop {r4-r6, pc}
 sf_err:
-        addw r0, r11, #U_MSGBUF @ The error message
+        rpl Depth
+        mov r4, r0
+        ldr r0, =SRC_ERRMCLR    @ The error message
+        bl eval_lbl
+        addw r0, r11, #U_MSGBUF
         movs r1, #63
         bl pop_text
         cmp r1, #63
@@ -853,15 +908,6 @@ sf_err:
         strb r2, [r0, r1]
         movs r0, #1
         str r0, [r11, #U_MSG]
-        b sf_out
-sf_fail:
-        ldr r0, =STR_SAVEFAIL
-        bl set_msg
-        b sf_out
-sf_nomem:
-        ldr r0, =STR_NOMEMSAVE
-        bl set_msg
-sf_out:
         mov r0, r4
         bl drop_to
         movs r0, #1
@@ -915,20 +961,48 @@ do_build:
         mov r5, r0
         movs r0, #0
         str r0, [r11, #U_BDIRTY]
-        bl push_all
-        cmp r0, #0
-        bne db_nomem
         ldr r0, [r11, #U_RPL]
         cmp r0, #0
-        ite eq
-        ldreq r0, =SRC_BUILD
-        ldrne r0, =SRC_BUILDRPL
+        bne db_rpl
+@ Assembly: Assemble works on the buffer itself (the gap moved to the
+@ end meanwhile), the error message comes in U_ERRMSG
+        bl cursor
+        mov r6, r0
+        bl text_len
+        str r0, [r11, #U_TLEN]
+        bl move_gap
+        movs r0, #0
+        strb r0, [r11, #U_ERRMSG]
+        movs r0, #1             @ (the scratch is level 1)
+        ldr r1, [r11, #U_BUFOFF]
+        ldr r2, [r11, #U_TLEN]
+        addw r3, r11, #U_ERRMSG
+        rpl Assemble
+        str r0, [r11, #U_TLEN]
+        bl relocate
+        mov r0, r6
+        bl move_gap
+        ldr r0, [r11, #U_TLEN]
+        cmp r0, #0
+        beq db_ok
+        ldrb r0, [r11, #U_ERRMSG]
+        cmp r0, #0
+        bne db_errmsg
+        ldr r0, =SRC_CLRERR     @ Not the source's error (no memory)
+        bl eval_lbl
+        b db_nomem
+db_rpl:
+        bl push_all             @ RPL: CompileToObject on a copy
+        cmp r0, #0
+        bne db_nomem
+        ldr r0, =SRC_BUILDRPL
         bl eval_lbl
         cmp r0, #0
         bne db_nomem
         bl pop_int
         cmp r1, #0
         bne db_err
+db_ok:
         movs r0, #1
         str r0, [r11, #U_BSTAT]
         movs r0, #0
@@ -944,6 +1018,7 @@ db_err:
         addw r0, r11, #U_ERRMSG
         movs r2, #0
         strb r2, [r0, r1]
+db_errmsg:
         movs r0, #2
         str r0, [r11, #U_BSTAT]
         bl error_line            @ "Line N" in it
@@ -1074,20 +1149,14 @@ rn_done:
 @ ----------------------------------------------------------------------------
 cmd_open:
         push {r4, lr}
-        movs r0, #0
-        strb r0, [r11, #U_PROMPT]
-        ldr r0, =STR_OPENP
-        movs r1, #0
-        bl prompt
-        cmp r0, #0
-        beq op_done
-        addw r0, r11, #U_PROMPT @ Nothing typed: the previous one
-        ldrb r0, [r0]
-        cmp r0, #0
-        bne op_new
-        addw r0, r11, #U_PROMPT
-        addw r1, r11, #U_PREV
-        bl sb_str
+        movs r0, #0             @ The Open list: files, the previous one,
+        strb r0, [r11, #U_PROMPT] @ the variables holding a text; the
+        str r0, [r11, #U_LFN]   @ name chosen or typed comes in U_PROMPT
+        str r0, [r11, #U_LFLT]
+        str r0, [r11, #U_LINS]
+        bl load_vars
+        movs r0, #3
+        bl list_run
 op_new:
         addw r0, r11, #U_PROMPT
         ldrb r0, [r0]
@@ -1202,6 +1271,76 @@ open_here:
 oh_done:
         add sp, sp, #CLIPSZ
         pop {r4-r6, pc}
+
+@ load_vars: the names of the variables holding a text, at S_POOL, each
+@ with a zero (TVARS, as a text: { A B } -> A, B)
+@    r4 depth   r5 names   r6 end of the text read
+load_vars:
+        push {r4-r6, lr}
+        movs r0, #0
+        str r0, [r11, #U_VPOOL]
+        rpl Depth
+        mov r4, r0
+        ldr r0, =SRC_TVARS
+        bl eval_lbl
+        cmp r0, #0
+        bne lv_done
+        ldr r5, [r11, #U_SCR]
+        movw r12, #S_POOL
+        add r5, r5, r12
+        mov r0, r5
+        movw r1, #POOLN - 1
+        bl pop_text
+        cmp r0, #0
+        bne lv_done
+        movw r2, #POOLN - 1
+        cmp r1, r2
+        it gt
+        movgt r1, r2
+        add r6, r5, r1
+        mov r2, r5              @ r2 = read, r3 = write
+        mov r3, r5
+lv_loop:
+        cmp r2, r6
+        bhs lv_end
+        ldrb r0, [r2], #1
+        cmp r0, #' '            @ Spaces, braces and quotes separate
+        bls lv_sep
+        cmp r0, #'{'
+        beq lv_sep
+        cmp r0, #'}'
+        beq lv_sep
+        cmp r0, #0x27
+        beq lv_sep
+        cmp r0, #0x22
+        beq lv_sep
+        strb r0, [r3], #1
+        b lv_loop
+lv_sep:
+        cmp r3, r5
+        beq lv_loop
+        ldrb r0, [r3, #-1]
+        cmp r0, #0
+        beq lv_loop
+        movs r0, #0
+        strb r0, [r3], #1
+        b lv_loop
+lv_end:
+        cmp r3, r5
+        beq lv_store
+        ldrb r0, [r3, #-1]
+        cmp r0, #0
+        beq lv_store
+        movs r0, #0
+        strb r0, [r3], #1
+lv_store:
+        sub r0, r3, r5
+        str r0, [r11, #U_VPOOL]
+lv_done:
+        mov r0, r4
+        bl drop_to
+        pop {r4-r6, pc}
+        .ltorg
 
 @ ----------------------------------------------------------------------------
 @  Quit. If the text changed: ENTER saves it, backspace does not,

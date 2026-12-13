@@ -440,8 +440,10 @@ CONDS:  .ascii "eqnecsccmiplvsvchilsgeltgtlealhslo"
 @ ============================================================================
 @  The items are 8-byte entries at S_LIST in the scratch: for the catalog
 @  its entry number, for the labels their position and line, for the
-@  help the line's offset in HELP_TXT. U_LFLT filters the catalog and the
-@  labels: only names starting with it (ignoring case).
+@  help the line's offset in HELP_TXT, for Open the offset of a variable's
+@  name at S_POOL (-1: files in DATA, -2: back to the previous one).
+@  U_LFLT filters the catalog, the labels and Open: only names starting
+@  with it (ignoring case).
 
         .equ LST_Y, 13          @ First item
         .equ LST_H, 11          @ Item height
@@ -534,7 +536,8 @@ cmd_help:
         pop {r4, pc}
 
 @ ----------------------------------------------------------------------------
-@  list_run: r0 = kind (0 catalog, 1 labels, 2 help): show the list and
+@  list_run: r0 = kind (0 catalog, 1 labels, 2 help, 3 open): show the
+@  list and
 @  act on the keys until ENTER or EXIT
 @ ----------------------------------------------------------------------------
 list_run:
@@ -664,7 +667,15 @@ lr_mode:
 lr_enter:
         ldr r0, [r11, #U_LN]
         cmp r0, #0
-        beq lr_done
+        bne lr_item
+        ldr r0, [r11, #U_LKIND] @ Open, nothing matches: the name typed
+        cmp r0, #3
+        bne lr_done
+        addw r0, r11, #U_PROMPT
+        addw r1, r11, #U_LFLT
+        bl sb_str
+        b lr_done
+lr_item:
         bl list_enter
 lr_done:
         str r5, [r11, #U_MODE]
@@ -681,6 +692,8 @@ list_enter:
         ldr r0, [r11, #U_LKIND]
         cmp r0, #1
         beq lse_label
+        cmp r0, #3
+        beq lse_open
         cmp r0, #0
         bne lse_done
         ldr r0, [r11, #U_LINS]  @ Catalog: insert the name (the rest of
@@ -713,6 +726,50 @@ lse_insert:
         bl le_ins_name
 lse_done:
         pop {r4-r6, pc}
+lse_open:                       @ Open: the name chosen goes in U_PROMPT
+        ldr r0, [r4]
+        adds r1, r0, #1
+        beq lse_files
+        adds r1, r0, #2
+        beq lse_back
+        ldr r1, [r11, #U_SCR]   @ A variable
+        movw r12, #S_POOL
+        add r1, r1, r12
+        add r1, r1, r0
+        addw r0, r11, #U_PROMPT
+        movs r2, #63
+lse_vcopy:
+        ldrb r3, [r1], #1
+        strb r3, [r0], #1
+        cmp r3, #0
+        beq lse_done
+        subs r2, #1
+        bne lse_vcopy
+        movs r3, #0
+        strb r3, [r0]
+        b lse_done
+lse_back:
+        addw r0, r11, #U_PROMPT @ The previous one
+        addw r1, r11, #U_PREV
+        bl sb_str
+        b lse_done
+lse_files:
+        ldr r12, [r11, #U_BASE] @ The system's file selection screen, in
+        ldr r0, =STR_OPENT      @ DATA, for .txt files
+        add r0, r0, r12
+        ldr r1, =STR_DATADIR
+        add r1, r1, r12
+        ldr r2, =STR_TXTEXT
+        add r2, r2, r12
+        addw r3, r11, #U_PROMPT
+        rpl SelectFile
+        cmp r0, #0
+        beq lse_fdone
+        movs r0, #0             @ (nothing chosen)
+        strb r0, [r11, #U_PROMPT]
+lse_fdone:
+        bl flush_keys
+        b lse_done
 
 @ le_ins_name: r0 = name, r6 = kind: insert what is not typed yet, and
 @ a space for kinds 0 and 1
@@ -795,6 +852,8 @@ list_items:
         beq li_labels
         cmp r0, #2
         beq li_help
+        cmp r0, #3
+        beq li_open
         movs r6, #0             @ Catalog: r6 = entry
 li_cat:
         movw r0, #CAT_N
@@ -889,6 +948,45 @@ li_end:
         str r5, [r11, #U_LN]
         add sp, sp, #24
         pop {r4-r8, r10, r11, pc}
+li_open:
+        ldr r0, [r11, #U_LFN]   @ Open: with nothing typed, the files and
+        cmp r0, #0              @ the previous one first
+        bne li_vars
+        mvn r0, #0
+        str r0, [r4], #8
+        adds r5, #1
+        addw r0, r11, #U_PREV
+        ldrb r0, [r0]
+        cmp r0, #0
+        beq li_vars
+        mvn r0, #1
+        str r0, [r4], #8
+        adds r5, #1
+li_vars:
+        ldr r6, [r11, #U_SCR]   @ then the variables: r6 = name, r7 = end,
+        movw r12, #S_POOL       @ r8 = the names' start
+        add r6, r6, r12
+        mov r8, r6
+        ldr r7, [r11, #U_VPOOL]
+        add r7, r7, r6
+li_vname:
+        cmp r6, r7
+        bhs li_end
+        mov r0, r6
+        bl prefix_ok
+        cmp r0, #0
+        beq li_vskip
+        sub r0, r6, r8
+        str r0, [r4], #8
+        adds r5, #1
+        movw r0, #LISTN / 2     @ (the items use the first half)
+        cmp r5, r0
+        bge li_end
+li_vskip:
+        ldrb r0, [r6], #1
+        cmp r0, #0
+        bne li_vskip
+        b li_vname
 
 @ li_after: r1 = position of a name, r10 = it -> r0 = 1 if it is
 @ defined there: name: or name = , or the name is .equ/.set and the
@@ -988,6 +1086,8 @@ list_draw:
         beq ld_tlab
         cmp r1, #2
         beq ld_thelp
+        cmp r1, #3
+        beq ld_topen
         ldr r1, =STR_CATALOG
         bl sb_lbl
         ldr r1, [r11, #U_LCAT]
@@ -998,6 +1098,10 @@ list_draw:
         b ld_tflt
 ld_tlab:
         ldr r1, =STR_LABELS
+        bl sb_lbl
+        b ld_tflt
+ld_topen:
+        ldr r1, =STR_OPENT
         bl sb_lbl
         b ld_tflt
 ld_thelp:
@@ -1134,6 +1238,8 @@ list_row:
         beq lw_label
         cmp r0, #2
         beq lw_help
+        cmp r0, #3
+        beq lw_open
         ldr r0, [r4]            @ Catalog: name, syntax at column 12
         bl cat_text
         mov r6, r1
@@ -1154,6 +1260,39 @@ lw_help:
         mov r1, r5
         ldr r2, [r4]
         bl draw_str
+        pop {r4-r6, pc}
+lw_open:
+        ldr r0, [r4]
+        adds r1, r0, #1
+        beq lw_files
+        adds r1, r0, #2
+        beq lw_back
+        ldr r2, [r11, #U_SCR]   @ A variable's name
+        movw r12, #S_POOL
+        add r2, r2, r12
+        add r2, r2, r0
+        movs r0, #2
+        mov r1, r5
+        bl draw_str
+        pop {r4-r6, pc}
+lw_files:
+        ldr r2, =STR_FILES
+        movs r0, #2
+        mov r1, r5
+        bl draw_lbl
+        pop {r4-r6, pc}
+lw_back:
+        sub sp, sp, #80         @ "Back to: name"
+        mov r0, sp
+        ldr r1, =STR_BACKTO
+        bl sb_lbl
+        addw r1, r11, #U_PREV
+        bl sb_str
+        movs r0, #2
+        mov r1, r5
+        mov r2, sp
+        bl draw_str
+        add sp, sp, #80
         pop {r4-r6, pc}
 lw_label:
         sub sp, sp, #24         @ Label: its name, its line on the right

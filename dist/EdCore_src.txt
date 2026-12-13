@@ -194,12 +194,16 @@
  .equ U_MENUH, 1216
  .equ U_UISZ, 1220
  .equ U_HEAVY, 1224
- .equ WORK, 1232
+ .equ U_LOADF, 1228
+ .equ U_VPOOL, 1232
+ .equ WORK, 1240
  .equ S_SIG, 0
  .equ S_CLIP, 16
  .equ CLIPSZ, 3072
  .equ S_LIST, S_CLIP + CLIPSZ
  .equ LISTN, 2048
+ .equ S_POOL, S_LIST + LISTN * 4
+ .equ POOLN, LISTN * 4
  .equ S_UNDO, S_LIST + LISTN * 8
  .equ UNDOMIN, 4096
  .equ SLACKMIN, 4096
@@ -260,6 +264,13 @@ model_set:
  str r0, [r1]
  bl read_args
  bl ui_metrics
+ ldr r0, [r9]
+ cmp r0, #2
+ bhs st_api
+ ldr r0, =STR_OLDAPI
+ bl abort_msg
+ b main_abort
+st_api:
  bl open_text
  ldr r0, [r11, #U_ABORT]
  cmp r0, #0
@@ -1434,8 +1445,9 @@ draw_lbl:
  add r2, r2, r12
  b draw_str
  .ltorg
-COLWS: .byte 32, 40, 48, 64, 0, 0, 0, 0
- .equ NCOLWS, 5
+COLWS: .byte 32, 40, 48, 64, 0, 16, 8, 0
+ .equ NCOLWS, 7
+ .equ MAXCOLS, 8
 layout:
  push {r4-r8, lr}
  ldr r0, [r11, #U_FONT]
@@ -1483,9 +1495,9 @@ layout:
  cmp r7, #1
  it lt
  movlt r7, #1
- cmp r7, #4
+ cmp r7, #MAXCOLS
  it gt
- movgt r7, #4
+ movgt r7, #MAXCOLS
 lo_cols:
  str r7, [r11, #L_NCOL]
  subs r0, r7, #1
@@ -4209,6 +4221,27 @@ ot_file:
  str r0, [r11, #U_CX]
  movs r0, #0
  str r0, [r11, #U_GS]
+ str r0, [r11, #U_LOADF]
+ ldr r0, [r11, #U_ISVAR]
+ cmp r0, #0
+ bne ot_rcl
+ str r0, [r11, #U_TLEN]
+ addw r0, r11, #U_NAME
+ movs r1, #0
+ movs r2, #0
+ addw r3, r11, #U_TLEN
+ rpl ReadFile
+ cmp r0, #0
+ bne ot_fnew
+ ldr r4, [r11, #U_TLEN]
+ movs r0, #1
+ str r0, [r11, #U_LOADF]
+ b ot_free
+ot_fnew:
+ ldr r0, =SRC_ERRMCLR
+ bl eval_lbl
+ b ot_newmsg
+ot_rcl:
  addw r0, r11, #U_TMP
  ldr r1, =SRC_IFERR
  bl sb_lbl
@@ -4224,6 +4257,7 @@ ot_file:
  beq ot_loaded
  cmp r1, #2
  beq ot_nottext
+ot_newmsg:
  addw r0, r11, #U_MSGBUF
  ldr r1, =STR_NEWFILE
  bl sb_lbl
@@ -4250,6 +4284,7 @@ ot_loaded:
  movs r1, #0
  bl pop_text
  mov r4, r1
+ot_free:
  ldr r0, =SRC_FREE
  bl eval_lbl
  cmp r0, #0
@@ -4261,8 +4296,8 @@ ot_loaded:
  movw r0, #S_UNDO
  subs r5, r5, r0
  subs r5, r5, r4
- add r1, r4, r4, lsr #1
- add r1, r1, #8192
+ lsr r1, r4, #1
+ add r1, r1, #16384
  subs r6, r5, r1
  movw r0, #SLACKMIN + UNDOMIN
  cmp r6, r0
@@ -4324,6 +4359,26 @@ ot_size:
  str r1, [r11, #U_GE]
  movs r0, #0
  str r0, [r11, #U_GS]
+ ldr r0, [r11, #U_LOADF]
+ cmp r0, #0
+ beq ot_pop
+ str r4, [r11, #U_TLEN]
+ addw r0, r11, #U_NAME
+ movs r1, #1
+ ldr r2, [r11, #U_BUFOFF]
+ ldr r3, [r11, #U_GE]
+ add r2, r2, r3
+ addw r3, r11, #U_TLEN
+ rpl ReadFile
+ mov r6, r0
+ bl relocate
+ cmp r6, #0
+ bne ot_readerr
+ ldr r0, [r11, #U_TLEN]
+ cmp r0, r4
+ bne ot_readerr
+ b ot_read
+ot_pop:
  ldr r0, =SRC_SWAP
  bl eval_lbl
  ldr r0, [r11, #U_BUF]
@@ -4333,6 +4388,7 @@ ot_size:
  bl pop_text
  cmp r0, #0
  bne ot_lost
+ot_read:
  bl no_crlf
  bl text_kind
  ldr r0, [r11, #U_CX]
@@ -4351,6 +4407,12 @@ ot_size:
  bl now_ms
  str r0, [r11, #U_TKEY]
 ot_quiet:
+ pop {r4-r8, pc}
+ot_readerr:
+ ldr r0, =SRC_CLRERR
+ bl eval_lbl
+ ldr r0, =STR_READFAIL
+ bl abort_msg
  pop {r4-r8, pc}
 ot_badname:
  ldr r0, =STR_BADNAME
@@ -4605,31 +4667,30 @@ svf_done:
  pop {r4, pc}
 save_file:
  push {r4-r6, lr}
- rpl Depth
+ bl cursor
+ mov r5, r0
+ bl text_len
  mov r4, r0
- bl push_all
- cmp r0, #0
- bne sf_nomem
- addw r0, r11, #U_TMP
- ldr r1, =SRC_IFERR
- bl sb_lbl
- bl sb_name
- ldr r1, =SRC_STO01
- bl sb_lbl
- addw r0, r11, #U_TMP
- bl eval_src
- cmp r0, #0
- bne sf_fail
- bl pop_int
- cmp r1, #0
+ bl move_gap
+ addw r0, r11, #U_NAME
+ movs r1, #1
+ ldr r2, [r11, #U_BUFOFF]
+ mov r3, r4
+ rpl WriteFile
+ mov r6, r0
+ bl relocate
+ mov r0, r5
+ bl move_gap
+ cmp r6, #0
  bne sf_err
  movs r0, #0
  str r0, [r11, #U_DIRTY]
- mov r0, r4
- bl drop_to
- movs r0, #0
  pop {r4-r6, pc}
 sf_err:
+ rpl Depth
+ mov r4, r0
+ ldr r0, =SRC_ERRMCLR
+ bl eval_lbl
  addw r0, r11, #U_MSGBUF
  movs r1, #63
  bl pop_text
@@ -4641,15 +4702,6 @@ sf_err:
  strb r2, [r0, r1]
  movs r0, #1
  str r0, [r11, #U_MSG]
- b sf_out
-sf_fail:
- ldr r0, =STR_SAVEFAIL
- bl set_msg
- b sf_out
-sf_nomem:
- ldr r0, =STR_NOMEMSAVE
- bl set_msg
-sf_out:
  mov r0, r4
  bl drop_to
  movs r0, #1
@@ -4693,20 +4745,46 @@ do_build:
  mov r5, r0
  movs r0, #0
  str r0, [r11, #U_BDIRTY]
+ ldr r0, [r11, #U_RPL]
+ cmp r0, #0
+ bne db_rpl
+ bl cursor
+ mov r6, r0
+ bl text_len
+ str r0, [r11, #U_TLEN]
+ bl move_gap
+ movs r0, #0
+ strb r0, [r11, #U_ERRMSG]
+ movs r0, #1
+ ldr r1, [r11, #U_BUFOFF]
+ ldr r2, [r11, #U_TLEN]
+ addw r3, r11, #U_ERRMSG
+ rpl Assemble
+ str r0, [r11, #U_TLEN]
+ bl relocate
+ mov r0, r6
+ bl move_gap
+ ldr r0, [r11, #U_TLEN]
+ cmp r0, #0
+ beq db_ok
+ ldrb r0, [r11, #U_ERRMSG]
+ cmp r0, #0
+ bne db_errmsg
+ ldr r0, =SRC_CLRERR
+ bl eval_lbl
+ b db_nomem
+db_rpl:
  bl push_all
  cmp r0, #0
  bne db_nomem
- ldr r0, [r11, #U_RPL]
- cmp r0, #0
- ite eq
- ldreq r0, =SRC_BUILD
- ldrne r0, =SRC_BUILDRPL
+ ldr r0, =SRC_BUILDRPL
  bl eval_lbl
  cmp r0, #0
  bne db_nomem
  bl pop_int
  cmp r1, #0
  bne db_err
+db_ok:
  movs r0, #1
  str r0, [r11, #U_BSTAT]
  movs r0, #0
@@ -4722,6 +4800,7 @@ db_err:
  addw r0, r11, #U_ERRMSG
  movs r2, #0
  strb r2, [r0, r1]
+db_errmsg:
  movs r0, #2
  str r0, [r11, #U_BSTAT]
  bl error_line
@@ -4842,18 +4921,12 @@ cmd_open:
  push {r4, lr}
  movs r0, #0
  strb r0, [r11, #U_PROMPT]
- ldr r0, =STR_OPENP
- movs r1, #0
- bl prompt
- cmp r0, #0
- beq op_done
- addw r0, r11, #U_PROMPT
- ldrb r0, [r0]
- cmp r0, #0
- bne op_new
- addw r0, r11, #U_PROMPT
- addw r1, r11, #U_PREV
- bl sb_str
+ str r0, [r11, #U_LFN]
+ str r0, [r11, #U_LFLT]
+ str r0, [r11, #U_LINS]
+ bl load_vars
+ movs r0, #3
+ bl list_run
 op_new:
  addw r0, r11, #U_PROMPT
  ldrb r0, [r0]
@@ -4964,6 +5037,72 @@ open_here:
 oh_done:
  add sp, sp, #CLIPSZ
  pop {r4-r6, pc}
+load_vars:
+ push {r4-r6, lr}
+ movs r0, #0
+ str r0, [r11, #U_VPOOL]
+ rpl Depth
+ mov r4, r0
+ ldr r0, =SRC_TVARS
+ bl eval_lbl
+ cmp r0, #0
+ bne lv_done
+ ldr r5, [r11, #U_SCR]
+ movw r12, #S_POOL
+ add r5, r5, r12
+ mov r0, r5
+ movw r1, #POOLN - 1
+ bl pop_text
+ cmp r0, #0
+ bne lv_done
+ movw r2, #POOLN - 1
+ cmp r1, r2
+ it gt
+ movgt r1, r2
+ add r6, r5, r1
+ mov r2, r5
+ mov r3, r5
+lv_loop:
+ cmp r2, r6
+ bhs lv_end
+ ldrb r0, [r2], #1
+ cmp r0, #' '
+ bls lv_sep
+ cmp r0, #'{'
+ beq lv_sep
+ cmp r0, #'}'
+ beq lv_sep
+ cmp r0, #0x27
+ beq lv_sep
+ cmp r0, #0x22
+ beq lv_sep
+ strb r0, [r3], #1
+ b lv_loop
+lv_sep:
+ cmp r3, r5
+ beq lv_loop
+ ldrb r0, [r3, #-1]
+ cmp r0, #0
+ beq lv_loop
+ movs r0, #0
+ strb r0, [r3], #1
+ b lv_loop
+lv_end:
+ cmp r3, r5
+ beq lv_store
+ ldrb r0, [r3, #-1]
+ cmp r0, #0
+ beq lv_store
+ movs r0, #0
+ strb r0, [r3], #1
+lv_store:
+ sub r0, r3, r5
+ str r0, [r11, #U_VPOOL]
+lv_done:
+ mov r0, r4
+ bl drop_to
+ pop {r4-r6, pc}
+ .ltorg
 cmd_quit:
  push {r4, lr}
  ldr r0, [r11, #U_DIRTY]
@@ -5772,7 +5911,15 @@ lr_mode:
 lr_enter:
  ldr r0, [r11, #U_LN]
  cmp r0, #0
- beq lr_done
+ bne lr_item
+ ldr r0, [r11, #U_LKIND]
+ cmp r0, #3
+ bne lr_done
+ addw r0, r11, #U_PROMPT
+ addw r1, r11, #U_LFLT
+ bl sb_str
+ b lr_done
+lr_item:
  bl list_enter
 lr_done:
  str r5, [r11, #U_MODE]
@@ -5787,6 +5934,8 @@ list_enter:
  ldr r0, [r11, #U_LKIND]
  cmp r0, #1
  beq lse_label
+ cmp r0, #3
+ beq lse_open
  cmp r0, #0
  bne lse_done
  ldr r0, [r11, #U_LINS]
@@ -5819,6 +5968,50 @@ lse_insert:
  bl le_ins_name
 lse_done:
  pop {r4-r6, pc}
+lse_open:
+ ldr r0, [r4]
+ adds r1, r0, #1
+ beq lse_files
+ adds r1, r0, #2
+ beq lse_back
+ ldr r1, [r11, #U_SCR]
+ movw r12, #S_POOL
+ add r1, r1, r12
+ add r1, r1, r0
+ addw r0, r11, #U_PROMPT
+ movs r2, #63
+lse_vcopy:
+ ldrb r3, [r1], #1
+ strb r3, [r0], #1
+ cmp r3, #0
+ beq lse_done
+ subs r2, #1
+ bne lse_vcopy
+ movs r3, #0
+ strb r3, [r0]
+ b lse_done
+lse_back:
+ addw r0, r11, #U_PROMPT
+ addw r1, r11, #U_PREV
+ bl sb_str
+ b lse_done
+lse_files:
+ ldr r12, [r11, #U_BASE]
+ ldr r0, =STR_OPENT
+ add r0, r0, r12
+ ldr r1, =STR_DATADIR
+ add r1, r1, r12
+ ldr r2, =STR_TXTEXT
+ add r2, r2, r12
+ addw r3, r11, #U_PROMPT
+ rpl SelectFile
+ cmp r0, #0
+ beq lse_fdone
+ movs r0, #0
+ strb r0, [r11, #U_PROMPT]
+lse_fdone:
+ bl flush_keys
+ b lse_done
 le_ins_name:
  push {r4-r6, lr}
  mov r4, r0
@@ -5892,6 +6085,8 @@ list_items:
  beq li_labels
  cmp r0, #2
  beq li_help
+ cmp r0, #3
+ beq li_open
  movs r6, #0
 li_cat:
  movw r0, #CAT_N
@@ -5986,6 +6181,45 @@ li_end:
  str r5, [r11, #U_LN]
  add sp, sp, #24
  pop {r4-r8, r10, r11, pc}
+li_open:
+ ldr r0, [r11, #U_LFN]
+ cmp r0, #0
+ bne li_vars
+ mvn r0, #0
+ str r0, [r4], #8
+ adds r5, #1
+ addw r0, r11, #U_PREV
+ ldrb r0, [r0]
+ cmp r0, #0
+ beq li_vars
+ mvn r0, #1
+ str r0, [r4], #8
+ adds r5, #1
+li_vars:
+ ldr r6, [r11, #U_SCR]
+ movw r12, #S_POOL
+ add r6, r6, r12
+ mov r8, r6
+ ldr r7, [r11, #U_VPOOL]
+ add r7, r7, r6
+li_vname:
+ cmp r6, r7
+ bhs li_end
+ mov r0, r6
+ bl prefix_ok
+ cmp r0, #0
+ beq li_vskip
+ sub r0, r6, r8
+ str r0, [r4], #8
+ adds r5, #1
+ movw r0, #LISTN / 2
+ cmp r5, r0
+ bge li_end
+li_vskip:
+ ldrb r0, [r6], #1
+ cmp r0, #0
+ bne li_vskip
+ b li_vname
 li_after:
  push {r4-r6, lr}
  mov r4, r1
@@ -6073,6 +6307,8 @@ list_draw:
  beq ld_tlab
  cmp r1, #2
  beq ld_thelp
+ cmp r1, #3
+ beq ld_topen
  ldr r1, =STR_CATALOG
  bl sb_lbl
  ldr r1, [r11, #U_LCAT]
@@ -6083,6 +6319,10 @@ list_draw:
  b ld_tflt
 ld_tlab:
  ldr r1, =STR_LABELS
+ bl sb_lbl
+ b ld_tflt
+ld_topen:
+ ldr r1, =STR_OPENT
  bl sb_lbl
  b ld_tflt
 ld_thelp:
@@ -6216,6 +6456,8 @@ list_row:
  beq lw_label
  cmp r0, #2
  beq lw_help
+ cmp r0, #3
+ beq lw_open
  ldr r0, [r4]
  bl cat_text
  mov r6, r1
@@ -6236,6 +6478,39 @@ lw_help:
  mov r1, r5
  ldr r2, [r4]
  bl draw_str
+ pop {r4-r6, pc}
+lw_open:
+ ldr r0, [r4]
+ adds r1, r0, #1
+ beq lw_files
+ adds r1, r0, #2
+ beq lw_back
+ ldr r2, [r11, #U_SCR]
+ movw r12, #S_POOL
+ add r2, r2, r12
+ add r2, r2, r0
+ movs r0, #2
+ mov r1, r5
+ bl draw_str
+ pop {r4-r6, pc}
+lw_files:
+ ldr r2, =STR_FILES
+ movs r0, #2
+ mov r1, r5
+ bl draw_lbl
+ pop {r4-r6, pc}
+lw_back:
+ sub sp, sp, #80
+ mov r0, sp
+ ldr r1, =STR_BACKTO
+ bl sb_lbl
+ addw r1, r11, #U_PREV
+ bl sb_str
+ movs r0, #2
+ mov r1, r5
+ mov r2, sp
+ bl draw_str
+ add sp, sp, #80
  pop {r4-r6, pc}
 lw_label:
  sub sp, sp, #24
@@ -6349,6 +6624,8 @@ STR_OPENP: .asciz "Open (name.txt or Name): "
 STR_LOST: .asciz "The text was lost in memory (sorry)"
 STR_BADNAME: .asciz "Use name.txt for a file, a name like Prog2 (no _ or space) for a variable"
 STR_NOMEMORY: .asciz "Not enough memory for this text"
+STR_READFAIL: .asciz "Could not read the file"
+STR_OLDAPI: .asciz "Ed needs a newer DB48x (native API 2)"
 STR_NEWFILE: .asciz "New file ("
 STR_NOTTEXT: .asciz "That variable is not a text: not opened"
 STR_CMDNAME: .asciz "That is the name of a command: choose another name"
@@ -6362,6 +6639,12 @@ STR_NOMEMEXIT: .asciz "Not enough memory to store it: save to a file"
 STR_ASKSAVE: .asciz "Save the changes?  ENTER yes   <- no   EXIT stay"
 STR_CATALOG: .asciz "Catalog: "
 STR_LABELS: .asciz "Labels"
+STR_OPENT: .asciz "Open"
+STR_FILES: .asciz "Files in DATA..."
+STR_BACKTO: .asciz "Back to: "
+STR_DATADIR: .asciz "/data"
+STR_TXTEXT: .asciz ".txt"
+SRC_TVARS: .asciz "\"\" TYPE TVARS ToText"
 STR_HELPT: .asciz "Keys (EXIT to leave)"
 STR_SPACE2: .asciz "   "
 STR_NL00: .asciz "\n0\n0"
@@ -6376,10 +6659,11 @@ STR_CATS: .asciz "all"
  .asciz "notes"
  .space 8
 SRC_CLRERR: .asciz "ClearError"
+SRC_ERRMCLR: .asciz "errm ClearError"
 SRC_DROP: .asciz "DROP"
 SRC_DUP: .asciz "DUP"
 SRC_SWAP: .asciz "SWAP"
-SRC_FREE: .asciz "FreeMemory"
+SRC_FREE: .asciz "GC DROP FreeMemory"
 SRC_ISTEXT: .asciz "IF DUP TYPE \"\" TYPE == THEN 1 ELSE 0 END"
 SRC_STATE: .ascii "IFERR 'EdState' RCL THEN DROP \"\" END "
  .asciz "IF DUP TYPE \"\" TYPE == NOT THEN DROP \"\" END"
@@ -6387,8 +6671,6 @@ SRC_IFERR: .asciz "IFERR "
 SRC_LOAD2: .ascii " RCL 0 THEN DROP errm 1 END "
  .asciz "IF OVER TYPE \"\" TYPE == NOT THEN DROP DROP 2 END"
 SRC_EMPTY: .asciz "\"\""
-SRC_STO01: .asciz " STO 0 THEN errm 1 END"
-SRC_BUILD: .asciz "IFERR ASM 0 THEN errm 1 END"
 SRC_BUILDRPL: .asciz "IFERR CompileToObject 0 THEN errm 1 END"
 SRC_QSTO: .asciz "' STO "
 SRC_STOSTATE: .asciz "'EdState' STO "

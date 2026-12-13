@@ -37,7 +37,7 @@ CODE, FB, STACK_TOP = 0x20100000, 0x201F0000, 0x20080000
 STUB0 = DMCP - 1
 API = ['Version', 'Depth', 'PushInteger', 'PopInteger', 'PushUnsigned',
        'PushReal', 'PopReal', 'PushFloat', 'PopFloat', 'PushText', 'PopText',
-       'Evaluate', 'Error', 'Interrupted']
+       'Evaluate', 'Error', 'Interrupted', 'ReadFile', 'WriteFile', 'Assemble', 'SelectFile']
 TABLE, ASTUB = 0x30001000, 0x30000000
 REAL = 4096                    # texts this big live in emulated memory
 
@@ -89,6 +89,7 @@ class Ed:
         for i in range(len(API)):
             mu.mem_write(ASTUB + 4 * i, b'\x70\x47\x00\xbf')
             mu.mem_write(TABLE + 4 * i, struct.pack('<I', (ASTUB + 4 * i) | 1))
+        mu.mem_write(TABLE, struct.pack('<I', 2))    # API version
         mu.hook_add(UC_HOOK_CODE, self.api, begin=ASTUB,
                     end=ASTUB + 4 * len(API) - 1)
         mu.mem_write(FB, b'\xff' * (52 * 241))
@@ -172,9 +173,61 @@ class Ed:
             except RplError as e:
                 self.errm = str(e)
                 res = 1
+        elif name == 'SelectFile':
+            res = 1                                 # (nothing chosen)
+        elif name in ('ReadFile', 'WriteFile', 'Assemble'):
+            res = self.api_buffer(mu, name, r0, r1)
         else:
             raise RuntimeError('unexpected API ' + name)
         mu.reg_write(UC_ARM_REG_R0, res)
+
+    def cstr(self, addr):
+        out = b''
+        while True:
+            c = bytes(self.mu.mem_read(addr + len(out), 1))
+            if c == b'\0':
+                return out.decode('utf-8')
+            out += c
+
+    def buffer_at(self, level, offset, length):
+        """Address of bytes in the text at a stack level (DB48x checks
+        the same things)"""
+        v = self.rpl[-level]
+        assert isinstance(v, Real) and offset + length <= v.size, (v, offset, length)
+        return v.addr + offset
+
+    def api_buffer(self, mu, name, r0, r1):
+        """ReadFile, WriteFile, Assemble: on a text on the stack"""
+        r2, r3 = mu.reg_read(UC_ARM_REG_R2), mu.reg_read(UC_ARM_REG_R3)
+        if name == 'ReadFile':
+            fname = self.cstr(r0)
+            if fname not in self.files:
+                self.errm = 'No such file or directory'
+                return 1
+            data = self.files[fname]
+            room = struct.unpack('<I', mu.mem_read(r3, 4))[0]
+            mu.mem_write(r3, struct.pack('<I', len(data)))
+            n = min(room, len(data))
+            if n:
+                mu.mem_write(self.buffer_at(r1, r2, n), data[:n])
+            return 0
+        if name == 'WriteFile':
+            self.files[self.cstr(r0)] = bytes(mu.mem_read(self.buffer_at(r1, r2, r3), r3))
+            return 0
+        self.gc()                                   # as DB48x does first
+        src = bytes(mu.mem_read(self.buffer_at(r0, r1, r2), r2))
+        with tempfile.TemporaryDirectory() as d:
+            open(d + '/s', 'wb').write(src)
+            r = subprocess.run([DB48ASM, d + '/s', d + '/o'],
+                               capture_output=True, text=True)
+        if r.returncode:
+            msg = r.stderr.strip().split('\n')[0].encode()[:63]
+            if r3:
+                mu.mem_write(r3, msg + b'\0')
+            else:
+                self.errm = msg.decode()
+            return 1
+        return 0
 
     def tokens(self, src):
         return re.findall(r'"[^"]*"|\'[^\']*\'|\S+', src)
@@ -252,6 +305,11 @@ class Ed:
                 st.append(self.free - used)
             elif t == 'errm':
                 st.append(self.errm.encode())
+            elif t == 'ClearError':
+                self.errm = ''
+            elif t == 'GC':
+                self.gc()
+                st.append(0)
             elif t == 'RCL':
                 n = st[-1]
                 if isinstance(n, bytes):

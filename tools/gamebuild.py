@@ -40,7 +40,8 @@ import tempfile
 # The source calls them with the pseudo-instruction  rpl Name.
 API = ['Version', 'Depth', 'PushInteger', 'PopInteger', 'PushUnsigned',
        'PushReal', 'PopReal', 'PushFloat', 'PopFloat', 'PushText', 'PopText',
-       'Evaluate', 'Error', 'Interrupted']
+       'Evaluate', 'Error', 'Interrupted', 'ReadFile', 'WriteFile', 'Assemble',
+       'SelectFile']
 
 
 class Game:

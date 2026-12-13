@@ -14,8 +14,9 @@
 @ starts with the line after the last line of column 1. How many columns
 @ depends on the font and the column width chosen (COLWS): as many as fit.
 
-COLWS:  .byte 32, 40, 48, 64, 0, 0, 0, 0 @ Column widths; 0 = whole screen
-        .equ NCOLWS, 5
+COLWS:  .byte 32, 40, 48, 64, 0, 16, 8, 0 @ Column widths; 0 = whole screen
+        .equ NCOLWS, 7
+        .equ MAXCOLS, 8
 
 @ ----------------------------------------------------------------------------
 @  layout: the L_ values for the font and the options
@@ -67,9 +68,9 @@ layout:
         cmp r7, #1
         it lt
         movlt r7, #1
-        cmp r7, #4
+        cmp r7, #MAXCOLS
         it gt
-        movgt r7, #4
+        movgt r7, #MAXCOLS
 lo_cols:
         str r7, [r11, #L_NCOL]
         subs r0, r7, #1         @ Column pixels: (400 - gaps) / columns

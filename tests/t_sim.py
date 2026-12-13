@@ -120,19 +120,55 @@ bad = [l for l in r.err.split('\n') if 'garbage below' in l or 'MOVED' in l or '
 check('no pin: Ed after a variable, nothing moves', not bad and r.out.strip().split('\n')[-1] == '0', '\n'.join(bad[:3]) + r.out)
 del os.environ['ED_NOPIN'], os.environ['ED_GCDBG']
 
-# 16. EXIT pressed while Ed's build runs (eval:33 types it into DB48x's
-# queue as the next Evaluate starts). At the counter positions where DB48x
-# sees it, the build is interrupted: Evaluate fails cleanly (Interrupted),
-# Ed clears the error, treats it as cancelled and gets the EXIT as a key.
-# Every position must end saved with a clean stack.
-bad, hit = [], 0
-for n in range(32):
+# 16. EXIT pressed while a build is pending or running. The build runs no
+# RPL (Assemble works on Ed's buffer), so nothing can interrupt it: the
+# EXIT waits in the queue (rkey:33 types it into DB48x's own queue) and
+# Ed reads it as a key (quit: it asks to save, ENTER saves). At every
+# counter position, the file must end saved and the stack clean.
+bad = []
+for n in range(0, 32, 4):
     pre = '« ' + ' '.join(['1 DROP'] * n) + ' »' if n else '« »'
-    r = run(['wait:1500', ENTER] + keys_for_text('x') + [EXIT, 'eval:33', 'wait:2500', ENTER, 'wait:2500'],
-            [pre + ' EVAL "a.txt" Ed', 'DEPTH'], {'a.txt': 'nop\n'}, trace=True)
-    hit += any('-> 1 Interrupted' in l for l in r.err.split('\n'))
+    r = run(['wait:1500', ENTER] + keys_for_text('x') + [EXIT, 'rkey:33', 'wait:2500', ENTER, 'wait:2500'],
+            [pre + ' EVAL "a.txt" Ed', 'DEPTH'], {'a.txt': 'nop\n'})
     if r.out.strip().split('\n')[-1:] != ['0'] or r.files.get('a.txt') != 'xnop\n':
         bad.append(n)
-check('EXIT during a build: cancelled cleanly', not bad and hit > 0, f'bad {bad} interrupted {hit}')
+check('EXIT during a build: saved, clean', not bad, f'bad {bad}')
+
+# 17. A big file with little memory: ReadFile, WriteFile and Assemble work
+# on Ed's buffer, so a file needs about its size, not twice. 145 KB opens,
+# builds and saves with about 238 KB free (it needed 341 KB to open).
+big, i = '', 0
+while len(big) < 145 * 1024:
+    big += SAMPLE.replace('start', f'start{i}').replace('loop', f'loop{i}') \
+                 .replace('step', f'step{i}').replace('COUNT', f'COUNT{i}')
+    i += 1
+r = run(['wait:4000', 'shot:big', ENTER] + keys_for_text('@') + [EXIT, K['STO'], 'wait:500', EXIT, 'wait:2000'],
+        ['"big.txt" Ed', 'DEPTH'], {'big.txt': big}, memory=340, trace=True)
+built = any('API 16' in l and l.endswith('-> 0') for l in r.err.split('\n'))
+check('big file, little memory: opens, builds, saves',
+      built and r.files.get('big.txt') == '@' + big and r.out.strip().split('\n')[-1] == '0',
+      r.out[-300:])
+
+# 18. Open: the list of files (the system's file selection screen) and
+# variables holding a text, filtered as typed. select:F answers the file
+# selection screen in the simulator. A number variable is not listed.
+RCL = K['RCL']
+setup = ['"nop" \'Prog\' STO', '"mov r0, r1" \'Loop\' STO', "3 'Count' STO"]
+files = {'a.txt': 'nop\n', 'b.txt': '@ file b\nnop\n'}
+cases = {
+    'list':     ([RCL, 'wait:300', 'shot:list', EXIT], 'a.txt'),
+    'variable': ([RCL, 'wait:300'] + keys_for_text('l') + [ENTER], 'Loop'),
+    'file':     ([RCL, 'wait:300', 'select:b.txt', ENTER], 'b.txt'),
+    'new':      ([RCL, 'wait:300'] + keys_for_text('newf.txt') + [ENTER], 'newf.txt'),
+    'cancel':   ([RCL, 'wait:300', 'select:', ENTER], 'a.txt'),
+}
+for name, (keys, want) in cases.items():
+    r = run(['wait:1500'] + keys + ['wait:1500', EXIT, 'wait:1500'],
+            setup + ['"a.txt" Ed', 'DEPTH', "'EdState' RCL"], files)
+    out = r.out.strip().split('\n')
+    check(f'open {name}: {want}, stack clean',
+          out[:1] == ['0'] and '"' + want + '\n' in r.out, r.out[-200:])
+    if name == 'list':
+        r.shots['list'].save(OUT + '/s18_open.png')
 
 print('FAILED:', fails if fails else 'none')

@@ -194,7 +194,9 @@
         .equ U_UISZ, 1220       @ Size of bars and menus: 0 large, 1 medium,
                                 @ 2 small
         .equ U_HEAVY, 1224      @ 1: every glyph one pixel wider (heavier)
-        .equ WORK, 1232
+        .equ U_LOADF, 1228      @ 1 while a file is read by ReadFile
+        .equ U_VPOOL, 1232      @ Bytes of variable names at S_POOL
+        .equ WORK, 1240
 
 @ The scratch text, from U_SCR
         .equ S_SIG, 0           @ 16 bytes: signature (see relocate)
@@ -202,6 +204,9 @@
         .equ CLIPSZ, 3072
         .equ S_LIST, S_CLIP + CLIPSZ @ List items (positions, indexes)
         .equ LISTN, 2048        @ items of 8 bytes
+        .equ S_POOL, S_LIST + LISTN * 4 @ Open list: the variable names
+        .equ POOLN, LISTN * 4   @ (the list's second half: its items
+                                @ use the first)
         .equ S_UNDO, S_LIST + LISTN * 8 @ Undo log: U_UNDOSZ bytes, as
                                 @ much as memory allows (the history
                                 @ goes back to the start if it fits)
@@ -273,6 +278,13 @@ model_set:
         str r0, [r1]
         bl read_args            @ The name at level 1 and EdState
         bl ui_metrics
+        ldr r0, [r9]            @ Native API 2 at least (ReadFile,
+        cmp r0, #2              @ WriteFile, Assemble)?
+        bhs st_api
+        ldr r0, =STR_OLDAPI
+        bl abort_msg
+        b main_abort
+st_api:
         bl open_text            @ Load it into the scratch
         ldr r0, [r11, #U_ABORT]
         cmp r0, #0

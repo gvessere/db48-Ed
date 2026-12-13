@@ -9,7 +9,7 @@ also edits RPL and any other text.
 - **Six font sizes**, all bold, from Tamzen 5×9 (80 columns × 24 lines)
   to Terminus 12×24, each in **two weights** (bold, and heavier: every
   stroke one pixel wider). When lines are short enough the text **flows
-  in 2 or 3 columns**, like a newspaper: the next column carries on where
+  in up to 8 columns**, like a newspaper: the next column carries on where
   the previous one ends, so the two smallest sizes show 32 to 48 lines
   at once.
 - **0, 1 or 3 rows of menus**, and a help line you can hide too. Bars and
@@ -44,8 +44,10 @@ also edits RPL and any other text.
 
 The DB48x build with the built-in assembler:
 [DB48X 0.10.0s](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
-(`built-in-assembler` branch of gvessere/db48x). It runs on the DM42n and
-DM32 and on the original DM42 (it finds out which at start).
+(`built-in-assembler` branch of gvessere/db48x), with native API 2
+(`ReadFile`, `WriteFile`, `Assemble`; `tools/db48x-patches/`). With an
+older firmware Ed says so and stops. It runs on the DM42n and DM32 and on
+the original DM42 (it finds out which at start).
 
 ## Install
 
@@ -95,12 +97,35 @@ yet opens empty with the message `New file (...)` on the help line (the
 reason DB48x gave, e.g. `No such file or directory`: if you expected the
 file to be there, check its folder and name), and is created when you
 save. Files written on a PC with CR LF line ends are read with LF only.
+File names must match the case of the name on the card: `prog.txt` and
+`Prog.TXT` are two different names.
+
+### Open (SHIFT F2, or RCL)
+
+Open shows a list:
+
+- `Files in DATA...` opens DB48x's own file screen on the DATA folder
+  (`.txt` files): pick a file with the arrows and ENTER, EXIT to cancel.
+- `Back to: name` returns to the previous file or variable.
+- Then the global variables of the current directory. Type letters to
+  narrow the list, ENTER to open the one selected. If nothing matches,
+  ENTER opens (or creates) the name you typed: `prog.txt` for a file,
+  `Prog` for a variable.
+
+The file screen needs a firmware with native API 2 (`SelectFile`).
 
 Files are saved in place at any time. A variable cannot be stored while
 native code runs (storing moves RPL objects, and the running code with
 them), so saving a variable leaves the editor, stores it, and comes back
 at once: you see the screen blink. Files are the better choice for big
 sources, and they are on the flash disk if anything goes wrong.
+
+Memory: a file is read, saved and assembled in place, in Ed's buffer
+(`ReadFile`, `WriteFile`, `Assemble`), so it needs about its size plus
+Ed (54 KB for the code, ~30 KB of tables and room) and what `ASM` needs
+to build it: a 145 KB file opens, builds and saves with 240 KB free. A
+variable is read without a copy too, but storing it on the way out needs
+a second copy of the text.
 
 `EdState` keeps the file name, cursor, font, menus and options between
 runs.
@@ -123,7 +148,7 @@ status bar shows `NAV`, or in EDIT `abc`, `ABC` (CAPS) or `123`.
 | LN | go to line | XEQ | build |
 | STO | save | RCL | open another file |
 | R↓ | build and run | SIN / COS | smaller / bigger font |
-| TAN | menus 1 → 3 → 0 | − | column width 32 / 40 / 48 / 64 / full |
+| TAN | menus 1 → 3 → 0 | − | column width 32 / 40 / 48 / 64 / full / 16 / 8 |
 | x≷y | copy line | +/− | cut line |
 | EEX | paste lines | ← | delete back |
 | ÷ / × | undo / redo | + | go to the build error |
@@ -225,19 +250,23 @@ syntax and description of the selected entry show at the bottom.
 
 ## How it works
 
-`EdCore` is about 47 KB of Thumb-2 code, assembled by GNU as on a PC or by
+`EdCore` is about 54 KB of Thumb-2 code and data, assembled by GNU as on a PC or by
 `ASM` on the calculator (the build checks both give a working program).
 The text is in a **gap buffer** inside a text object pushed on the RPL
 stack (the "scratch"), next to the undo log, clipboard and list area: native
 code cannot allocate memory, but the bytes of an object it pushed are its
 own. `ASM` collects garbage, which can move the scratch down; a signature
 in its header lets the editor find it again after each call that may
-allocate. Building pushes a copy of the text and evaluates
-`IFERR ASM 0 THEN errm 1 END`; the error comes back as `Line N: message`.
+allocate. Files are read and written straight into and from the buffer
+with the native API's `ReadFile` and `WriteFile`, and building calls
+`Assemble` on the buffer (the gap moved to the end first): no copy of the
+text. The error comes back as `Line N: message`. They take the buffer as
+a stack level and offset, not an address: DB48x resolves it after its
+own allocations, since those can move it.
 
 The sizes: the scratch gets the text, room to type (a quarter of what is
 free, 4–64 KB), and the undo log the rest, keeping aside what building
-needs (about 1.5× the text plus 8 KB) and 6 KB; 512 KB at most. When the
+needs (about half the text plus 16 KB) and 6 KB; 512 KB at most. When the
 room to type runs out, save and open the file again.
 
 `Ed` is the RPL loop around it: EdCore leaves 0 to quit, 1 to start
