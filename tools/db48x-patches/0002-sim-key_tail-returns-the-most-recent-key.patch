@@ -1,0 +1,31 @@
+From a27745827b7be8c6351816e4819c4367489f0aab Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 08:47:10 -0500
+Subject: [PATCH 2/3] sim: key_tail() returns the most recent key
+
+key_tail() is to return the most recent key in the buffer, as DMCP's
+does on the calculator: program::interrupted() checks it for EXIT. It
+returned the slot before the read position instead, i.e. the last key
+already taken. So the simulator did not see a single EXIT pressed while
+a program ran as EXIT: it popped it as an ordinary key, and only a
+second EXIT behind it halted the program.
+---
+ sim/dmcp.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/sim/dmcp.cpp b/sim/dmcp.cpp
+index 6adbc41..0cc6649 100644
+--- a/sim/dmcp.cpp
++++ b/sim/dmcp.cpp
+@@ -402,7 +402,7 @@ int key_tail()
+ {
+     if (keyrd != keywr)
+     {
+-        int key = keys[(keyrd + nkeys - 1) % nkeys];
++        int key = keys[(keywr + nkeys - 1) % nkeys];
+         return key;
+     }
+     return -1;
+-- 
+2.43.0
+

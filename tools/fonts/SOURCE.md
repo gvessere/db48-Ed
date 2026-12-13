@@ -1,0 +1,13 @@
+# Fonts
+
+Glyphs converted from BDF bitmap fonts of the
+[bitmap-fonts](https://github.com/Tecate/bitmap-fonts) compilation to the
+JSON read by `tools/gendata.py`. Ed uses the bold faces; the regular ones
+are kept for comparison.
+
+| Files | Font | Origin |
+|---|---|---|
+| `Ctrld10*.json`, `Ctrld13*.json` | CtrlD fixed 10 and 13, regular and bold | [ctrld-font](https://github.com/bjin/ctrld-font) by bjin, forked from [Dina](http://www.donationcoder.com/Software/Jibz/Dina/) by Jørgen Ibsen. See those projects for their terms. |
+| `Terminus16*.json`, `Terminus20*.json` | Terminus 4.39 `ter-u16`, `ter-u20`, normal and bold | Copyright (C) 2014 Dimitar Toshkov Zhekov, licensed under the SIL Open Font License, Version 1.1 |
+
+The 3x5 font (`tools/tinyfont.py`) was drawn for Ed.

@@ -1,0 +1,337 @@
+@ ============================================================================
+@  Ed - a text and assembly editor for DB48x / DB50x, in native ARM code
+@  by Gery Vessere & Claude
+@ ============================================================================
+@
+@  WHAT IT IS
+@  ----------
+@  A full-screen editor for the source of native programs (and RPL), with
+@  five font sizes, the text flowing in several columns when the lines
+@  are short enough, a catalog of every instruction ASM knows (syntax and
+@  a short description, also shown for the current line on the help
+@  line), building with ASM as you type (the error shown on its line),
+@  going to the label under the cursor and back, labels list, find,
+@  undo/redo, line cut/copy/paste, and 0, 1 or 3 rows of menus.
+@
+@  It edits a text file in the DATA folder ("prog.txt") or a global
+@  variable holding a text ("Prog"). See README.md for the keys.
+@
+@  HOW IT IS STARTED
+@  -----------------
+@  Two objects: EdCore (this program) and Ed, a small RPL loop:
+@     « IF DEPTH 0 == THEN "" ELSE IF DUP TYPE "" TYPE == NOT THEN ""
+@       END END WHILE EdCore DUP REPEAT IF 2 == THEN EVAL END "" END
+@       DROP »
+@  "prog.txt" Ed opens a file, "" Ed (or Ed alone) the last one.
+@  EdCore always finds a text at level 1: the name, or "" for the file of
+@  last time (kept in the variable EdState with the cursor and settings).
+@  When it ends it leaves a flag for the loop: 0 quit, 1 start again
+@  (after storing a variable, or to open another file), 2 run the object
+@  below the flag, then start again.
+@
+@  MEMORY
+@  ------
+@  DB48x runs native code from a copy at the end of its objects. New
+@  objects (pushed texts, results of Evaluate) go after it and cannot
+@  move it, but storing a variable moves everything, so STO of a variable
+@  is only done in the last tail call (exit). Storing a FILE does not
+@  move objects, so files are saved any time.
+@  The text is kept in a "scratch" text object pushed on the RPL stack:
+@  its bytes are our memory (header, undo log, clipboard, list area,
+@  then the gap buffer). A garbage collection (ASM does one) can move it
+@  down when garbage lies before it, so after every call that may
+@  allocate, relocate finds it again by the signature in its header.
+@
+@  Registers everywhere: r11 the work area on the stack (WORK bytes),
+@  r9 the DB48x API table (rpl Name calls go through it), r0-r3, r12, lr
+@  scratch, r4-r8, r10 saved by the routines that use them.
+@ ============================================================================
+
+        .syntax unified
+        .thumb
+
+@ DMCP entry points: offsets in the system library's function table
+        .equ DMCP_DM42N, 0x08000301 @ DMCP on the DM42n and DM32
+        .equ DMCP_DM42, 0x08000201 @ on the original DM42
+        .equ LCD_WRITE_LINE, 32
+        .equ LINE_ADDR, 40
+        .equ FORCED_REFRESH, 52
+        .equ KEY_EMPTY, 380
+        .equ KEY_POP, 392
+        .equ SYS_DELAY, 516
+        .equ CURRENT_MS, 524
+        .equ LCD_POWER_ON, 24
+        .equ LCD_POWER_OFF, 28
+        .equ RTC_WAKEUP_DELAY, 228
+        .equ SYS_TIMER_DISABLE, 500
+        .equ SYS_CRITICAL_START, 528
+        .equ SYS_CRITICAL_END, 532
+        .equ SYS_SLEEP, 536
+        .equ LCD_REFRESH_WAIT, 648
+        .equ SDB_DM42N, 0x20000000 @ DMCP system data (calc_state first)
+        .equ SDB_DM42, 0x10002000
+        .equ ST_RUNNING, 0x2
+        .equ ST_SUSPENDED, 0x4
+        .equ ST_OFF, 0x10
+        .equ ST_PGM_END, 0x200
+        .equ ST_CLK_WKUP_ENABLE, 0x400
+        .equ ST_CLK_WKUP_FLAG, 0x1000
+        .equ ST_POWER_CHANGE, 0x8000
+
+@ Key codes from key_pop (0 is a release)
+        .equ K_ENTER, 13
+        .equ K_BSP, 17
+        .equ K_UP, 18
+        .equ K_DOWN, 23
+        .equ K_SHIFT, 28
+        .equ K_EXIT, 33
+        .equ K_F1, 38
+        .equ K_F6, 43
+
+@ ----------------------------------------------------------------------------
+@  The work area, on the stack, at r11
+@ ----------------------------------------------------------------------------
+        .equ U_BASE, 0          @ Address of the code (labels are offsets)
+        .equ U_LCD, 4           @ Screen line 0
+        .equ U_DMCP, 8          @ DMCP of this calculator
+        .equ U_SDB, 12          @ DMCP system data of this calculator
+        .equ U_SCR, 16          @ Scratch text: its first byte
+        .equ U_SCRN, 20         @ and its size
+        .equ U_BUF, 24          @ Gap buffer (in the scratch)
+        .equ U_CAP, 28          @ and its size
+        .equ U_GS, 32           @ Gap start = the cursor
+        .equ U_GE, 36           @ Gap end: the text goes on from here
+        .equ U_TOP, 40          @ First line shown (a line start)
+        .equ U_GOAL, 44         @ Column wanted by up/down, -1 if none
+        .equ U_MODE, 48         @ 0 NAV, 1 EDIT
+        .equ U_NUM, 52          @ EDIT: 0 letters, 1 digits and symbols
+        .equ U_CAPS, 56         @ 1 for capitals
+        .equ U_SHIFT, 60        @ 0, 1 SHIFT, 2 SHIFT SHIFT
+        .equ U_FONT, 64         @ Text font 0..NFONTS-1
+        .equ U_MENUS, 68        @ Menu rows shown: 0, 1 or 3
+        .equ U_HELPL, 72        @ 1 to show the help line
+        .equ U_LNUM, 76         @ 1 to show line numbers
+        .equ U_AUTOB, 80        @ 1 to build when the keys stop
+        .equ U_COLW, 84         @ Column width choice (COLWS)
+        .equ U_DIRTY, 88        @ Changed since saved
+        .equ U_BDIRTY, 92       @ Changed since built
+        .equ U_ERRLINE, 96      @ Line of the build error, 0 if none
+        .equ U_BSTAT, 100       @ 0 not built, 1 ok, 2 error, 3 no memory
+        .equ U_ISVAR, 104       @ 1 for a variable, 0 for a file
+        .equ U_D0, 108          @ 1 if the name was given at level 1
+        .equ U_HN, 112          @ History: positions kept
+        .equ U_HPOS, 116        @ and where we are in it
+        .equ U_ULEN, 120        @ Undo log: bytes used
+        .equ U_UPOS, 124        @ and records done (redo after this)
+        .equ U_UMERGE, 128      @ 1 if typing may extend the last record
+        .equ U_CLEN, 132        @ Clipboard bytes
+        .equ U_LASTCMD, 136     @ Last command (cut/copy line accumulate)
+        .equ U_THISCMD, 140     @ Command being run
+        .equ U_HELD, 144        @ Key held down (repeats), 0 if none
+        .equ U_REPN, 148        @ 1 once the key repeats
+        .equ U_TKEY, 152        @ Time of the last key (ms)
+        .equ U_RPL, 156         @ 1 if the text is RPL (starts with «)
+        .equ U_CLKWK, 160       @ Clock wakeup bit when we started
+        .equ U_MSG, 164         @ 1 if U_MSGBUF holds a message to show
+        .equ U_EXIT, 168        @ Exit wanted: 0 no, 1 quit, 2 relaunch,
+                                @ 3 run, 4 quit without saving
+        .equ D_FW, 172          @ Drawing font: width, rows, glyphs
+        .equ D_GH, 176
+        .equ D_GLY, 180
+        .equ D_INK, 184         @ 0 black on white, 1 white on black
+        .equ L_FW, 188          @ Text layout: font width,
+        .equ L_FH, 192          @ line height,
+        .equ L_Y0, 196          @ top of the text,
+        .equ L_ROWS, 200        @ lines per column,
+        .equ L_NCOL, 204        @ columns,
+        .equ L_CCH, 208         @ characters per column,
+        .equ L_CPX, 212         @ column width in pixels (with gutter),
+        .equ L_GUT, 216         @ gutter characters (line numbers)
+        .equ L_YB, 220          @ bottom of the text area
+        .equ U_CURLN, 224       @ Line of the cursor (from 1)
+        .equ U_CURCOL, 228      @ Column of the cursor (tabs expanded)
+        .equ U_TOPLN, 232       @ Line number of U_TOP (from 1)
+        .equ U_CX, 236          @ Where the cursor was drawn (x, y),
+        .equ U_CY, 240          @ -1 if not
+        .equ U_FINDN, 244       @ Length of the text to find
+        .equ U_LN, 248          @ List: items,
+        .equ U_LSEL, 252        @ selected item,
+        .equ U_LTOP, 256        @ first item shown,
+        .equ U_LKIND, 260       @ 0 catalog, 1 labels, 2 help
+        .equ U_LCAT, 264        @ catalog category, 0 all
+        .equ U_LFN, 268         @ filter length
+        .equ U_LINS, 272        @ chars of the word before the cursor
+        .equ U_ABORT, 276       @ Fatal: show the message and quit
+        .equ U_PROMPTN, 280     @ Length of the prompt input
+        .equ U_BTIME, 284       @ How long the last build took (ms)
+        .equ U_LFLT, 288        @ List filter, 32 bytes
+        .equ U_ERRMSG, 320      @ Build error message, 64 bytes
+        .equ U_NAME, 384        @ File or variable name, 64 bytes
+        .equ U_PREV, 448        @ The previous one, 64 bytes
+        .equ U_FIND, 512        @ Text to find, 32 bytes
+        .equ U_PROMPT, 544      @ Prompt input, 64 bytes
+        .equ U_HIST, 608        @ History of positions: HISTN words
+        .equ HISTN, 32
+        .equ U_TMP, 736         @ Text being built, 320 bytes
+        .equ TMPN, 320
+        .equ U_MSGBUF, 1056     @ Message on the help line, 64 bytes
+        .equ U_TLEN, 1120       @ Length for PopText
+        .equ U_INT, 1124        @ Integer for PopInteger
+        .equ U_SHOWN, 1128      @ Lines drawn last time (for paging)
+        .equ U_OPENED, 1132     @ 1 if another file is opened (U_PROMPT)
+        .equ U_REPL, 1136       @ Replacement text, 32 bytes
+        .equ U_HILEN, 1168      @ Bytes shown inverted after the cursor
+                                @ (the text found), until the next key
+        .equ U_UNDOSZ, 1172     @ Size of the undo log
+        .equ U_BUFOFF, 1176     @ Where the gap buffer starts in the scratch
+        .equ U_UIF, 1184        @ Font of the bars, menus and lists
+        .equ U_UIH, 1188        @ and their row height (its line + 2)
+        .equ U_KQN, 1192        @ Keys taken from DMCP before an Evaluate
+        .equ U_KQ, 1196         @ (16 bytes), so that DB48x does not see them
+        .equ KQMAX, 16
+        .equ U_MENUF, 1212      @ Font of the menus
+        .equ U_MENUH, 1216      @ and their row height
+        .equ U_UISZ, 1220       @ Size of bars and menus: 0 large, 1 medium,
+                                @ 2 small
+        .equ WORK, 1224
+
+@ The scratch text, from U_SCR
+        .equ S_SIG, 0           @ 16 bytes: signature (see relocate)
+        .equ S_CLIP, 16         @ Clipboard
+        .equ CLIPSZ, 3072
+        .equ S_LIST, S_CLIP + CLIPSZ @ List items (positions, indexes)
+        .equ LISTN, 2048        @ items of 8 bytes
+        .equ S_UNDO, S_LIST + LISTN * 8 @ Undo log: U_UNDOSZ bytes, as
+                                @ much as memory allows (the history
+                                @ goes back to the start if it fits)
+        .equ UNDOMIN, 4096      @ (at least)
+                                @ then the gap buffer, at U_BUFOFF
+        .equ SLACKMIN, 4096     @ Room to type at least this much
+        .equ SLACKMAX, 65536    @ and at most this much more
+        .equ SCRMAX, 0x80000    @ Scratch size at most (512K)
+        .equ RESERVE, 6144      @ RPL memory always left free
+
+@ Screen. The status bar, the help line, a row of menus and a list item
+@ are U_UIH high: the bar font's line + 2 (18 with Terminus 16, the
+@ default, as big as DB48x's own; 13 with the small 6x10).
+        .equ GAP, 7             @ Between columns
+        .equ UIBIG, 3           @ Bar fonts: Terminus 16 (default)
+        .equ UISMALL, 1         @ or Ctrld 10
+
+@ ----------------------------------------------------------------------------
+@  Entry point: r0 = r9 = native API table, lr = DB48x
+@ ----------------------------------------------------------------------------
+start:
+        push {r3-r11, lr}
+        sub sp, sp, #WORK
+        mov r11, sp
+        mov r0, r11             @ Clear the work area
+        movw r1, #WORK
+        movs r2, #0
+st_clear:
+        subs r1, #4
+        str r2, [r0, r1]
+        bne st_clear
+        adr r0, here            @ Labels are offsets from the start:
+        ldr r1, =here           @ real address of here - its offset
+        subs r0, r0, r1         @ = address of offset 0
+        str r0, [r11, #U_BASE]
+        b here
+        .align 2
+here:
+        ldr r0, =0xE000ED00     @ Which calculator? CPUID: Cortex-M4
+        ldr r0, [r0]            @ (part 0xC24) is the original DM42,
+        ubfx r0, r0, #4, #12    @ the DM42n and DM32 are Cortex-M33
+        movw r1, #0xC24
+        cmp r0, r1
+        ldr r0, =DMCP_DM42N
+        ldr r1, =SDB_DM42N
+        bne model_set
+        ldr r0, =DMCP_DM42
+        ldr r1, =SDB_DM42
+model_set:
+        str r0, [r11, #U_DMCP]
+        str r1, [r11, #U_SDB]
+        movs r0, #0
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #LINE_ADDR
+        blx r3
+        str r0, [r11, #U_LCD]
+        mvn r0, #0
+        str r0, [r11, #U_GOAL]
+        movs r0, #1             @ Defaults (EdState may change them)
+        str r0, [r11, #U_FONT]
+        str r0, [r11, #U_MENUS]
+        str r0, [r11, #U_HELPL]
+        str r0, [r11, #U_AUTOB]
+        ldr r1, [r11, #U_SDB]   @ No clock wakeups while we run
+        ldr r0, [r1]
+        and r2, r0, #ST_CLK_WKUP_ENABLE
+        str r2, [r11, #U_CLKWK]
+        bic r0, r0, #ST_CLK_WKUP_ENABLE
+        str r0, [r1]
+        bl read_args            @ The name at level 1 and EdState
+        bl ui_metrics
+        bl open_text            @ Load it into the scratch
+        ldr r0, [r11, #U_ABORT]
+        cmp r0, #0
+        bne main_abort
+        ldr r0, [r11, #U_EXIT]  @ (no name given, none typed)
+        cmp r0, #0
+        bne main_exit
+        bl flush_keys
+
+@ The main loop: draw, wait for a key (or build when they stop), act
+main_loop:
+        bl render
+main_wait:
+        bl wait_key             @ r0 = key, 0 if it is time to build
+        cmp r0, #0
+        bne main_key
+        bl do_build
+        b main_loop
+main_key:
+        mov r4, r0
+        movs r0, #0             @ A message lasts until the next key, and
+        str r0, [r11, #U_MSG]   @ so does the text found
+        str r0, [r11, #U_HILEN]
+        mov r0, r4
+        bl dispatch
+        ldr r0, [r11, #U_ABORT]
+        cmp r0, #0
+        bne main_abort
+        ldr r0, [r11, #U_EXIT]
+        cmp r0, #0
+        beq main_loop
+        bl prepare_exit         @ Push what is to be stored, if memory
+        cmp r0, #0              @ allows: else stay
+        beq main_loop
+        b main_exit
+
+@ Something went wrong that we cannot go on with (no memory, the scratch
+@ lost): show the message, wait for a key, quit without storing anything
+main_abort:
+        bl render_abort
+        bl wait_key_plain
+        movs r0, #4
+        str r0, [r11, #U_EXIT]
+
+@ Quitting. Everything we pushed is dropped and the exit command is
+@ evaluated as a tail call (see exit_command in rplio.s): it stores what
+@ must be stored and leaves the flag for the Ed loop.
+main_exit:
+        bl quiet_keys           @ Keys still coming (EXIT tapped several
+                                @ times to leave) must not reach RPL
+        bl clear_screen
+        bl refresh
+        ldr r1, [r11, #U_SDB]   @ Clock wakeups as they were
+        ldr r0, [r1]
+        ldr r2, [r11, #U_CLKWK]
+        orr r0, r0, r2
+        str r0, [r1]
+        bl exit_command         @ r0, r1 = source to evaluate, length
+        ldr r12, [r9, #Evaluate]
+        add sp, sp, #WORK
+        pop {r3-r11, lr}
+        bx r12                  @ Evaluate returns to DB48x directly
+        .ltorg

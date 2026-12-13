@@ -1,0 +1,19 @@
+@ Blink: a small test program
+        .syntax unified
+        .thumb
+start:
+        push {r4, lr}
+        movs r4, #10
+loop:
+        bl step
+        subs r4, #1
+        bne loop
+        movs r0, #0
+        pop {r4, pc}
+
+step:
+        ldr r0, =COUNT
+        adds r0, #1
+        bx lr
+        .ltorg
+        .equ COUNT, 42

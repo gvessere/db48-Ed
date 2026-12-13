@@ -1,0 +1,157 @@
+From a8bcd3b4ebeabaa984cffd98e543b72931b263c3 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 08:47:10 -0500
+Subject: [PATCH 3/3] native: EXIT during Evaluate fails it cleanly
+
+EXIT pressed while RPL called by native code runs halts that RPL, as it
+halts a program at the top level: the rest of it stays on the return
+stack. api_evaluate then reported success, and since nothing continues
+the rest but the caller's own run loop, it ran later, after the native
+code had gone on as if it had all run: stray objects on the stack and
+odd errors.
+
+When the native code goes on after Evaluate, drop the rest and fail
+with "Interrupted": the native code deals with it, and the EXIT key is
+left in the queue for it. When the call is a tail call (the native code
+jumped to Evaluate as its last act, so Evaluate returns for it), the
+rest runs next as before, as if the native code had ended with it: an
+editor storing its variables on the way out must not lose them. The
+return address tells the two apart: inside the running copy of the code
+for a call, outside for a tail call.
+
+In the simulator, eval:N in the key script types key N into DB48x's
+queue as the next Evaluate starts, to test this.
+---
+ src/code.cc      | 42 +++++++++++++++++++++++++++++++++++++++---
+ src/native-sim.h | 17 +++++++++++++++--
+ 2 files changed, 54 insertions(+), 5 deletions(-)
+
+diff --git a/src/code.cc b/src/code.cc
+index 9c0b693..bfc84d2 100644
+--- a/src/code.cc
++++ b/src/code.cc
+@@ -341,10 +341,23 @@ static int api_pop_text(char *buffer, size_t *len)
+ }
+ 
+ 
+-static int api_evaluate(const char *source, size_t len)
++// The copy of the innermost native code running, to tell its calls to
++// Evaluate (the code goes on after it) from a tail call (it jumped to
++// Evaluate as its last act, Evaluate returns for it)
++static byte_p native_running_lo = nullptr;
++static byte_p native_running_hi = nullptr;
++
++
++static int evaluate_for_native(const char *source, size_t len, bool tail)
+ // ----------------------------------------------------------------------------
+-//   Parse and evaluate RPL source code, e.g. "DUP *"
++//   Parse and evaluate RPL source code for native code
+ // ----------------------------------------------------------------------------
++//   EXIT while it runs halts it: the rest of it stays on the return stack,
++//   as for a program halted at the top level, and nothing continues it but
++//   the caller's own run loop. For a tail call that is right: the rest runs
++//   next, as if the native code had ended with it. Otherwise the native
++//   code goes on as if all of it had run, and the rest runs later, after
++//   the native code is done: drop the rest, and say it was interrupted.
+ {
+     program_g cmds = program::parse(utf8(source), len);
+     if (!cmds)
+@@ -353,8 +366,29 @@ static int api_evaluate(const char *source, size_t len)
+             rt.syntax_error();
+         return 1;
+     }
++    size_t depth = rt.call_depth();
+     save<bool> no_halt(program::halted, false);
+-    return cmds->run(true) == object::OK ? 0 : 1;
++    object::result result = cmds->run(true);
++    if (program::halted && !tail)
++    {
++        while (rt.run_next(depth))
++            ;
++        program::stepping = 0;
++        rt.interrupted_error();
++        return 1;
++    }
++    return result == object::OK ? 0 : 1;
++}
++
++
++static int api_evaluate(const char *source, size_t len)
++// ----------------------------------------------------------------------------
++//   Parse and evaluate RPL source code, e.g. "DUP *"
++// ----------------------------------------------------------------------------
++{
++    byte_p from = (byte_p) __builtin_return_address(0);
++    bool   tail = from < native_running_lo || from >= native_running_hi;
++    return evaluate_for_native(source, len, tail);
+ }
+ 
+ 
+@@ -482,6 +516,8 @@ object::result code::execute() const
+     memcpy(entry, data, len);
+     asm volatile("dsb\n\tisb" ::: "memory");
+ 
++    save<byte_p> lo(native_running_lo, entry);
++    save<byte_p> hi(native_running_hi, entry + len);
+     int status = db48x_native_call(native_api_table, entry);
+ 
+     record(code, "Native code returned %d", status);
+diff --git a/src/native-sim.h b/src/native-sim.h
+index 1275638..92b0bfb 100644
+--- a/src/native-sim.h
++++ b/src/native-sim.h
+@@ -19,6 +19,8 @@
+ //                  stop        end the native call (error) here
+ //                  rkey:N      key N into DB48x's own queue (typed while
+ //                              RPL runs: native code reads it too)
++//                  eval:N      key N into DB48x's queue as the next
++//                              Evaluate starts (typed while it runs)
+ //                  post:N      key N into DB48x's queue when the outermost
+ //                              native call returns
+ //                  Keys of a quick burst (no wait of 100 ms or more) that
+@@ -60,6 +62,7 @@ static std::vector<std::string> script;
+ static size_t   script_pos;
+ static std::vector<int> keyq;
+ static std::vector<int> postq;                 // Keys for after the run
++static std::vector<int> evalq;                 // Keys for the next Evaluate
+ static int injected;                            // Ours in DB48x's queue
+ 
+ static void inject(int k)
+@@ -214,6 +217,11 @@ static bool script_step()
+             inject(atoi(t.c_str() + 5));
+             continue;
+         }
++        if (t.rfind("eval:", 0) == 0)
++        {
++            evalq.push_back(atoi(t.c_str() + 5));
++            continue;
++        }
+         if (t.rfind("post:", 0) == 0)
+         {
+             postq.push_back(atoi(t.c_str() + 5));
+@@ -407,7 +415,11 @@ static void api_hook(uc_engine *uc, uint64_t addr, uint32_t size, void *)
+         std::string src((char *) h, r1);
+         if (trace)
+             fprintf(stderr, "native-sim: Evaluate [%s]\n", src.c_str());
+-        res = api_evaluate(src.data(), r1);
++        for (int k : evalq)                     // Typed while it runs
++            inject(k);
++        evalq.clear();
++        bool tail = (reg(uc, UC_ARM_REG_LR) | 1) == (G_RET | 1);
++        res = evaluate_for_native(src.data(), r1, tail);
+         if (trace)
+             fprintf(stderr, "native-sim:   -> %d %s depth %u\n", res,
+                     rt.error() ? (cstring) rt.error() : "",
+@@ -530,7 +542,8 @@ static object::result native_sim_execute(const code *self_p,
+                     break;
+             }
+             else if (t.rfind("shot:", 0) == 0 || t.rfind("post:", 0) == 0 ||
+-                     t.rfind("rkey:", 0) == 0 || t == "stop")
++                     t.rfind("rkey:", 0) == 0 || t.rfind("eval:", 0) == 0 ||
++                     t == "stop")
+                 break;
+             else
+                 inject(atoi(t.c_str()));
+-- 
+2.43.0
+

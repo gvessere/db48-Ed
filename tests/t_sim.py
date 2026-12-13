@@ -1,0 +1,138 @@
+"""Scenarios on the real DB48x simulator (see simrun.py)"""
+import os, sys
+sys.path.insert(0, os.path.dirname(__file__))
+from simrun import *
+SAMPLE = open(os.path.join(os.path.dirname(__file__), 'sample.txt')).read()
+OUT = os.path.join(os.path.dirname(__file__), 'out')
+os.makedirs(OUT, exist_ok=True)
+S, EXIT, ENTER = K['SHIFT'], K['EXIT'], K['ENTER']
+fails = []
+def check(name, cond, info=''):
+    print(('ok   ' if cond else 'FAIL ') + name + ('' if cond else '  ' + str(info)[:300]))
+    if not cond: fails.append(name)
+
+# 1. Open an existing file, look, quit
+r = run(['wait:1500', 'shot:open', EXIT], ['"prog.txt" Ed', 'DEPTH'], {'prog.txt': SAMPLE})
+check('open: no error', 'rror' not in r.out, r.out + r.err)
+check('open: stack empty after', r.out.strip().endswith('0'), r.out)
+r.shots['open'].save(OUT + '/s1_open.png')
+
+# 2. New file: type, save, quit
+r = run(['wait:300', 'shot:new0', ENTER] + keys_for_text('movs r0, #1\nbx lr') +
+        ['wait:1500', 'shot:new1', EXIT, K['STO'], 'shot:new2', EXIT],
+        ['"new.txt" Ed', 'DEPTH'])
+check('new: no error', 'rror' not in r.out, r.out + r.err)
+check('new: file written', r.files.get('new.txt') == 'movs r0, #1\nbx lr', r.files)
+sheet([r.shots[k] for k in ('new0', 'new1', 'new2')], OUT + '/s2_new.png')
+
+# 3. New file, quit with ENTER (= save) at the question
+r = run(['wait:300', ENTER] + keys_for_text('nop') + [EXIT, EXIT, 'shot:ask', ENTER],
+        ['"q.txt" Ed', 'DEPTH'])
+check('quit-save: no error', 'rror' not in r.out, r.out + r.err)
+check('quit-save: file', r.files.get('q.txt') == 'nop', r.files)
+
+# 4. Ed alone without state: the prompt, type a name
+r = run(['wait:200', 'shot:prompt'] + keys_for_text('prog.txt')[0:] + [ENTER, 'wait:500', 'shot:opened', EXIT],
+        ['Ed', 'DEPTH'], {'prog.txt': SAMPLE})
+check('prompt: no error', 'rror' not in r.out, r.out + r.err)
+sheet([r.shots['prompt'], r.shots['opened']], OUT + '/s4_prompt.png')
+
+# 5. Two runs: EdState brings back the file and the cursor
+r = run(['wait:100'] + [K['K2']] * 5 + [EXIT, 'wait:100', 'shot:again', EXIT],
+        ['"prog.txt" Ed', 'Ed', 'DEPTH', "'EdState' RCL"], {'prog.txt': SAMPLE})
+check('state: no error', 'rror' not in r.out, r.out + r.err)
+check('state: kept', 'prog.txt' in r.out, r.out)
+r.shots['again'].save(OUT + '/s5_again.png')
+
+# 6. A variable: edit, save (leaves and comes back), quit
+r = run(['wait:100', ENTER] + keys_for_text('@ hi\n') + [EXIT, K['STO'], 'wait:200', 'shot:var', EXIT],
+        ['"nop" \'Prog\' STO', '"Prog" Ed', "'Prog' RCL", 'DEPTH'])
+check('var: no error', 'rror' not in r.out, r.out + r.err)
+check('var: stored', '@ hi' in r.out, r.out)
+r.shots['var'].save(OUT + '/s6_var.png')
+
+# 7. Run a program: builds, saves, runs it, comes back
+prog = 'push {r4, lr}\nmovs r0, #42\nrpl PushInteger\nmovs r0, #0\npop {r4, pc}\n'
+r = run(['wait:1500', K['RDN'], 'wait:300', 'shot:back', EXIT],
+        ['"p.txt" Ed', 'DEPTH'], {'p.txt': prog})
+check('run: no error', 'rror' not in r.out, r.out + r.err)
+check('run: result 42 on the stack', '42' in r.out, r.out)
+r.shots['back'].save(OUT + '/s7_run.png')
+
+# 8. Build error and go to it
+r = run(['wait:1500', 'shot:err', K['ADD'], 'shot:goerr', EXIT, K['BSP']],
+        ['"e.txt" Ed', 'DEPTH'], {'e.txt': 'nop\nnop\nfoo r1\nnop\n'})
+check('error: no rpl error', 'rror' not in r.out, r.out + r.err)
+sheet([r.shots['err'], r.shots['goerr']], OUT + '/s8_err.png')
+
+# 9. Open another file from inside (RCL), then back to the first with RCL ENTER
+r = run(['wait:100', K['RCL']] + keys_for_text('e.txt') + [ENTER, 'wait:300', 'shot:other',
+         K['RCL'], ENTER, 'wait:300', 'shot:prev', EXIT],
+        ['"prog.txt" Ed', 'DEPTH'], {'prog.txt': SAMPLE, 'e.txt': 'nop\n'})
+check('open other: no error', 'rror' not in r.out, r.out + r.err)
+sheet([r.shots['other'], r.shots['prev']], OUT + '/s9_other.png')
+
+# 10. The Chess source: build, labels, catalog, small memory
+# (a big source: CHESS_SRC, the Chess game's Chess_src.txt; skipped without)
+if os.environ.get('CHESS_SRC'):
+    chess = open(os.environ['CHESS_SRC']).read()
+    r = run(['wait:3000', 'shot:chess', K['INV'], 'shot:labels', EXIT, K['SIGMA'], 'shot:cat', EXIT, EXIT],
+            ['"chess.txt" Ed', 'DEPTH'], {'chess.txt': chess})
+    check('chess: no error', 'rror' not in r.out, r.out + r.err)
+    sheet([r.shots[k] for k in ('chess', 'labels', 'cat')], OUT + '/s10_chess.png')
+else:
+    print('skip chess (set CHESS_SRC)')
+
+# 11. CRLF file
+r = run(['wait:1500', 'shot:crlf', K['STO'], EXIT], ['"w.txt" Ed', 'DEPTH'],
+        {'w.txt': 'nop\r\nnop\r\n'})
+check('crlf: converted', r.files.get('w.txt') == 'nop\nnop\n', repr(r.files.get('w.txt')))
+
+# 12. Little memory (like a full calculator)
+for mem in (200, 300):
+    r = run(['wait:1500', 'shot:m', EXIT], ['"prog.txt" Ed', 'DEPTH'], {'prog.txt': SAMPLE}, memory=mem)
+    check(f'memory {mem}K: no crash', 'crash' not in r.err and 'rror' not in r.out, r.out + r.err[-500:])
+    r.shots.get('m') and r.shots['m'].save(OUT + f'/s12_mem{mem}.png')
+
+# 13. Edit a variable opened from the prompt, open another variable from
+# inside (the first is stored on the way), edit, quit saving
+keys=(['wait:100'] + keys_for_text('foo') + [ENTER, 'wait:300', ENTER] + keys_for_text('n') +
+      [EXIT, K['RCL']] + keys_for_text('baz') + [ENTER, 'wait:300', ENTER] + keys_for_text('m') +
+      [EXIT, EXIT, ENTER, 'wait:100'])
+r = run(keys, ['"x" \'foo\' STO', '"y" \'baz\' STO', 'Ed', 'DEPTH', "'foo' RCL", "'baz' RCL"])
+check('var->var: both stored, stack clean', r.out.strip().split('\n')[-3:] == ['0', '"nx"', '"my"'], r.out)
+
+# 14. Names RPL refuses: a command's name (bar is BarPlot), an underscore
+for nm in ('bar', 'my_prog'):
+    r = run(['wait:100', K['RCL']] + keys_for_text(nm) + [ENTER, 'wait:100', EXIT],
+            ['"prog.txt" Ed', 'DEPTH'], {'prog.txt': 'nop\n'})
+    check(f'open {nm}: refused, stack clean', r.out.strip().split('\n')[-1] == '0', r.out)
+
+# 15. Without the firmware pin (stock DB48x): nothing may become garbage
+# below the running code. Ed with no name after editing a variable used to
+# crash at the first build (stale return-stack entries kept an object of
+# the last run alive through the collection before the copy).
+os.environ['ED_NOPIN'] = '1'
+os.environ['ED_GCDBG'] = '1'
+r = run(['wait:2500', EXIT, 'wait:500', 'wait:2500', EXIT, 'wait:3000'],
+        ['"nop" \'Prog\' STO', '"Prog" Ed'], after=['Ed', 'DEPTH'])
+bad = [l for l in r.err.split('\n') if 'garbage below' in l or 'MOVED' in l or 'stopped at' in l]
+check('no pin: Ed after a variable, nothing moves', not bad and r.out.strip().split('\n')[-1] == '0', '\n'.join(bad[:3]) + r.out)
+del os.environ['ED_NOPIN'], os.environ['ED_GCDBG']
+
+# 16. EXIT pressed while Ed's build runs (eval:33 types it into DB48x's
+# queue as the next Evaluate starts). At the counter positions where DB48x
+# sees it, the build is interrupted: Evaluate fails cleanly (Interrupted),
+# Ed clears the error, treats it as cancelled and gets the EXIT as a key.
+# Every position must end saved with a clean stack.
+bad, hit = [], 0
+for n in range(32):
+    pre = '« ' + ' '.join(['1 DROP'] * n) + ' »' if n else '« »'
+    r = run(['wait:1500', ENTER] + keys_for_text('x') + [EXIT, 'eval:33', 'wait:2500', ENTER, 'wait:2500'],
+            [pre + ' EVAL "a.txt" Ed', 'DEPTH'], {'a.txt': 'nop\n'}, trace=True)
+    hit += any('-> 1 Interrupted' in l for l in r.err.split('\n'))
+    if r.out.strip().split('\n')[-1:] != ['0'] or r.files.get('a.txt') != 'xnop\n':
+        bad.append(n)
+check('EXIT during a build: cancelled cleanly', not bad and hit > 0, f'bad {bad} interrupted {hit}')
+
+print('FAILED:', fails if fails else 'none')

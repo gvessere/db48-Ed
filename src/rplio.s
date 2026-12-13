@@ -1,0 +1,1428 @@
+@ ============================================================================
+@  Talking to DB48x: the name, EdState, the scratch memory, loading,
+@  saving, building and leaving
+@ ============================================================================
+
+@ ----------------------------------------------------------------------------
+@  Calling the native API. Each call that can allocate RPL memory is
+@  followed by relocate, since a garbage collection may have moved the
+@  scratch text.
+@ ----------------------------------------------------------------------------
+@ eval_src: r0 = zero-terminated RPL source -> r0 = 0 if no error
+eval_src:
+        push {r4, lr}
+        mov r4, r0
+        bl keep_keys            @ (DB48x must not see the keys)
+        mov r0, r4
+        bl cstrlen
+        mov r1, r0
+        mov r0, r4
+        rpl Evaluate
+        mov r4, r0
+        cmp r4, #0              @ Failed (no memory, or EXIT pressed while
+        beq es_ok               @ it ran: Interrupted): we deal with it, so
+        ldr r0, =SRC_CLRERR     @ the error must not stay set (the next
+        ldr r1, [r11, #U_BASE]  @ calls, and our exit, would fail too)
+        add r0, r0, r1
+        movs r1, #10
+        rpl Evaluate
+es_ok:
+        bl relocate
+        mov r0, r4
+        pop {r4, pc}
+
+@ eval_lbl: r0 = label of the source
+eval_lbl:
+        ldr r1, [r11, #U_BASE]
+        add r0, r0, r1
+        b eval_src
+
+@ push_text: r0 = bytes, r1 = count -> r0 = 0 if done
+push_text:
+        push {r4, lr}
+        rpl PushText
+        mov r4, r0
+        bl relocate
+        mov r0, r4
+        pop {r4, pc}
+
+@ pop_text: r0 = buffer, r1 = room -> r0 = 0 if done, r1 = full length
+pop_text:
+        push {r4, lr}
+        str r1, [r11, #U_TLEN]
+        addw r1, r11, #U_TLEN
+        rpl PopText
+        ldr r1, [r11, #U_TLEN]
+        pop {r4, pc}
+
+@ pop_int: -> r0 = 0 if done, r1 = the integer
+pop_int:
+        push {r4, lr}
+        addw r0, r11, #U_INT
+        rpl PopInteger
+        ldr r1, [r11, #U_INT]
+        pop {r4, pc}
+
+@ drop_to: r0 = depth: drop what is above it
+drop_to:
+        push {r4, lr}
+        mov r4, r0
+dto_loop:
+        rpl Depth
+        cmp r0, r4
+        ble dto_done
+        ldr r0, =SRC_DROP
+        bl eval_lbl
+        cmp r0, #0
+        beq dto_loop
+dto_done:
+        pop {r4, pc}
+
+@ cstrlen: r0 = zero-terminated text -> r0 = its length
+cstrlen:
+        mov r1, r0
+csl_loop:
+        ldrb r2, [r1], #1
+        cmp r2, #0
+        bne csl_loop
+        subs r0, r1, r0
+        subs r0, #1
+        bx lr
+
+@ ----------------------------------------------------------------------------
+@  The scratch text
+@  Its first 16 bytes are a signature: SIG0, r11, U_BASE, SIG1 ^ r11.
+@  None of it is a constant of the program, so only the scratch has it.
+@ ----------------------------------------------------------------------------
+        .equ SIG0, 0x2A456421   @ "!dE*"
+        .equ SIG1, 0x6D654D21
+
+@ sig_at: r0 = address -> r0 = 1 if the signature is there
+sig_at:
+        ldr r1, [r0]
+        ldr r2, =SIG0
+        cmp r1, r2
+        bne sa_no
+        ldr r1, [r0, #4]
+        cmp r1, r11
+        bne sa_no
+        ldr r1, [r0, #8]
+        ldr r2, [r11, #U_BASE]
+        cmp r1, r2
+        bne sa_no
+        ldr r1, [r0, #12]
+        ldr r2, =SIG1
+        eor r2, r2, r11
+        cmp r1, r2
+        bne sa_no
+        movs r0, #1
+        bx lr
+sa_no:
+        movs r0, #0
+        bx lr
+
+@ sign: write the signature at U_SCR
+sign:
+        ldr r0, [r11, #U_SCR]
+        ldr r1, =SIG0
+        str r1, [r0]
+        str r11, [r0, #4]
+        ldr r1, [r11, #U_BASE]
+        str r1, [r0, #8]
+        ldr r1, =SIG1
+        eor r1, r1, r11
+        str r1, [r0, #12]
+        bx lr
+
+@ relocate: find the scratch again if it moved (it only moves down,
+@ toward our code, when garbage before it is collected)
+relocate:
+        push {r4-r6, lr}
+        ldr r4, [r11, #U_SCR]
+        cmp r4, #0
+        beq rl_done
+        mov r0, r4
+        bl sig_at
+        cmp r0, #0
+        bne rl_done
+        ldr r5, [r11, #U_BASE]  @ Look from the end of our code up
+        ldr r0, =CODE_END
+        add r5, r5, r0
+rl_scan:
+        cmp r5, r4
+        bhs rl_lost
+        mov r0, r5
+        bl sig_at
+        cmp r0, #0
+        bne rl_found
+        adds r5, #1
+        b rl_scan
+rl_found:
+        str r5, [r11, #U_SCR]
+        ldr r12, [r11, #U_BUFOFF]
+        add r0, r5, r12
+        str r0, [r11, #U_BUF]
+        b rl_done
+rl_lost:
+        movs r0, #0             @ Lost: nothing more can be done
+        str r0, [r11, #U_SCR]
+        ldr r0, =STR_LOST
+        bl abort_msg
+rl_done:
+        pop {r4-r6, pc}
+
+@ abort_msg: r0 = label of the message: stop with it (see main_abort)
+abort_msg:
+        push {r4, lr}
+        bl set_msg
+        movs r0, #1
+        str r0, [r11, #U_ABORT]
+        pop {r4, pc}
+
+@ ----------------------------------------------------------------------------
+@  read_args: the name at level 1 (if it is a text) and EdState
+@ ----------------------------------------------------------------------------
+read_args:
+        push {r4-r6, lr}
+        rpl Depth
+        cmp r0, #0
+        beq ra_state
+        ldr r0, =SRC_ISTEXT     @ Level 1 a text?
+        bl eval_lbl
+        cmp r0, #0
+        bne ra_state
+        bl pop_int
+        cmp r1, #0
+        beq ra_state
+        movs r0, #1
+        str r0, [r11, #U_D0]
+        ldr r0, =SRC_DUP        @ Copy it (it stays there until we leave)
+        bl eval_lbl
+        addw r0, r11, #U_NAME
+        movs r1, #63
+        bl pop_text
+        cmp r1, #63
+        it gt
+        movgt r1, #63
+        addw r0, r11, #U_NAME
+        movs r2, #0
+        strb r2, [r0, r1]
+ra_state:
+        ldr r0, =SRC_STATE      @ EdState, as a text ("" if none)
+        bl eval_lbl
+        cmp r0, #0
+        bne ra_done
+        addw r0, r11, #U_TMP
+        movw r1, #TMPN - 1
+        bl pop_text
+        cmp r0, #0
+        bne ra_done
+        movw r12, #TMPN - 1
+        cmp r1, r12
+        it gt
+        movgt r1, r12
+        addw r4, r11, #U_TMP
+        movs r0, #0
+        strb r0, [r4, r1]
+        cmp r1, #0
+        beq ra_done
+@ name, cursor, top, font, menus, column width, flags, previous name
+        addw r5, r11, #U_PREV   @ The name of last time: in U_PREV first
+        mov r0, r4
+        mov r1, r5
+        bl get_line
+        mov r4, r0
+        bl get_num
+        mov r6, r1              @ cursor
+        bl get_num
+        str r1, [r11, #U_TOP]
+        mov r4, r0
+        addw r0, r11, #U_NAME   @ Same name as last time (or none)?
+        ldrb r1, [r0]
+        cmp r1, #0
+        beq ra_same
+        mov r1, r5
+        bl str_eq
+        cmp r0, #0
+        bne ra_cursor
+        movs r0, #0             @ Another one: start at the top, and last
+        str r0, [r11, #U_TOP]   @ time's is the previous one (in U_PREV)
+        mov r0, r4
+        bl ra_options
+        b ra_done
+ra_same:
+        addw r0, r11, #U_NAME   @ None given: last time's
+        mov r1, r5
+        bl sb_str
+ra_cursor:
+        str r6, [r11, #U_GS]    @ (the cursor once loaded, see open_text)
+        mov r0, r4
+        bl ra_options
+        mov r1, r5              @ and the previous name of last time
+        bl get_line
+ra_done:
+        pop {r4-r6, pc}
+
+@ ra_options: r0 = state text at the font -> r0 = after the flags
+ra_options:
+        push {r4, lr}
+        bl get_num
+        cmp r1, #NFONTS
+        it lo
+        strlo r1, [r11, #U_FONT]
+        bl get_num
+        cmp r1, #3
+        it ls
+        strls r1, [r11, #U_MENUS]
+        bl get_num
+        cmp r1, #NCOLWS
+        it lo
+        strlo r1, [r11, #U_COLW]
+        bl get_num
+        and r2, r1, #1
+        str r2, [r11, #U_HELPL]
+        ubfx r2, r1, #1, #1
+        str r2, [r11, #U_LNUM]
+        ubfx r2, r1, #2, #1
+        str r2, [r11, #U_AUTOB]
+        ubfx r2, r1, #3, #1
+        str r2, [r11, #U_MODE]
+        ubfx r2, r1, #4, #1
+        str r2, [r11, #U_NUM]
+        ubfx r2, r1, #5, #1
+        str r2, [r11, #U_CAPS]
+        ubfx r2, r1, #6, #2     @ Size of menus and bars
+        cmp r2, #3
+        it eq
+        moveq r2, #0
+        str r2, [r11, #U_UISZ]
+        pop {r4, pc}
+
+@ get_line: r0 = text, r1 = where to copy its first line (63 bytes at
+@ most) -> r0 = start of the next line
+get_line:
+        movs r3, #0
+gli_loop:
+        ldrb r2, [r0]
+        cmp r2, #0
+        beq gli_end
+        adds r0, #1
+        cmp r2, #10
+        beq gli_end
+        cmp r3, #63
+        bge gli_loop
+        strb r2, [r1, r3]
+        adds r3, #1
+        b gli_loop
+gli_end:
+        movs r2, #0
+        strb r2, [r1, r3]
+        bx lr
+
+@ get_num: r0 = text -> r1 = the number on its first line, r0 = next line
+get_num:
+        movs r1, #0
+gn_loop:
+        ldrb r2, [r0]
+        cmp r2, #0
+        beq gn_end
+        adds r0, #1
+        cmp r2, #10
+        beq gn_end
+        subs r2, #'0'
+        cmp r2, #10
+        bhs gn_loop
+        movs r3, #10
+        mla r1, r1, r3, r2
+        b gn_loop
+gn_end:
+        bx lr
+
+@ str_eq: r0, r1 = zero-terminated texts -> r0 = 1 if the same
+str_eq:
+        ldrb r2, [r0], #1
+        ldrb r3, [r1], #1
+        cmp r2, r3
+        bne se_no
+        cmp r2, #0
+        bne str_eq
+        movs r0, #1
+        bx lr
+se_no:
+        movs r0, #0
+        bx lr
+
+@ ----------------------------------------------------------------------------
+@  open_text: load the file or variable U_NAME into a new scratch text
+@    r4 its length   r5 free memory, then the scratch size
+@ ----------------------------------------------------------------------------
+open_text:
+        push {r4-r8, lr}
+        addw r0, r11, #U_NAME   @ No name: ask for one
+        ldrb r0, [r0]
+        cmp r0, #0
+        bne ot_named
+        bl ask_name
+        cmp r0, #0
+        bne ot_named
+        movs r0, #4             @ None: leave
+        str r0, [r11, #U_EXIT]
+        b ot_quiet
+ot_named:
+        bl name_kind            @ File (.txt) or variable?
+        cmp r0, #0
+        blt ot_badname
+        str r0, [r11, #U_ISVAR]
+        cmp r0, #0
+        beq ot_file
+        addw r0, r11, #U_NAME   @ A variable: not a command's name
+        bl var_name_ok
+        cmp r0, #0
+        beq ot_cmdname
+ot_file:
+        ldr r0, [r11, #U_GS]    @ (the cursor from EdState, kept in
+        str r0, [r11, #U_CX]    @ U_CX for now)
+        movs r0, #0
+        str r0, [r11, #U_GS]
+        addw r0, r11, #U_TMP    @ IFERR name RCL THEN DROP "" END ...
+        ldr r1, =SRC_IFERR
+        bl sb_lbl
+        bl sb_name
+        ldr r1, =SRC_LOAD2
+        bl sb_lbl
+        addw r0, r11, #U_TMP
+        bl eval_src
+        cmp r0, #0
+        bne ot_nomem
+        bl pop_int              @ 0 loaded, 1 not there (or another error,
+        cmp r1, #0              @ its message is on the stack), 2 not a
+        beq ot_loaded           @ text
+        cmp r1, #2
+        beq ot_nottext
+        addw r0, r11, #U_MSGBUF @ "New file (message)"
+        ldr r1, =STR_NEWFILE
+        bl sb_lbl
+        mov r4, r0
+        movs r1, #40
+        mov r0, r4
+        bl pop_text
+        cmp r1, #40
+        it gt
+        movgt r1, #40
+        movs r0, #')'
+        strb r0, [r4, r1]
+        adds r1, #1
+        movs r0, #0
+        strb r0, [r4, r1]
+        movs r0, #1
+        str r0, [r11, #U_MSG]
+        ldr r0, =SRC_EMPTY      @ and an empty text instead
+        bl eval_lbl
+ot_loaded:
+        ldr r0, =SRC_DUP        @ Its length
+        bl eval_lbl
+        addw r0, r11, #U_TMP
+        movs r1, #0
+        bl pop_text
+        mov r4, r1
+        ldr r0, =SRC_FREE       @ Free memory
+        bl eval_lbl
+        cmp r0, #0
+        bne ot_nomem
+        bl pop_int
+        mov r5, r1
+@ Size: S_UNDO + undo log + text + room to type. Set aside first:
+@ RESERVE, and what building takes (about 1.5 times the text plus 8K).
+@ Of the rest a quarter is room to type (SLACKMIN to SLACKMAX), the
+@ rest the undo log. The whole is at most SCRMAX (it is copied from the
+@ flash when pushed).
+        movw r0, #RESERVE + 64
+        subs r5, r5, r0
+        movw r0, #S_UNDO
+        subs r5, r5, r0
+        subs r5, r5, r4         @ r5 = room after the text
+        add r1, r4, r4, lsr #1  @ What building needs
+        add r1, r1, #8192
+        subs r6, r5, r1         @ r6 = the rest
+        movw r0, #SLACKMIN + UNDOMIN
+        cmp r6, r0
+        bge ot_share
+        cmp r5, r0              @ Tight: the least of each, building
+        blt ot_nomem            @ may run out of memory
+        movw r7, #SLACKMIN
+        movw r8, #UNDOMIN
+        b ot_size
+ot_share:
+        lsr r7, r6, #2          @ A quarter to type in
+        movw r0, #SLACKMIN
+        cmp r7, r0
+        it lt
+        movlt r7, r0
+        ldr r0, =SLACKMAX
+        cmp r7, r0
+        it gt
+        movgt r7, r0
+        sub r8, r6, r7          @ the rest for undo
+        ldr r0, =SCRMAX         @ (not more than SCRMAX in all)
+        movw r1, #S_UNDO
+        subs r0, r0, r1
+        subs r0, r0, r4
+        subs r0, r0, r7
+        cmp r8, r0
+        it gt
+        movgt r8, r0
+        movw r0, #UNDOMIN
+        cmp r8, r0
+        it lt
+        movlt r8, r0
+ot_size:
+        str r8, [r11, #U_UNDOSZ]
+        movw r0, #S_UNDO
+        add r0, r0, r8
+        str r0, [r11, #U_BUFOFF]
+        add r5, r0, r4          @ Scratch size
+        add r5, r5, r7
+        ldr r0, [r11, #U_BASE]  @ Push it, copied from our own code
+        mov r1, r5              @ (RAM: memory after it is at least that
+        rpl PushText            @ big), to find it by its first bytes
+        cmp r0, #0
+        bne ot_nomem
+        bl find_scratch
+        cmp r0, #0
+        beq ot_lost
+        str r0, [r11, #U_SCR]
+        str r5, [r11, #U_SCRN]
+        bl sign
+        ldr r0, [r11, #U_SCR]
+        ldr r12, [r11, #U_BUFOFF]
+        add r0, r0, r12
+        str r0, [r11, #U_BUF]
+        ldr r0, [r11, #U_BUFOFF]
+        sub r0, r5, r0
+        str r0, [r11, #U_CAP]
+        sub r1, r0, r4          @ The text at the end of the buffer
+        str r1, [r11, #U_GE]
+        movs r0, #0
+        str r0, [r11, #U_GS]
+        ldr r0, =SRC_SWAP       @ (it is under the scratch)
+        bl eval_lbl
+        ldr r0, [r11, #U_BUF]
+        ldr r1, [r11, #U_GE]
+        add r0, r0, r1
+        mov r1, r4
+        bl pop_text
+        cmp r0, #0
+        bne ot_lost
+        bl no_crlf              @ PC line ends: CR LF -> LF
+        bl text_kind            @ RPL?
+        ldr r0, [r11, #U_CX]    @ The cursor where it was
+        bl move_gap
+        ldr r0, [r11, #U_TOP]
+        bl text_len
+        ldr r1, [r11, #U_TOP]
+        cmp r1, r0
+        it hi
+        movhi r1, r0
+        mov r0, r1
+        bl line_start
+        str r0, [r11, #U_TOP]
+        movs r0, #1             @ Build it once the keys stop
+        str r0, [r11, #U_BDIRTY]
+        bl now_ms
+        str r0, [r11, #U_TKEY]
+ot_quiet:
+        pop {r4-r8, pc}
+ot_badname:
+        ldr r0, =STR_BADNAME
+        bl abort_msg
+        pop {r4-r8, pc}
+ot_cmdname:
+        ldr r0, =STR_CMDNAME
+        bl abort_msg
+        pop {r4-r8, pc}
+
+@ var_name_ok: r0 = a name (valid characters, < 32 bytes) -> r0 = 1 if
+@ RPL takes it as a variable name, not a command (bar is BarPlot)
+var_name_ok:
+        push {r4, lr}
+        sub sp, sp, #96
+        mov r4, r0
+        mov r0, sp              @ IF 'name' ToText "'name'" == THEN 1 ...
+        ldr r1, =SRC_ISNAME1    @ (a command shows as its own name,
+        bl sb_lbl               @ e.g. 'BarPlot' for 'bar')
+        mov r1, r4
+        bl sb_str
+        ldr r1, =SRC_ISNAME2
+        bl sb_lbl
+        mov r1, r4
+        bl sb_str
+        ldr r1, =SRC_ISNAME3
+        bl sb_lbl
+        mov r0, sp
+        bl eval_src
+        cmp r0, #0
+        bne vno_no
+        bl pop_int
+        mov r0, r1
+        add sp, sp, #96
+        pop {r4, pc}
+vno_no:
+        movs r0, #0
+        add sp, sp, #96
+        pop {r4, pc}
+ot_nomem:
+        ldr r0, =STR_NOMEMORY
+        bl abort_msg
+        pop {r4-r8, pc}
+ot_lost:
+        ldr r0, =STR_LOST
+        bl abort_msg
+        pop {r4-r8, pc}
+ot_nottext:
+        ldr r0, =STR_NOTTEXT
+        bl abort_msg
+        pop {r4-r8, pc}
+
+@ no_crlf: the text is all after the gap: remove each CR before a LF
+@ (moving the text up, the gap grows)
+no_crlf:
+        push {r4-r6, lr}
+        ldr r4, [r11, #U_BUF]
+        ldr r0, [r11, #U_GE]
+        add r5, r4, r0          @ r5 = start of the text
+        ldr r0, [r11, #U_CAP]
+        add r4, r4, r0          @ r4 = read pointer (from the end)
+        mov r6, r4              @ r6 = write pointer
+        movs r3, #0             @ r3 = the byte after this one
+nc_loop:
+        cmp r4, r5
+        bls nc_done
+        ldrb r2, [r4, #-1]!
+        cmp r2, #13
+        bne nc_keep
+        cmp r3, #10
+        beq nc_loop             @ (drop it, r3 stays LF)
+nc_keep:
+        strb r2, [r6, #-1]!
+        mov r3, r2
+        b nc_loop
+nc_done:
+        ldr r0, [r11, #U_BUF]
+        sub r0, r6, r0
+        str r0, [r11, #U_GE]
+        pop {r4-r6, pc}
+
+@ find_scratch: -> r0 = the scratch just pushed (found by our code's
+@ first 16 bytes, after our code), 0 if not found. Its length + 64K is
+@ as far as it can be: only the text loaded and a little garbage are
+@ between.
+find_scratch:
+        push {r4-r8, lr}
+        ldr r12, [r11, #U_BASE]
+        ldm r12, {r1, r2, r3, r8}
+        ldr r12, [r11, #U_BASE]
+        ldr r0, =CODE_END
+        add r12, r12, r0
+        add lr, r12, r4
+        add lr, lr, #0x10000
+fs_scan:
+        ldr r0, [r12]
+        cmp r0, r1
+        bne fs_next
+        ldr r0, [r12, #4]
+        cmp r0, r2
+        bne fs_next
+        ldr r0, [r12, #8]
+        cmp r0, r3
+        bne fs_next
+        ldr r0, [r12, #12]
+        cmp r0, r8
+        beq fs_found
+fs_next:
+        add r12, r12, #1
+        cmp r12, lr
+        blo fs_scan
+        movs r0, #0
+        pop {r4-r8, pc}
+fs_found:
+        mov r0, r12
+        pop {r4-r8, pc}
+
+@ text_kind: U_RPL = 1 if the text starts with « (after spaces)
+text_kind:
+        push {r4, lr}
+        movs r4, #0
+        str r4, [r11, #U_RPL]
+tk_skip:
+        mov r0, r4
+        bl chr
+        cmp r0, #' '
+        beq tk_next
+        cmp r0, #10
+        beq tk_next
+        cmp r0, #9
+        bne tk_test
+tk_next:
+        adds r4, #1
+        b tk_skip
+tk_test:
+        cmp r0, #0xC2
+        bne tk_done
+        adds r0, r4, #1
+        bl chr
+        cmp r0, #0xAB
+        bne tk_done
+        movs r0, #1
+        str r0, [r11, #U_RPL]
+tk_done:
+        pop {r4, pc}
+
+@ name_kind: -> r0 = 1 variable, 0 file (a name with a dot, which must
+@ end with .txt), -1 a bad name
+name_kind:
+        addw r0, r11, #U_NAME
+        movs r2, #0             @ r2 = last dot + 1
+        mov r3, r0
+nk_loop:
+        ldrb r1, [r3], #1
+        cmp r1, #0
+        beq nk_end
+        cmp r1, #0x22
+        beq nk_bad
+        cmp r1, #0x27           @ '
+        beq nk_bad
+        cmp r1, #'.'
+        it eq
+        moveq r2, r3
+        b nk_loop
+nk_end:
+        cmp r2, #0
+        beq nk_var
+        subs r3, #1             @ after the dot: txt
+        subs r3, r3, r2
+        cmp r3, #3
+        bne nk_bad
+        ldrb r1, [r2]
+        orr r1, r1, #0x20
+        cmp r1, #'t'
+        bne nk_bad
+        ldrb r1, [r2, #1]
+        orr r1, r1, #0x20
+        cmp r1, #'x'
+        bne nk_bad
+        ldrb r1, [r2, #2]
+        orr r1, r1, #0x20
+        cmp r1, #'t'
+        bne nk_bad
+        movs r0, #0
+        bx lr
+nk_var:                         @ A variable: a letter first, then
+        addw r3, r11, #U_NAME   @ letters and digits (UTF-8 letters too:
+        movs r2, #0             @ any byte from 128). RPL refuses _ and
+nk_vloop:                       @ spaces in names. r2 = 1 after the first
+        ldrb r1, [r3], #1
+        cmp r1, #0
+        beq nk_vok
+        cmp r1, #0x80           @ UTF-8
+        bhs nk_vnext
+        orr r12, r1, #0x20      @ A letter
+        sub r12, r12, #0x61
+        cmp r12, #26
+        blo nk_vnext
+        cmp r2, #0              @ A digit, not first
+        beq nk_bad
+        sub r12, r1, #0x30
+        cmp r12, #10
+        bhs nk_bad
+nk_vnext:
+        movs r2, #1
+        b nk_vloop
+nk_vok:
+        cmp r2, #0
+        beq nk_bad
+        movs r0, #1
+        bx lr
+nk_bad:
+        mvn r0, #0
+        bx lr
+
+@ sb_name: r0 = buffer: the name as RPL: "name.txt" or 'Name'
+sb_name:
+        push {r4, lr}
+        ldr r1, [r11, #U_ISVAR]
+        cmp r1, #0
+        ite eq
+        moveq r4, #0x22
+        movne r4, #0x27
+        strb r4, [r0], #1
+        addw r1, r11, #U_NAME
+        bl sb_str
+        strb r4, [r0], #1
+        movs r1, #0
+        strb r1, [r0]
+        pop {r4, pc}
+
+@ ask_name: prompt for a name -> r0 = 1 if one was given (in U_NAME,
+@ or the previous one if nothing was typed)
+ask_name:
+        push {r4, lr}
+        movs r0, #0
+        strb r0, [r11, #U_PROMPT]
+        ldr r0, =STR_OPENP
+        movs r1, #0
+        bl prompt
+        cmp r0, #0
+        beq an_done
+        addw r1, r11, #U_PROMPT
+        ldrb r0, [r1]
+        cmp r0, #0
+        bne an_copy
+        addw r1, r11, #U_PREV
+        ldrb r0, [r1]
+        cmp r0, #0
+        beq an_done
+an_copy:
+        addw r0, r11, #U_NAME
+        bl sb_str
+        movs r0, #1
+an_done:
+        pop {r4, pc}
+        .ltorg
+
+@ ----------------------------------------------------------------------------
+@  Saving. A file is stored at once. A variable cannot be stored while
+@  we run (it would move us): we leave, the exit command stores it, and
+@  the Ed loop starts us again where we were.
+@ ----------------------------------------------------------------------------
+cmd_save:
+        push {r4, lr}
+        ldr r0, [r11, #U_ISVAR]
+        cmp r0, #0
+        beq svf_file
+        movs r0, #2             @ Variable: store it and come back
+        str r0, [r11, #U_EXIT]
+        pop {r4, pc}
+svf_file:
+        bl save_file
+        cmp r0, #0
+        bne svf_done
+        ldr r0, =STR_SAVED
+        bl set_msg
+svf_done:
+        pop {r4, pc}
+
+@ save_file: -> r0 = 0 if the file was stored (else a message is set)
+@    r4 depth   r5 cursor
+save_file:
+        push {r4-r6, lr}
+        rpl Depth
+        mov r4, r0
+        bl push_all
+        cmp r0, #0
+        bne sf_nomem
+        addw r0, r11, #U_TMP    @ IFERR "name" STO 0 THEN errm 1 END
+        ldr r1, =SRC_IFERR
+        bl sb_lbl
+        bl sb_name
+        ldr r1, =SRC_STO01
+        bl sb_lbl
+        addw r0, r11, #U_TMP
+        bl eval_src
+        cmp r0, #0
+        bne sf_fail
+        bl pop_int
+        cmp r1, #0
+        bne sf_err
+        movs r0, #0
+        str r0, [r11, #U_DIRTY]
+        mov r0, r4
+        bl drop_to
+        movs r0, #0
+        pop {r4-r6, pc}
+sf_err:
+        addw r0, r11, #U_MSGBUF @ The error message
+        movs r1, #63
+        bl pop_text
+        cmp r1, #63
+        it gt
+        movgt r1, #63
+        addw r0, r11, #U_MSGBUF
+        movs r2, #0
+        strb r2, [r0, r1]
+        movs r0, #1
+        str r0, [r11, #U_MSG]
+        b sf_out
+sf_fail:
+        ldr r0, =STR_SAVEFAIL
+        bl set_msg
+        b sf_out
+sf_nomem:
+        ldr r0, =STR_NOMEMSAVE
+        bl set_msg
+sf_out:
+        mov r0, r4
+        bl drop_to
+        movs r0, #1
+        pop {r4-r6, pc}
+
+@ push_all: push the whole text as an RPL text -> r0 = 0 if done
+@ (the gap goes to the end for that, and comes back)
+push_all:
+        push {r4-r6, lr}
+        bl cursor
+        mov r5, r0
+        bl text_len
+        mov r4, r0
+        bl move_gap
+        ldr r0, [r11, #U_BUF]
+        mov r1, r4
+        bl push_text
+        mov r4, r0
+        mov r0, r5
+        bl move_gap
+        mov r0, r4
+        pop {r4-r6, pc}
+
+@ ----------------------------------------------------------------------------
+@  Building: ASM (or Text→Object for RPL) on the text. The result is
+@  dropped: this only checks it. The error comes as "Line N: message".
+@    r4 depth   r5 start time
+@ ----------------------------------------------------------------------------
+cmd_build:
+        push {r4, lr}
+        bl do_build
+        ldr r0, [r11, #U_BSTAT] @ An error: go to it
+        cmp r0, #2
+        bne cbd_done
+        ldr r0, [r11, #U_ERRLINE]
+        cmp r0, #0
+        beq cbd_done
+        ldr r1, [r11, #U_CURLN]
+        cmp r0, r1
+        beq cbd_done
+        bl goto_line
+cbd_done:
+        pop {r4, pc}
+
+do_build:
+        push {r4-r6, lr}
+        bl show_building
+        rpl Depth
+        mov r4, r0
+        bl now_ms
+        mov r5, r0
+        movs r0, #0
+        str r0, [r11, #U_BDIRTY]
+        bl push_all
+        cmp r0, #0
+        bne db_nomem
+        ldr r0, [r11, #U_RPL]
+        cmp r0, #0
+        ite eq
+        ldreq r0, =SRC_BUILD
+        ldrne r0, =SRC_BUILDRPL
+        bl eval_lbl
+        cmp r0, #0
+        bne db_nomem
+        bl pop_int
+        cmp r1, #0
+        bne db_err
+        movs r0, #1
+        str r0, [r11, #U_BSTAT]
+        movs r0, #0
+        str r0, [r11, #U_ERRLINE]
+        b db_out
+db_err:
+        addw r0, r11, #U_ERRMSG
+        movs r1, #63
+        bl pop_text
+        cmp r1, #63
+        it gt
+        movgt r1, #63
+        addw r0, r11, #U_ERRMSG
+        movs r2, #0
+        strb r2, [r0, r1]
+        movs r0, #2
+        str r0, [r11, #U_BSTAT]
+        bl error_line            @ "Line N" in it
+        str r0, [r11, #U_ERRLINE]
+        b db_out
+db_nomem:
+        bl key_ready            @ A key waiting: EXIT stopped it (EXIT is
+        cmp r0, #0              @ left for us): not built yet, it builds
+        beq db_nomem2           @ again when the keys stop
+        movs r0, #1
+        str r0, [r11, #U_BDIRTY]
+        b db_out
+db_nomem2:
+        movs r0, #3
+        str r0, [r11, #U_BSTAT]
+        movs r0, #0
+        str r0, [r11, #U_ERRLINE]
+db_out:
+        mov r0, r4
+        bl drop_to
+        bl now_ms
+        subs r0, r0, r5
+        str r0, [r11, #U_BTIME]
+        pop {r4-r6, pc}
+
+@ error_line: -> r0 = the number after "Line " in U_ERRMSG, 0 if none
+error_line:
+        addw r0, r11, #U_ERRMSG
+el_find:
+        ldrb r1, [r0]
+        cmp r1, #0
+        beq el_none
+        cmp r1, #'L'
+        bne el_next
+        ldrb r1, [r0, #1]
+        cmp r1, #'i'
+        bne el_next
+        ldrb r1, [r0, #2]
+        cmp r1, #'n'
+        bne el_next
+        ldrb r1, [r0, #3]
+        cmp r1, #'e'
+        bne el_next
+        ldrb r1, [r0, #4]
+        cmp r1, #' '
+        bne el_next
+        adds r0, #5
+        movs r1, #0
+el_digit:
+        ldrb r2, [r0], #1
+        subs r2, #'0'
+        cmp r2, #10
+        bhs el_done
+        movs r3, #10
+        mla r1, r1, r3, r2
+        b el_digit
+el_done:
+        mov r0, r1
+        bx lr
+el_next:
+        adds r0, #1
+        b el_find
+el_none:
+        movs r0, #0
+        bx lr
+
+@ show_building: "build..." in the status bar while ASM runs
+show_building:
+        push {r4, lr}
+        bl ui_font
+        ldr r2, [r11, #D_FW]    @ 9 characters at the right
+        movs r0, #10
+        mul r2, r2, r0
+        rsb r0, r2, #400
+        movs r1, #0
+        ldr r3, [r11, #U_UIH]
+        subs r3, #1
+        movs r12, #1
+        bl rect
+        movs r0, #1
+        str r0, [r11, #D_INK]
+        ldr r0, [r11, #D_FW]
+        movs r1, #9
+        mul r0, r0, r1
+        rsb r0, r0, #398
+        movs r1, #1
+        ldr r2, =STR_BUILDING
+        bl draw_lbl
+        movs r0, #0
+        str r0, [r11, #D_INK]
+        bl refresh
+        pop {r4, pc}
+
+@ ----------------------------------------------------------------------------
+@  Run: build, then leave with the program for the Ed loop to run
+@ ----------------------------------------------------------------------------
+cmd_run:
+        push {r4, lr}
+        ldr r0, [r11, #U_BDIRTY] @ Built as it is now?
+        cmp r0, #0
+        bne rn_build
+        ldr r0, [r11, #U_BSTAT]
+        cmp r0, #1
+        beq rn_ok
+rn_build:
+        bl cmd_build
+        ldr r0, [r11, #U_BSTAT]
+        cmp r0, #1
+        bne rn_done
+rn_ok:
+        ldr r0, [r11, #U_ISVAR] @ A file is saved now
+        cmp r0, #0
+        bne rn_go
+        ldr r0, [r11, #U_DIRTY]
+        cmp r0, #0
+        beq rn_go
+        bl save_file
+        cmp r0, #0
+        bne rn_done
+rn_go:
+        movs r0, #3
+        str r0, [r11, #U_EXIT]
+rn_done:
+        pop {r4, pc}
+
+@ ----------------------------------------------------------------------------
+@  Open another file: save this one, leave, come back with the new one
+@ ----------------------------------------------------------------------------
+cmd_open:
+        push {r4, lr}
+        movs r0, #0
+        strb r0, [r11, #U_PROMPT]
+        ldr r0, =STR_OPENP
+        movs r1, #0
+        bl prompt
+        cmp r0, #0
+        beq op_done
+        addw r0, r11, #U_PROMPT @ Nothing typed: the previous one
+        ldrb r0, [r0]
+        cmp r0, #0
+        bne op_new
+        addw r0, r11, #U_PROMPT
+        addw r1, r11, #U_PREV
+        bl sb_str
+op_new:
+        addw r0, r11, #U_PROMPT
+        ldrb r0, [r0]
+        cmp r0, #0
+        beq op_done
+        addw r0, r11, #U_TMP    @ A valid name? (name_kind on U_NAME:
+        addw r1, r11, #U_NAME   @ swap it in for a moment)
+        bl sb_str
+        addw r0, r11, #U_NAME
+        addw r1, r11, #U_PROMPT
+        bl sb_str
+        bl name_kind
+        mov r4, r0
+        addw r0, r11, #U_NAME
+        addw r1, r11, #U_TMP
+        bl sb_str
+        cmp r4, #0
+        bge op_valid
+        ldr r0, =STR_BADNAME
+        bl set_msg
+        b op_done
+op_valid:
+        cmp r4, #0              @ A variable: not a command's name
+        beq op_valid2
+        addw r0, r11, #U_PROMPT
+        bl var_name_ok
+        cmp r0, #0
+        bne op_valid2
+        ldr r0, =STR_CMDNAME
+        bl set_msg
+        b op_done
+op_valid2:
+        ldr r0, [r11, #U_DIRTY] @ Unchanged: open it here
+        cmp r0, #0
+        beq op_here
+        ldr r0, [r11, #U_ISVAR] @ A changed variable: leave to store it
+        cmp r0, #0
+        bne op_go
+        bl save_file            @ A changed file: save it, open here
+        cmp r0, #0
+        bne op_done
+op_here:                        @ Room for the new one without collecting
+        ldr r0, =SRC_FREE       @ garbage (a collection could move this
+        bl eval_lbl             @ code if garbage lies below it)? Else
+        cmp r0, #0              @ leave and start again with it, which
+        bne op_go               @ frees everything
+        bl pop_int
+        ldr r0, [r11, #U_SCRN]
+        add r0, r0, #0x10000
+        cmp r1, r0
+        blo op_go
+        bl open_here
+        b op_done
+op_go:
+        movs r0, #1             @ (the exit stores a changed variable)
+        str r0, [r11, #U_OPENED]
+        movs r0, #2
+        str r0, [r11, #U_EXIT]
+op_done:
+        pop {r4, pc}
+
+@ open_here: open U_PROMPT in place of the text: drop the scratch, load
+@ the new one in a new scratch. The clipboard comes along (kept on the
+@ stack meanwhile); the history and undo log start again.
+open_here:
+        push {r4-r6, lr}
+        sub sp, sp, #CLIPSZ
+        ldr r4, [r11, #U_CLEN]
+        mov r0, sp
+        ldr r1, [r11, #U_SCR]
+        movw r12, #S_CLIP
+        add r1, r1, r12
+        mov r2, r4
+        bl memcopy
+        addw r0, r11, #U_PREV   @ This one becomes the previous one
+        addw r1, r11, #U_NAME
+        bl sb_str
+        addw r0, r11, #U_NAME
+        addw r1, r11, #U_PROMPT
+        bl sb_str
+        ldr r0, =SRC_DROP       @ Drop the scratch (on top of the stack)
+        bl eval_lbl
+        movs r0, #0
+        str r0, [r11, #U_SCR]
+        str r0, [r11, #U_GS]    @ (no cursor to restore: from the top)
+        str r0, [r11, #U_TOP]
+        str r0, [r11, #U_HN]
+        str r0, [r11, #U_HPOS]
+        str r0, [r11, #U_ULEN]
+        str r0, [r11, #U_UPOS]
+        str r0, [r11, #U_UMERGE]
+        str r0, [r11, #U_BSTAT]
+        str r0, [r11, #U_ERRLINE]
+        str r0, [r11, #U_DIRTY]
+        str r0, [r11, #U_HILEN]
+        str r0, [r11, #U_CLEN]
+        mvn r0, #0
+        str r0, [r11, #U_GOAL]
+        bl open_text
+        ldr r0, [r11, #U_ABORT] @ Opened: the clipboard back
+        cmp r0, #0
+        bne oh_done
+        ldr r0, [r11, #U_SCR]
+        cmp r0, #0
+        beq oh_done
+        movw r12, #S_CLIP
+        add r0, r0, r12
+        mov r1, sp
+        mov r2, r4
+        bl memcopy
+        str r4, [r11, #U_CLEN]
+oh_done:
+        add sp, sp, #CLIPSZ
+        pop {r4-r6, pc}
+
+@ ----------------------------------------------------------------------------
+@  Quit. If the text changed: ENTER saves it, backspace does not,
+@  EXIT stays.
+@ ----------------------------------------------------------------------------
+cmd_quit:
+        push {r4, lr}
+        ldr r0, [r11, #U_DIRTY]
+        cmp r0, #0
+        beq qu_go
+        ldr r0, =STR_ASKSAVE
+        bl set_msg
+        bl render
+qu_key:
+        bl wait_key_plain
+        cmp r0, #K_EXIT
+        beq qu_stay
+        cmp r0, #K_BSP
+        beq qu_nosave
+        cmp r0, #K_ENTER
+        bne qu_key
+        ldr r0, [r11, #U_ISVAR]
+        cmp r0, #0
+        bne qu_go
+        bl save_file
+        cmp r0, #0
+        bne qu_done
+        b qu_go
+qu_nosave:
+        movs r0, #0
+        str r0, [r11, #U_DIRTY]
+qu_go:
+        movs r0, #1
+        str r0, [r11, #U_EXIT]
+qu_done:
+        pop {r4, pc}
+qu_stay:
+        movs r0, #0
+        str r0, [r11, #U_MSG]
+        pop {r4, pc}
+        .ltorg
+
+@ ----------------------------------------------------------------------------
+@  Leaving
+@  prepare_exit pushes what the exit command stores: EdState (and the
+@  text of a variable that changed). If memory is short we stay.
+@  -> r0 = 1 to leave, 0 to stay
+@ ----------------------------------------------------------------------------
+prepare_exit:
+        push {r4, lr}
+        ldr r0, [r11, #U_EXIT]
+        cmp r0, #4
+        beq pe_yes              @ Leaving without storing anything
+        ldr r0, [r11, #U_SCR]
+        cmp r0, #0
+        beq pe_yes
+        bl state_text           @ EdState
+        addw r0, r11, #U_TMP
+        bl cstrlen
+        mov r1, r0
+        addw r0, r11, #U_TMP
+        bl push_text
+        cmp r0, #0
+        bne pe_nomem
+        ldr r0, [r11, #U_ISVAR] @ The variable
+        cmp r0, #0
+        beq pe_yes
+        ldr r0, [r11, #U_DIRTY]
+        cmp r0, #0
+        beq pe_yes
+        bl push_all
+        cmp r0, #0
+        bne pe_nomem2
+pe_yes:
+        movs r0, #1
+        pop {r4, pc}
+pe_nomem2:
+        ldr r0, =SRC_DROP       @ (the state text)
+        bl eval_lbl
+pe_nomem:
+        ldr r0, =STR_NOMEMEXIT
+        bl set_msg
+        movs r0, #0
+        str r0, [r11, #U_EXIT]
+        pop {r4, pc}
+
+@ state_text: EdState in U_TMP: name, cursor, top, font, menus, column
+@ width, flags, previous name, one per line
+state_text:
+        push {r4-r6, lr}
+        addw r0, r11, #U_TMP
+        ldr r5, [r11, #U_OPENED]
+        cmp r5, #0
+        bne st_opened
+        addw r1, r11, #U_NAME
+        bl sb_str
+        bl st_nl
+        bl cursor
+        mov r1, r0
+        addw r0, r11, #U_TMP
+        bl sb_end
+        bl sb_num
+        bl st_nl
+        ldr r1, [r11, #U_TOP]
+        bl sb_num
+        b st_opts
+st_opened:
+        addw r1, r11, #U_PROMPT @ The new one, from its top
+        bl sb_str
+        ldr r1, =STR_NL00
+        bl sb_lbl
+st_opts:
+        bl st_nl
+        ldr r1, [r11, #U_FONT]
+        bl sb_num
+        bl st_nl
+        ldr r1, [r11, #U_MENUS]
+        bl sb_num
+        bl st_nl
+        ldr r1, [r11, #U_COLW]
+        bl sb_num
+        bl st_nl
+        ldr r1, [r11, #U_HELPL] @ Flags
+        ldr r2, [r11, #U_LNUM]
+        orr r1, r1, r2, lsl #1
+        ldr r2, [r11, #U_AUTOB]
+        orr r1, r1, r2, lsl #2
+        ldr r2, [r11, #U_MODE]
+        orr r1, r1, r2, lsl #3
+        ldr r2, [r11, #U_NUM]
+        orr r1, r1, r2, lsl #4
+        ldr r2, [r11, #U_CAPS]
+        orr r1, r1, r2, lsl #5
+        ldr r2, [r11, #U_UISZ]
+        orr r1, r1, r2, lsl #6
+        bl sb_num
+        bl st_nl
+        addw r1, r11, #U_PREV   @ Previous: the one we leave if another
+        cmp r5, #0              @ is opened
+        beq st_prev
+        addw r1, r11, #U_NAME
+st_prev:
+        bl sb_str
+        bl st_nl
+        pop {r4-r6, pc}
+st_nl:
+        movs r1, #10
+        strb r1, [r0], #1
+        movs r1, #0
+        strb r1, [r0]
+        bx lr
+@ sb_end: r0 = text -> r0 = its terminating zero
+sb_end:
+        ldrb r2, [r0]
+        cmp r2, #0
+        it ne
+        addne r0, #1
+        bne sb_end
+        bx lr
+
+@ exit_command: -> r0, r1 = the RPL source to evaluate last, and its
+@ length. The stack is [name] scratch [EdState [text]].
+exit_command:
+        push {r4-r6, lr}
+        addw r0, r11, #U_TMP
+        movs r1, #0
+        strb r1, [r0]
+        ldr r4, [r11, #U_EXIT]
+        cmp r4, #4
+        beq ec_drops
+        ldr r1, [r11, #U_SCR]
+        cmp r1, #0
+        beq ec_drops
+        ldr r1, [r11, #U_ISVAR] @ 'Name' STO
+        cmp r1, #0
+        beq ec_state
+        ldr r1, [r11, #U_DIRTY]
+        cmp r1, #0
+        beq ec_state
+        movs r1, #0x27          @ (U_NAME: the one being edited, also
+        strb r1, [r0], #1       @ when another is opened next)
+        addw r1, r11, #U_NAME
+        bl sb_str
+        ldr r1, =SRC_QSTO
+        bl sb_lbl
+ec_state:
+        ldr r1, =SRC_STOSTATE
+        bl sb_lbl
+ec_drops:
+        ldr r1, [r11, #U_SCR]   @ The scratch
+        cmp r1, #0
+        beq ec_d0
+        ldr r1, =SRC_DROPSP
+        bl sb_lbl
+ec_d0:
+        ldr r1, [r11, #U_D0]    @ The name we were given
+        cmp r1, #0
+        beq ec_flag
+        ldr r1, =SRC_DROPSP
+        bl sb_lbl
+ec_flag:
+        cmp r4, #3
+        beq ec_run
+        cmp r4, #2
+        ite eq
+        moveq r1, #'1'          @ Start again
+        movne r1, #'0'          @ Quit
+        strb r1, [r0], #1
+        movs r1, #0
+        strb r1, [r0]
+        b ec_len
+ec_run:
+        bl sb_name              @ name RCL ASM 2
+        ldr r1, [r11, #U_RPL]
+        cmp r1, #0
+        ite eq
+        ldreq r1, =SRC_RUN
+        ldrne r1, =SRC_RUNRPL
+        bl sb_lbl
+ec_len:
+        addw r0, r11, #U_TMP
+        bl cstrlen
+        mov r1, r0
+        addw r0, r11, #U_TMP
+        pop {r4-r6, pc}
+        .ltorg

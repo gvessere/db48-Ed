@@ -1,0 +1,312 @@
+# Ed — an assembly editor for DB48x / DB50x
+
+by Gery Vessere & Claude
+
+A full-screen editor for the source of native programs, written in native
+ARM code for the DB48x firmware with the built-in assembler (`ASM`). It
+also edits RPL and any other text.
+
+- **Five font sizes**, from a 3×5 font (100 columns × 37 lines) to
+  Terminus 10×20, in bold for easy reading. When lines are short enough the text **flows in 2 or 3
+  columns**, like a newspaper: the next column carries on where the
+  previous one ends, so the small fonts show 60 to 110 lines at once.
+- **0, 1 or 3 rows of menus**, and a help line you can hide too. Bars and
+  menus are as big as DB48x's own (large, the default), medium or compact.
+- **Build as you type**: a second after you stop typing, `ASM` assembles
+  the text. The status bar says `ok` or `error L42`, the error line is
+  underlined and its message shown on the help line. Building checks only;
+  it does not store anything.
+- **Cheat sheet built in**: the help line always shows the syntax and a
+  short description of the instruction on the cursor's line (`addseq`,
+  `ldr.w`, `itte`, `rpl PushText`… are all recognised). The **catalog**
+  lists all 230 instructions, directives and `rpl` API entries ASM knows,
+  filtered as you type; ENTER completes the name before the cursor.
+- **Go to the label under the cursor** (or its `.equ`), and **Back /
+  Forward** through the places you jumped from, like a web browser.
+- **Labels list** (filter as you type, ENTER goes there, or in EDIT mode
+  completes the label name before the cursor).
+- **Find**, **find and replace** (each match shown and asked: yes, skip,
+  all, stop), go to line, go to the build error.
+- **Undo / redo** back to the start of the session: the undo log takes the
+  memory left after the text (up to the start of the session if it fits;
+  the oldest changes go first when it is full).
+- Cut / copy / paste whole lines (repeating the key adds the next line),
+  duplicate line, comment / uncomment line, auto-indent (after a label
+  alone on its line the next line is indented by 8), soft tabs.
+- **Run**: builds, saves, leaves the editor, runs the program, and comes
+  back to the same place in the same file.
+
+![Screens](screens.png)
+
+## Requirements
+
+The DB48x build with the built-in assembler:
+[DB48X 0.10.0s](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
+(`built-in-assembler` branch of gvessere/db48x). It runs on the DM42n and
+DM32 and on the original DM42 (it finds out which at start).
+
+## Install
+
+| File | What it is |
+|---|---|
+| `Ed.48s` | `Ed`: one RPL program, a small loop with the editor's machine code inside it |
+| `EdCore_src.txt` | The source of the machine code without comments, for `ASM` on the calculator |
+| `Ed_loop.txt` | The loop alone, calling a variable `EdCore` (for code compiled on the calculator) |
+
+Copy `Ed.48s` to the `STATE` folder and load it with **Merge state**: it
+adds the variable `Ed`. It can also go in the `library` folder (the
+Library menu runs the first object of a file, and `Ed` is the only one).
+Loading it takes about 150 KB of free memory for a moment (the 95 KB hex
+text and the 47 KB program), so with less, the Library menu reports
+"Out of memory" before Ed starts.
+
+Or compile on the calculator: `"EdCore_src.txt" RCL ASM 'EdCore' STO`
+and type the loop from `Ed_loop.txt` into `Ed`.
+
+Always start Ed through `Ed`, not by running the machine code alone:
+the code must run inside a program. Run at the outer level, DB48x keeps
+the last arguments of the commands Ed evaluates; the old ones become
+garbage *below* the running code, and the garbage collection of `ASM`
+(about a second after opening, when Ed first builds) moves the code
+while it runs: a hard fault. For the same reason the loop runs
+`ClearError` and a deeply nested no-op program before the code: DB48x's
+garbage collector counts the stale entries in the unused part of its
+return stack as live, so without that, an object from Ed's last run (an
+RPL command it evaluated) could stay alive through the collection made
+before the code is copied, then die below it as soon as Ed starts (this
+crashed `Ed` started with no name after editing a variable). The
+optional `tools/db48x-native-pin.patch` (not in the firmware) would keep
+native code in place whatever happens below it.
+
+## Using it
+
+```
+"prog.txt" Ed      edit the file prog.txt in the DATA folder
+"Prog" Ed          edit the global variable Prog (a text)
+Ed                 the last file, where you left it
+```
+
+A name with a dot is a file in the calculator's **DATA** folder and must
+end in `.txt` (DB48x stores other extensions as source, with quotes);
+without a dot it is a variable. A file or variable that does not exist
+yet opens empty with the message `New file (...)` on the help line (the
+reason DB48x gave, e.g. `No such file or directory`: if you expected the
+file to be there, check its folder and name), and is created when you
+save. Files written on a PC with CR LF line ends are read with LF only.
+
+Files are saved in place at any time. A variable cannot be stored while
+native code runs (storing moves RPL objects, and the running code with
+them), so saving a variable leaves the editor, stores it, and comes back
+at once: you see the screen blink. Files are the better choice for big
+sources, and they are on the flash disk if anything goes wrong.
+
+`EdState` keeps the file name, cursor, font, menus and options between
+runs.
+
+## Two modes
+
+**NAV** (the start) moves around and runs commands with single keys.
+**EDIT** types. ENTER or R/S goes from NAV to EDIT, EXIT goes back. The
+status bar shows `NAV`, or in EDIT `abc`, `ABC` (CAPS) or `123`.
+
+### NAV mode
+
+| Key | | Key | |
+|---|---|---|---|
+| 8 2 4 6 | up, down, left, right | ▲ ▼ | page up, down |
+| 7 / 9 | line start (first non-blank, again: column 0) / end | 1 / 3 | word left / right |
+| 5 | go to the label under the cursor (an instruction: its catalog entry) | 0 / . | back / forward |
+| Σ+ | catalog | 1/x | labels |
+| √x | find | LOG | find next |
+| LN | go to line | XEQ | build |
+| STO | save | RCL | open another file |
+| R↓ | build and run | SIN / COS | smaller / bigger font |
+| TAN | menus 1 → 3 → 0 | − | column width 32 / 40 / 48 / 64 / full |
+| x≷y | copy line | +/− | cut line |
+| EEX | paste lines | ← | delete back |
+| ÷ / × | undo / redo | + | go to the build error |
+| ENTER, R/S | EDIT mode | EXIT | quit (asks to save if changed) |
+
+With SHIFT: ▲ ▼ (or 7 / 3) file start / end, 8 / 2 page up / down,
+← delete forward, √x **find and replace**, LOG go to error, ÷ line numbers,
+× build as you type on/off, − help line on/off, x≷y duplicate line, EEX
+comment / uncomment, TAN help screen. **SHIFT SHIFT SIN: menu and bar size**,
+cycles three sizes (kept in EdState):
+
+- large (the default): menus 10×20 like DB48x's own, status bar, help line
+  and lists 8×16;
+- medium: menus and bars 8×16;
+- small: menus and bars 6×11, for the most lines of text.
+
+### EDIT mode
+
+Letters are where DB48x's alpha mode puts them:
+
+```
+Σ+ 1/x √x LOG LN XEQ    a b c d e f
+STO RCL R↓ SIN COS TAN  g h i j k l
+x≷y +/- EEX             m n o
+7 8 9 ÷                 p q r s
+4 5 6 ×                 t u v w
+1 2 3                   x y z
+0 → ,    . → .    R/S → space    − → _
+```
+
+**+** switches between letters and the **123** layer (digits and the
+symbols of assembly):
+
+```
+Σ+ [   1/x ]   √x {   LOG }   LN (   XEQ )
+STO =  RCL :   R↓ !   SIN "   COS @   TAN ;
+x≷y <  +/- >   EEX #    ÷ /   × *   − -
+0-9 digits    . ,    R/S space
+```
+
+**SHIFT** gives one key of the other layer (`r` SHIFT `4` types r4 without
+leaving letters). SHIFT also has: ▲ ▼ line up / down, ← delete forward,
+R/S tab, + a plus sign. **SHIFT SHIFT**: `& | ~ % $ ? ' \ ` ^`, SIN CAPS
+lock, COS tab, x≷y « and +/- » (for RPL), EEX comment line, ← undo,
+▲ ▼ page up / down, 7 9 line start / end, 4 6 word left / right, 8 2 file
+start / end.
+
+In EDIT, ▲ and ▼ move left and right (as in DB48x's command line); keys
+that move or delete repeat when held.
+
+### Menus (F1–F6)
+
+| | F1 | F2 | F3 | F4 | F5 | F6 |
+|---|---|---|---|---|---|---|
+| — | Build | Catalog | Go def | Back | Find | Mode (EDIT/NAV) |
+| SHIFT | Save | Open | Labels | Fwd | Next | Line (go to) |
+| SHIFT SHIFT | Run | Font | Menus (0/1/3 rows) | Cols | Replace | Help |
+
+A long label falls back to the bar font so it fits. With 3 rows the row the F keys use now is black. With 1 row it changes
+with SHIFT. With 0 rows the F keys still work.
+
+### Keys pressed while RPL runs
+
+DB48x checks the keyboard while any RPL runs (the moving ▶ busy icon at
+the top right). It takes keys from the queue, and EXIT stops the running
+program. When that happened during Ed's builds, loads or exit, keys were
+lost, an EXIT halted Ed's own loop (the icon kept running), and the exit
+could leave objects and an error on the stack. Ed now moves waiting keys
+into its own queue before each RPL call and clears the queue before it
+leaves. Open (SHIFT F2) now loads the new text in place, without
+restarting Ed, unless the current text is a changed variable that has to
+be stored first. The clipboard is kept across an open.
+
+### EXIT while Ed builds
+
+With the firmware change in `tools/db48x-patches/` (0003), EXIT pressed
+while `ASM` runs cancels the build (it runs again when the keys stop)
+and then acts as a normal key. Without it, the rest of the interrupted
+RPL could run later and leave objects on the stack.
+
+### Leaving with EXIT
+
+When you quit, Ed takes every key until none has come for 0.3 s (1.5 s
+at most) before it hands back to RPL. EXIT tapped several times to leave
+is absorbed there: a key that reaches DB48x while the RPL around Ed is
+ending can halt it, leaving its flag on the stack. Saving a variable,
+opening another file or running a program does not wait (the keys typed
+next are for Ed or the program).
+
+### Catalog and lists
+
+Type to filter (letters as in EDIT, + for digits), ← erases, ▲ ▼ move,
+SHIFT ▲ ▼ by 10, ENTER, EXIT. In the catalog F1–F5 show all, instructions,
+directives, the `rpl` API, notes (conditions, registers, immediates). The
+syntax and description of the selected entry show at the bottom.
+
+## How it works
+
+`EdCore` is about 47 KB of Thumb-2 code, assembled by GNU as on a PC or by
+`ASM` on the calculator (the build checks both give a working program).
+The text is in a **gap buffer** inside a text object pushed on the RPL
+stack (the "scratch"), next to the undo log, clipboard and list area: native
+code cannot allocate memory, but the bytes of an object it pushed are its
+own. `ASM` collects garbage, which can move the scratch down; a signature
+in its header lets the editor find it again after each call that may
+allocate. Building pushes a copy of the text and evaluates
+`IFERR ASM 0 THEN errm 1 END`; the error comes back as `Line N: message`.
+
+The sizes: the scratch gets the text, room to type (a quarter of what is
+free, 4–64 KB), and the undo log the rest, keeping aside what building
+needs (about 1.5× the text plus 8 KB) and 6 KB; 512 KB at most. When the
+room to type runs out, save and open the file again.
+
+`Ed` is the RPL loop around it: EdCore leaves 0 to quit, 1 to start
+again, or 2 with a program to run first.
+
+## Limits
+
+- Lines are not wrapped: a long line is cut at the column edge (a dotted
+  mark shows it), and the cursor's line scrolls sideways.
+- Only `«` and `»` of the non-ASCII characters have glyphs; others show as
+  a box (they are kept as they are).
+- Run stores and leaves: the program runs outside the editor, which comes
+  back when it ends.
+
+## Source
+
+| File | |
+|---|---|
+| `src/head.s` | Memory map, start, main loop, quit |
+| `src/buffer.s` | Gap buffer, lines, undo log |
+| `src/draw.s` | Pixels, rectangles, glyphs, strings |
+| `src/view.s` | Layout, columns, cursor, status, help line, menus |
+| `src/keys.s` | Waiting for keys (repeat, auto build, power), key maps |
+| `src/cmds.s` | Moving, typing, lines, options, history, go to definition, find/replace |
+| `src/rplio.s` | Arguments, EdState, scratch, load, save, build, run, exit |
+| `src/ui.s` | Prompts, catalog lookup, lists |
+| `src/strings.s` | Messages and the RPL evaluated |
+| `tools/gendata.py` | Generates `src/consts.s`, `src/data.s`: fonts, catalog, key maps, menus, help |
+| `tools/catalog.py` | The cheat sheet: syntax and description of each entry |
+| `tools/tinyfont.py`, `tools/fonts/` | The 3×5 font; Ctrld 10/13 and Terminus 16/20, bold and regular (bitmap-fonts collection; the editor uses the bold ones) |
+| `tools/build.py` | Builds `dist/` |
+| `tests/emu.py`, `tests/t_*.py` | Quick tests: Unicorn, a small mock RPL, DB48x's real assembler behind ASM |
+| `tests/simrun.py`, `tests/t_sim.py` | Tests on the real DB48x runtime: the simulator running native code with Unicorn |
+| `tools/db48x-patches/` | Three commits for DB48x's `built-in-assembler` branch (`git am`): the simulator runs native code with Unicorn; the simulator's `key_tail()` fix; EXIT during a native `Evaluate` fails it cleanly |
+| `tools/db48x-native-pin.patch` | Optional, not in the firmware: a garbage collection that never moves running native code (with an older version of the simulator support) |
+
+```
+python3 tools/build.py
+DB48ASM=path/to/db48asm python3 tests/t_basic.py      # also t_edit
+CHESS_SRC=path/to/Chess_src.txt python3 tests/t_features.py
+DB50X_SIM=path/to/db50x python3 tests/t_sim.py        # see below
+```
+
+The quick tests need `db48asm`, a host build of DB48x's assembler (on
+the PATH or in `DB48ASM`). `CHESS_SRC` points to a big source to test
+with (the Chess game's); `t_sim.py` skips that check without it.
+`DB50X_SIM` defaults to `../db48x/db50x` next to this repository.
+
+### Testing on the real runtime
+
+The stock simulator compiles native code out, so the quick tests mock
+RPL. With the commits in `tools/db48x-patches/` on the
+`built-in-assembler` branch, the simulator runs Code objects with Unicorn
+when it is installed, with RPL memory mapped in place: the real API, RPL,
+`ASM`, files and variables (with Unicorn installed, two tests of the
+`native` suite that expect native code not to run in the simulator fail).
+DMCP is emulated: keys come from a script
+(`ED_KEYS`: key codes, `wait:MS`, `shot:NAME` to dump the screen to
+`$ED_SHOTS/NAME.pbm`; `rkey:N`, `eval:N` and `post:N` type into
+DB48x's own queue as if while RPL runs: now, as the next `Evaluate`
+starts, after the native code returns), and `ED_TRACE=1` prints every API call. It
+also reports if the running code moves in memory while it runs, which
+would crash on the calculator. On Linux with
+`libunicorn-dev` and Qt 6:
+
+```
+git am path/to/db48-ed/tools/db48x-patches/*.patch
+make color-dm32-sim
+QT_QPA_PLATFORM=offscreen ED_KEYS=keys ./db50x -H -F Ed.48s -E '"prog.txt" Ed'
+```
+
+## Next
+
+- Completion from n-grams or a small model (the catalog and label
+  completion already insert the rest of a name).
+- A debugger: breakpoints, registers and memory, stepping, and changing
+  the code while it runs.
