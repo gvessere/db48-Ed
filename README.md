@@ -6,10 +6,12 @@ A full-screen editor for the source of native programs, written in native
 ARM code for the DB48x firmware with the built-in assembler (`ASM`). It
 also edits RPL and any other text.
 
-- **Five font sizes**, from a 3×5 font (100 columns × 37 lines) to
-  Terminus 10×20, in bold for easy reading. When lines are short enough the text **flows in 2 or 3
-  columns**, like a newspaper: the next column carries on where the
-  previous one ends, so the small fonts show 60 to 110 lines at once.
+- **Six font sizes**, all bold, from Tamzen 5×9 (80 columns × 24 lines)
+  to Terminus 12×24, each in **two weights** (bold, and heavier: every
+  stroke one pixel wider). When lines are short enough the text **flows
+  in 2 or 3 columns**, like a newspaper: the next column carries on where
+  the previous one ends, so the two smallest sizes show 32 to 48 lines
+  at once.
 - **0, 1 or 3 rows of menus**, and a help line you can hide too. Bars and
   menus are as big as DB48x's own (large, the default), medium or compact.
 - **Build as you type**: a second after you stop typing, `ASM` assembles
@@ -138,6 +140,9 @@ cycles three sizes (kept in EdState):
 - medium: menus and bars 8×16;
 - small: menus and bars 6×11, for the most lines of text.
 
+**SHIFT SHIFT COS: heavier text**: every character one pixel bolder, at
+all sizes (text, bars and menus), or back (kept in EdState).
+
 ### EDIT mode
 
 Letters are where DB48x's alpha mode puts them:
@@ -262,7 +267,7 @@ again, or 2 with a program to run first.
 | `src/strings.s` | Messages and the RPL evaluated |
 | `tools/gendata.py` | Generates `src/consts.s`, `src/data.s`: fonts, catalog, key maps, menus, help |
 | `tools/catalog.py` | The cheat sheet: syntax and description of each entry |
-| `tools/tinyfont.py`, `tools/fonts/` | The 3×5 font; Ctrld 10/13 and Terminus 16/20, bold and regular (bitmap-fonts collection; the editor uses the bold ones) |
+| `tools/fonts/` | Tamzen 5×9, Ctrld 10/13 and Terminus 16/20/24 (bitmap-fonts collection; the editor uses the bold faces) |
 | `tools/build.py` | Builds `dist/` |
 | `tests/emu.py`, `tests/t_*.py` | Quick tests: Unicorn, a small mock RPL, DB48x's real assembler behind ASM |
 | `tests/simrun.py`, `tests/t_sim.py` | Tests on the real DB48x runtime: the simulator running native code with Unicorn |

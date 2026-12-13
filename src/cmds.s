@@ -746,6 +746,13 @@ cmd_uifont:
         bl ui_metrics
         pop {r4, pc}
 
+@ cmd_heavy: glyphs of every size one pixel wider, or back
+cmd_heavy:
+        ldr r0, [r11, #U_HEAVY]
+        eor r0, r0, #1
+        str r0, [r11, #U_HEAVY]
+        bx lr
+
 cmd_linenum:
         ldr r0, [r11, #U_LNUM]
         eor r0, r0, #1

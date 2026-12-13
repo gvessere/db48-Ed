@@ -110,12 +110,16 @@ draw_glyph:
         it gt
         movgt r5, r12
         ldr r12, [r11, #D_INK]
+        ldr r2, [r11, #U_HEAVY]
 dg_row:
         subs r5, #1
         blt dg_done
         ldrh r0, [r4], #2
         cmp r0, #0
         beq dg_next
+        cmp r2, #0              @ Heavier: each pixel also on its right
+        it ne
+        orrne r0, r0, r0, lsr #1
         lsl r0, r0, r8
         cmp r12, #0
         bne dg_white

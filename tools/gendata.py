@@ -4,9 +4,8 @@ program) and src/data.s (fonts, catalog, key maps, menus, help text).
 
   python3 tools/gendata.py
 
-Fonts: a 3x5 font drawn for the editor (tools/tinyfont.py) and four
-bitmap fonts from the bdf-fonts collection (tools/fonts/, see SOURCE.md):
-Ctrld 10 and 13, Terminus 16 and 20.
+Fonts: six bold bitmap fonts from the bitmap-fonts collection (tools/fonts/,
+see SOURCE.md): Tamzen 5x9, Ctrld 10 and 13, Terminus 16, 20 and 24.
 """
 import json
 import os
@@ -16,7 +15,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import catalog        # noqa: E402
-import tinyfont       # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Characters in the fonts: ASCII 32..126, then « and », then a box for
@@ -53,15 +51,9 @@ def bdf_font(name):
 def make_fonts():
     """[(w, cell h, rows, [glyph rows...])] smallest first."""
     fonts = []
-    # Tiny: 3x5 in a 4x6 cell
-    tiny = []
-    for ch in CHARS:
-        rows = tinyfont.GLYPHS.get(ch)
-        tiny.append([sum(1 << (3 - x) for x in range(3) if r[x] == '#')
-                     for r in rows])
-    fonts.append((4, 6, tiny))
-    for name, gap in (('Ctrld10b', 1), ('Ctrld13b', 1), ('Terminus16b', 1),
-                      ('Terminus20b', 1)):  # the bold faces: easier to read
+    for name, gap in (('Tamzen9b', 1), ('Ctrld10b', 1), ('Ctrld13b', 1),
+                      ('Terminus16b', 1), ('Terminus20b', 1),
+                      ('Terminus24b', 1)):  # bold faces: easier to read
         w, h, gf = bdf_font(name)
         gl = [gf(c) for c in CHARS]
         used = [r for r in range(h) if any(g[r] for g in gl)]
@@ -90,7 +82,7 @@ COMMANDS = [
     'catalog', 'labels', 'gotodef', 'back', 'fwd', 'find', 'findnext',
     'gotoline', 'gotoerr', 'cutline', 'copyline', 'paste', 'undo', 'redo',
     'fontup', 'fontdn', 'menus', 'cols', 'linenum', 'autobuild', 'help',
-    'helpline', 'laquo', 'raquo', 'dupline', 'comment', 'replace', 'uifont',
+    'helpline', 'laquo', 'raquo', 'dupline', 'comment', 'replace', 'uifont', 'heavy',
 ]
 C = {n: 0x80 + i for i, n in enumerate(COMMANDS)}
 REPEAT = {'left', 'right', 'up', 'down', 'pgup', 'pgdn', 'wleft', 'wright',
@@ -144,7 +136,7 @@ KM_V1 = {18: 'top', 23: 'bottom', 20: 'pgup', 30: 'pgdn', 19: 'top',
          27: 'autobuild', 32: 'helpline', 14: 'dupline', 16: 'comment',
          12: 'help', 24: 'wleft', 26: 'wright', 33: 'quit', 3: 'replace',
          4: 'gotoerr'}
-KM_V2 = {12: 'help', 33: 'quit', 10: 'uifont'}
+KM_V2 = {12: 'help', 33: 'quit', 10: 'uifont', 11: 'heavy'}
 
 # Menus: three rows of six, row 0 without shift
 MENUS = [
@@ -174,7 +166,7 @@ DESCR = {
     'cols': 'column width', 'linenum': 'line numbers',
     'autobuild': 'auto build', 'help': 'help', 'helpline': 'help line',
     'laquo': '\xab', 'raquo': '\xbb', 'dupline': 'duplicate line',
-    'comment': 'comment line', 'replace': 'find+replace', 'uifont': 'menu size',
+    'comment': 'comment line', 'replace': 'find+replace', 'uifont': 'menu size', 'heavy': 'heavier text',
 }
 
 

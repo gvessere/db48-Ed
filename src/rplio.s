@@ -296,6 +296,8 @@ ra_options:
         it eq
         moveq r2, #0
         str r2, [r11, #U_UISZ]
+        ubfx r2, r1, #8, #1     @ Heavier glyphs
+        str r2, [r11, #U_HEAVY]
         pop {r4, pc}
 
 @ get_line: r0 = text, r1 = where to copy its first line (63 bytes at
@@ -1335,6 +1337,8 @@ st_opts:
         orr r1, r1, r2, lsl #5
         ldr r2, [r11, #U_UISZ]
         orr r1, r1, r2, lsl #6
+        ldr r2, [r11, #U_HEAVY]
+        orr r1, r1, r2, lsl #8
         bl sb_num
         bl st_nl
         addw r1, r11, #U_PREV   @ Previous: the one we leave if another

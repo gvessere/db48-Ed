@@ -193,7 +193,8 @@
         .equ U_MENUH, 1216      @ and their row height
         .equ U_UISZ, 1220       @ Size of bars and menus: 0 large, 1 medium,
                                 @ 2 small
-        .equ WORK, 1224
+        .equ U_HEAVY, 1224      @ 1: every glyph one pixel wider (heavier)
+        .equ WORK, 1232
 
 @ The scratch text, from U_SCR
         .equ S_SIG, 0           @ 16 bytes: signature (see relocate)
