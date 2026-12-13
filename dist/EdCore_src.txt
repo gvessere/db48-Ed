@@ -307,8 +307,8 @@ main_exit:
  str r0, [r1]
  bl exit_command
  ldr r12, [r9, #Evaluate]
- add sp, sp, #WORK
- pop {r3-r11, lr}
+ movw r2, #WORK + 36
+ ldr lr, [sp, r2]
  bx r12
  .ltorg
 text_len:

@@ -330,8 +330,12 @@ main_exit:
         orr r0, r0, r2
         str r0, [r1]
         bl exit_command         @ r0, r1 = source to evaluate, length
+@ Tail call: Evaluate returns to DB48x directly, where we were called from
+@ (db48x_native_call, which sets its own sp and registers back). The work
+@ area stays: the source is in it (U_TMP), and freed stack would be
+@ overwritten by Evaluate's own frames while it parses it.
         ldr r12, [r9, #Evaluate]
-        add sp, sp, #WORK
-        pop {r3-r11, lr}
-        bx r12                  @ Evaluate returns to DB48x directly
+        movw r2, #WORK + 36     @ Our return address (pushed last of
+        ldr lr, [sp, r2]        @ r3-r11, lr)
+        bx r12
         .ltorg
