@@ -17,7 +17,9 @@ also edits RPL and any other text.
 - **Build as you type**: a second after you stop typing, `ASM` assembles
   the text. The status bar says `ok` or `error L42`, the error line is
   underlined and its message shown on the help line. Building checks only;
-  it does not store anything.
+  it does not store anything. If one of these builds takes more than
+  100 ms, Ed turns building as you type off (SHIFT × turns it back on)
+  so a big file does not stall the keyboard.
 - **Cheat sheet built in**: the help line always shows the syntax and a
   short description of the instruction on the cursor's line (`addseq`,
   `ldr.w`, `itte`, `rpl PushText`… are all recognised). The **catalog**

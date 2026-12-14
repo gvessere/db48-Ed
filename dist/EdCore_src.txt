@@ -115,6 +115,7 @@
  .equ U_HELPL, 72
  .equ U_LNUM, 76
  .equ U_AUTOB, 80
+ .equ AUTOB_MAXMS, 100
  .equ U_COLW, 84
  .equ U_DIRTY, 88
  .equ U_BDIRTY, 92
@@ -286,6 +287,13 @@ main_wait:
  cmp r0, #0
  bne main_key
  bl do_build
+ ldr r0, [r11, #U_BTIME]
+ cmp r0, #AUTOB_MAXMS
+ bls main_loop
+ movs r0, #0
+ str r0, [r11, #U_AUTOB]
+ ldr r0, =STR_ABSLOW
+ bl set_msg
  b main_loop
 main_key:
  mov r4, r0
@@ -6610,6 +6618,7 @@ STR_CHARS: .asciz " characters"
 STR_FULLW: .asciz "the whole width"
 STR_ABON: .asciz "Build as you type: on"
 STR_ABOFF: .asciz "Build as you type: off"
+STR_ABSLOW: .asciz "Build over 100 ms: build as you type off"
 STR_NOBACK: .asciz "Nothing to go back to"
 STR_NOFWD: .asciz "Nothing forward"
 STR_NODEF: .asciz "No definition of "

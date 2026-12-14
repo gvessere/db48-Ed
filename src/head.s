@@ -112,6 +112,7 @@
         .equ U_HELPL, 72        @ 1 to show the help line
         .equ U_LNUM, 76         @ 1 to show line numbers
         .equ U_AUTOB, 80        @ 1 to build when the keys stop
+        .equ AUTOB_MAXMS, 100   @ (turned off when a build takes longer)
         .equ U_COLW, 84         @ Column width choice (COLWS)
         .equ U_DIRTY, 88        @ Changed since saved
         .equ U_BDIRTY, 92       @ Changed since built
@@ -302,6 +303,13 @@ main_wait:
         cmp r0, #0
         bne main_key
         bl do_build
+        ldr r0, [r11, #U_BTIME] @ Too slow to build at every pause: stop
+        cmp r0, #AUTOB_MAXMS
+        bls main_loop
+        movs r0, #0
+        str r0, [r11, #U_AUTOB]
+        ldr r0, =STR_ABSLOW
+        bl set_msg
         b main_loop
 main_key:
         mov r4, r0
