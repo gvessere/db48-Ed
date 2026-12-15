@@ -200,7 +200,7 @@ def help_lines():
         if len(v) == 1:
             return v if v != ' ' else 'space'
         return DESCR[v]
-    lines = ['NAV MODE (EXIT from EDIT)', '']
+    lines = ['Ed $VERSION$', '', 'NAV MODE (EXIT from EDIT)', '']
     pairs = []
     for k in sorted(KM_V0):
         pairs.append(f'{KEYNAMES[k]:>5} {show(KM_V0[k])}')

@@ -51,6 +51,8 @@ finds out which at start).
 
 Install
 
+Download the files from the latest release:
+
   File             What it is
   ---------------- ---------------------------------------------------------------------------------
   Ed.48s           Ed: one RPL program, a small loop with the editor's machine code inside it
@@ -303,21 +305,55 @@ Source
   tools/gendata.py                  Generates src/consts.s, src/data.s: fonts, catalog, key maps, menus, help
   tools/catalog.py                  The cheat sheet: syntax and description of each entry
   tools/fonts/                      Tamzen 5×9, Ctrld 10/13 and Terminus 16/20/24 (bitmap-fonts collection; the editor uses the bold faces)
-  tools/build.py                    Builds dist/
+  build.py                          Builds dist/, the release files; --test runs the tests too
+  tools/build.py                    Builds Ed: the two files gamebuild.py makes, then Ed.48s and Ed_loop.txt
+  tools/gamebuild.py                The build shared with db48-games: assembles with GNU as, checks the stripped source, the version from git
+  tools/db48asm.cc                  DB48x's assembler on the PC, for the tests (build.py compiles it)
   tests/emu.py, tests/t_*.py        Quick tests: Unicorn, a small mock RPL, DB48x's real assembler behind ASM
   tests/simrun.py, tests/t_sim.py   Tests on the real DB48x runtime: the simulator running native code with Unicorn
   tools/db48x-patches/              Three commits for DB48x's built-in-assembler branch (git am): the simulator runs native code with Unicorn; the simulator's key_tail() fix; EXIT during a native Evaluate fails it cleanly
   tools/db48x-native-pin.patch      Optional, not in the firmware: a garbage collection that never moves running native code (with an older version of the simulator support)
 
-    python3 tools/build.py
-    DB48ASM=path/to/db48asm python3 tests/t_basic.py      # also t_edit
-    CHESS_SRC=path/to/Chess_src.txt python3 tests/t_features.py
-    DB50X_SIM=path/to/db50x python3 tests/t_sim.py        # see below
+Building on a PC
 
-The quick tests need db48asm, a host build of DB48x's assembler (on the PATH
-or in DB48ASM). CHESS_SRC points to a big source to test with (the Chess
-game's); t_sim.py skips that check without it. DB50X_SIM defaults to
-../db48x/db50x next to this repository.
+The release files are not kept in the repository: they are built from the
+sources. You need Python 3 and the ARM binutils (binutils-arm-none-eabi on
+Debian/Ubuntu, arm-none-eabi-binutils on Homebrew); the tests also need a
+C++ compiler and pip install unicorn pillow.
+
+    python3 build.py            # dist/: Ed.48s, EdCore_src.txt, Ed_loop.txt
+    python3 build.py --test     # and run the tests
+
+The build assembles Ed with GNU as, which gives the same bytes as the
+calculator's ASM for this code, and checks that the stripped source gives
+exactly the same program as the full one. --test runs the tests twice, with
+the emulator acting as a DM42n and as an original DM42.
+
+The tests run DB48x's real assembler behind ASM: db48asm on the PATH, or
+DB48ASM=path/to/db48asm. Without either, build.py compiles it into
+build/db48asm from a checkout of gvessere/db48x (branch built-in-assembler),
+DB48X=path/to/db48x, by default ../db48x. Two tests run only when what they
+need is there:
+
+    CHESS_SRC=path/to/Chess_src.txt python3 build.py --test   # t_features.py: a big source
+    DB50X_SIM=path/to/db50x python3 build.py --test           # t_sim.py: see below
+
+Each test also runs alone, as python3 tests/t_edit.py after a build.
+t_sim.py without DB50X_SIM uses ../db48x/db50x.
+
+Releases
+
+Pushing a tag that starts with v (for example
+git tag v1.0 && git push origin v1.0) makes the build workflow build and
+test Ed and publish a release with the files from dist/. Every push and pull
+request is built and tested the same way.
+
+Every build knows its version, from git: the latest v tag and the commit,
+like v1.1 a299f1b on the tagged commit itself, v1.1+3 c0ffee1 three commits
+after it, with a * at the end when built with uncommitted changes. The build
+prints it, and Ed shows it at the top of its help screen (SHIFT TAN in NAV
+mode). In the sources, $VERSION$ becomes that text and $VERSION_LEN$ its
+length (see tools/gamebuild.py).
 
 Testing on the real runtime
 

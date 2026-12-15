@@ -172,3 +172,4 @@ for name, (keys, want) in cases.items():
         r.shots['list'].save(OUT + '/s18_open.png')
 
 print('FAILED:', fails if fails else 'none')
+sys.exit(1 if fails else 0)

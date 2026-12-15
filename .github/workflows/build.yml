@@ -1,0 +1,62 @@
+# Builds and tests Ed. On a tag push (v...), also publishes a GitHub release
+# with the files from dist/: Ed.48s, EdCore_src.txt and Ed_loop.txt.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # git describe needs the tags
+      - name: DB48x's assembler (for db48asm, used by the tests)
+        uses: actions/checkout@v4
+        with:
+          repository: gvessere/db48x
+          ref: built-in-assembler
+          path: db48x
+          sparse-checkout: |
+            src/assembler.h
+            src/assembler.cc
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils-arm-none-eabi
+          pip install unicorn pillow
+      - name: Build and test
+        env:
+          DB48X: db48x
+        run: python3 build.py --test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ed
+          path: dist/
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body: |
+            Ed for the special DB48x build with the built-in assembler
+            ([DB48X 0.10.0s](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)),
+            native API 2.
+
+            - `Ed.48s`: the editor, ready to run. Load it with **Merge state**, or put it in the `library` folder.
+            - `EdCore_src.txt`: the source of the machine code without comments, for `ASM` on the calculator.
+            - `Ed_loop.txt`: the loop that runs it, for code compiled on the calculator.
+
+            Ed runs on either hardware: the original DM42, or the DM42n and DM32.

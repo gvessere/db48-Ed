@@ -1,4 +1,4 @@
-"""Shared build for the games in this repository.
+"""Shared build, copied from gvessere/db48-games (tools/gamebuild.py).
 
 Every game has a tools/build.py that describes the game (its name, its
 source files) and calls main() here. Every game is built the same way and
@@ -51,10 +51,13 @@ class Game:
     var       the RPL variable the program is stored in
     root      the game's folder
     sources   files in src/, joined in this order
+    version   the game's own version (such as '0.1') for a game that is
+              not at the repository's tagged version yet; None for the tag
     """
 
-    def __init__(self, name, var, root, sources):
+    def __init__(self, name, var, root, sources, version=None):
         self.name, self.var, self.root, self.sources = name, var, root, sources
+        self.version = version
 
 
 def fail(msg):
@@ -70,12 +73,13 @@ def tool(name):
     return path
 
 
-def version(root):
+def version(root, own=None):
     """The version of the source, from git describe and the commit:
     'v1.1 a299f1b' on a tagged commit, 'v1.1+3 a299f1b' three commits
     after the tag, a '*' at the end if there are uncommitted changes, just
     the commit if there is no tag yet, 'dev' without git. BUILD_VERSION in
-    the environment replaces it."""
+    the environment replaces it. A game with its own version gets
+    'v0.1 a299f1b' (own='0.1'), whatever the tag."""
     if os.environ.get('BUILD_VERSION'):
         return os.environ['BUILD_VERSION']
 
@@ -87,6 +91,8 @@ def version(root):
     if not commit:
         return 'dev'
     dirty = '*' if git('status', '--porcelain', '--untracked-files=no') else ''
+    if own:
+        return f'v{own} {commit}{dirty}'
     desc = git('describe', '--tags', '--match', 'v[0-9]*', '--abbrev=0')
     if not desc:
         return commit + dirty
@@ -101,7 +107,7 @@ def joined_source(game):
         with open(os.path.join(game.root, 'src', name)) as f:
             parts.append(f.read())
     text = '\n'.join(parts) + '\n'
-    v = version(game.root)
+    v = version(game.root, game.version)
     if not re.fullmatch(r'[ -~]+', v) or '"' in v:
         fail(f'bad version text: {v!r}')
     return text.replace('$VERSION_LEN$', str(len(v))).replace('$VERSION$', v)
@@ -191,7 +197,7 @@ def build(game, out, build_dir):
     for fname, text in files.items():
         with open(os.path.join(out, fname), 'w') as f:
             f.write(text)
-    print(f'{game.name} {version(game.root)}: {len(code)} bytes')
+    print(f'{game.name} {version(game.root, game.version)}: {len(code)} bytes')
     for fname in files:
         size = os.path.getsize(os.path.join(out, fname))
         print(f'  {os.path.join(out, fname)}  ({size} bytes)')
