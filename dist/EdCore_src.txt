@@ -3011,15 +3011,58 @@ wr_done:
  pop {r4-r6, pc}
  .ltorg
 type_char:
- push {r4, lr}
+ push {r4-r6, lr}
  sub sp, sp, #8
+ mov r4, r0
  strb r0, [sp]
  bl cursor
+ mov r5, r0
+ cmp r4, #41
+ beq tc_close
+ cmp r4, #93
+ beq tc_close
+ cmp r4, #125
+ beq tc_close
+ cmp r4, #34
+ bne tc_open
+tc_close:
+ mov r0, r5
+ bl chr
+ cmp r0, r4
+ bne tc_open
+ bl cmd_right
+ b tc_done
+tc_open:
+ movs r6, #1
+ movs r1, #41
+ cmp r4, #40
+ beq tc_pair
+ movs r1, #93
+ cmp r4, #91
+ beq tc_pair
+ movs r1, #125
+ cmp r4, #123
+ beq tc_pair
+ movs r1, #34
+ cmp r4, #34
+ bne tc_ins
+tc_pair:
+ strb r1, [sp, #1]
+ movs r6, #2
+tc_ins:
+ mov r0, r5
  mov r1, sp
- movs r2, #1
+ mov r2, r6
  bl insert
+ cmp r0, #0
+ beq tc_done
+ cmp r6, #2
+ bne tc_done
+ adds r0, r5, #1
+ bl go
+tc_done:
  add sp, sp, #8
- pop {r4, pc}
+ pop {r4-r6, pc}
 type_bytes:
  push {r4-r6, lr}
  mov r4, r0
@@ -8514,22 +8557,22 @@ KM_L0:
  .byte 0, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106
  .byte 107, 108, 142, 109, 110, 111, 140, 128, 112, 113, 114
  .byte 115, 129, 116, 117, 118, 119, 0, 120, 121, 122, 95
- .byte 144, 44, 46, 32, 147, 0, 0, 0, 0, 0, 0
+ .byte 144, 58, 44, 32, 147, 0, 0, 0, 0, 0, 0
 KM_N0:
  .byte 0, 91, 93, 123, 125, 40, 41, 61, 58, 33, 34
  .byte 64, 59, 142, 60, 62, 35, 140, 128, 55, 56, 57
  .byte 47, 129, 52, 53, 54, 42, 0, 49, 50, 51, 45
  .byte 144, 48, 44, 32, 147, 0, 0, 0, 0, 0, 0
 KM_E1:
- .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
- .byte 0, 0, 142, 0, 0, 0, 141, 130, 0, 0, 0
- .byte 0, 131, 0, 0, 0, 0, 0, 0, 0, 0, 0
- .byte 144, 0, 0, 143, 43, 0, 0, 0, 0, 0, 0
+ .byte 0, 143, 94, 92, 96, 41, 40, 0, 37, 148, 60
+ .byte 61, 62, 142, 179, 0, 0, 141, 130, 55, 56, 57
+ .byte 47, 131, 52, 53, 54, 42, 0, 49, 50, 51, 45
+ .byte 144, 48, 46, 176, 43, 0, 0, 0, 0, 0, 0
 KM_E2:
- .byte 0, 38, 124, 126, 37, 36, 63, 39, 92, 96, 148
- .byte 143, 94, 144, 176, 177, 179, 166, 132, 134, 138, 135
- .byte 0, 133, 136, 0, 137, 0, 0, 0, 139, 0, 45
- .byte 144, 0, 0, 32, 43, 0, 0, 0, 0, 0, 0
+ .byte 0, 138, 139, 132, 166, 167, 39, 137, 136, 133, 134
+ .byte 0, 135, 34, 126, 0, 0, 142, 132, 63, 93, 91
+ .byte 47, 133, 35, 177, 124, 42, 0, 38, 64, 36, 0
+ .byte 144, 59, 125, 123, 33, 0, 0, 0, 0, 0, 0
 KM_V0:
  .byte 0, 154, 155, 159, 160, 161, 149, 151, 152, 150, 169
  .byte 168, 170, 145, 164, 163, 165, 140, 132, 134, 130, 135
@@ -8652,9 +8695,10 @@ HELP_TXT:
  .asciz " STO RCL Rdn SIN COS TAN = g h i j k l"
  .asciz " x<>y +/- EEX = m n o   7 8 9 / = p q r s"
  .asciz " 4 5 6 * = t u v w      1 2 3 = x y z"
- .asciz " 0 , (comma)  . .  R/S space  - _"
+ .asciz " 0 :   . , (comma)   R/S space   - _"
  .asciz " + switches abc / 123 (digits, symbols)."
- .asciz " SHIFT key: one key from the other layer."
+ .asciz " SHIFT, SHIFT SHIFT: the characters of the"
+ .asciz " DB48X overlay; ( [ { \" type their pair."
  .asciz ""
  .asciz "123 layer:"
  .asciz "  S+ [   1/x ]   Sqrt {   LOG }   LN ("
@@ -8663,25 +8707,52 @@ HELP_TXT:
  .asciz "  / /   * *   - -   . ,   R/S  "
  .asciz ""
  .asciz "SHIFT in EDIT:"
+ .asciz "     S+ tab"
+ .asciz "    1/x ^"
+ .asciz "   Sqrt \\"
+ .asciz "    LOG `"
+ .asciz "     LN )"
+ .asciz "    XEQ ("
+ .asciz "    RCL %"
+ .asciz "    Rdn CAPS lock"
+ .asciz "    SIN <"
+ .asciz "    COS ="
+ .asciz "    TAN >"
  .asciz "  ENTER new line"
+ .asciz "   x<>y comment line"
  .asciz "     <- delete fwd"
  .asciz "     Up line up"
+ .asciz "      7 7"
+ .asciz "      8 8"
+ .asciz "      9 9"
+ .asciz "      / /"
  .asciz "   Down line down"
+ .asciz "      4 4"
+ .asciz "      5 5"
+ .asciz "      6 6"
+ .asciz "      * *"
+ .asciz "      1 1"
+ .asciz "      2 2"
+ .asciz "      3 3"
+ .asciz "      - -"
  .asciz "   EXIT NAV mode"
- .asciz "    R/S tab"
+ .asciz "      0 0"
+ .asciz "      . ."
+ .asciz "    R/S \253"
  .asciz "      + +"
  .asciz ""
  .asciz "SHIFT SHIFT in EDIT:"
- .asciz "  S+ &   1/x |   Sqrt ~"
- .asciz "  LOG %   LN $   XEQ ?"
- .asciz "  STO '   RCL \\   Rdn `"
- .asciz "  SIN CAPS lock   COS tab   TAN ^"
- .asciz "  ENTER NAV mode   x<>y \253   +/- \273"
- .asciz "  EEX comment line   <- undo   Up page up"
- .asciz "  7 line start   8 file start   9 line end"
- .asciz "  Down page down   4 word left   6 word right"
- .asciz "  2 file end   - -   EXIT NAV mode"
- .asciz "  R/S space   + +"
+ .asciz "  S+ file start   1/x file end   Sqrt page up"
+ .asciz "  LOG undo   LN redo   XEQ '"
+ .asciz "  STO word right   RCL word left   Rdn page down"
+ .asciz "  SIN line start   TAN line end   ENTER \""
+ .asciz "  x<>y ~   <- new line   Up page up"
+ .asciz "  7 ?   8 ]   9 ["
+ .asciz "  / /   Down page down   4 #"
+ .asciz "  5 \273   6 |   * *"
+ .asciz "  1 &   2 @   3 $"
+ .asciz "  EXIT NAV mode   0 ;   . }"
+ .asciz "  R/S {   + !"
  .asciz ""
  .asciz "MENUS (F1-F6, SHIFT, SHIFT SHIFT):"
  .asciz "  Build | Catalog | Go def | Back | Find | Mode"

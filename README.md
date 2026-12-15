@@ -181,7 +181,7 @@ x≷y +/- EEX             m n o
 7 8 9 ÷                 p q r s
 4 5 6 ×                 t u v w
 1 2 3                   x y z
-0 → ,    . → .    R/S → space    − → _
+0 → :    . → ,    R/S → space    − → _
 ```
 
 **+** switches between letters and the **123** layer (digits and the
@@ -194,12 +194,29 @@ x≷y <  +/- >   EEX #    ÷ /   × *   − -
 0-9 digits    . ,    R/S space
 ```
 
-**SHIFT** gives one key of the other layer (`r` SHIFT `4` types r4 without
-leaving letters). SHIFT also has: ▲ ▼ line up / down, ← delete forward,
-R/S tab, + a plus sign. **SHIFT SHIFT**: `& | ~ % $ ? ' \ ` ^`, SIN CAPS
-lock, COS tab, x≷y « and +/- » (for RPL), EEX comment line, ← undo,
-▲ ▼ page up / down, 7 9 line start / end, 4 6 word left / right, 8 2 file
-start / end.
+**SHIFT** and **SHIFT SHIFT** type the characters printed on the DB48x
+keyboard overlay for alpha mode, in either layer. Where the overlay shows
+a symbol Ed cannot type (Σ, √, π…), the key has a closing bracket or an
+Ed function instead. Other SHIFT keys type from the other layer (`r`
+SHIFT `4` types r4 without leaving letters).
+
+```
+SHIFT        Σ+ tab   1/x ^    √x \     LOG `    LN )     XEQ (
+             RCL %    R↓ CAPS   SIN <    COS =    TAN >
+             x≷y comment       7 8 9 ÷ 4 5 6 × 1 2 3 − 0 → digits, / * -
+             . → .    R/S → «  + → +   ▲ ▼ line up / down   ← delete forward
+SHIFT SHIFT  Σ+ file start  1/x file end  √x page up  LOG undo  LN redo
+             XEQ '   STO word right  RCL word left  R↓ page down
+             SIN line start  TAN line end
+             ENTER "   x≷y ~   ← newline   7 ?   8 ]   9 [   ÷ /
+             4 #   5 »   6 |   × *   1 &   2 @   3 $   0 ;   . }   R/S {   + !
+             ▲ ▼ page up / down
+```
+
+As in DB48x, typing `(`, `[`, `{` or `"` types the pair with the cursor in
+between, and typing the closing character just before the same one steps
+over it, so typing `[r1]` in full also gives `[r1]`. A plain `.` is SHIFT .
+in both layers, as on the overlay; `,` is the unshifted . key.
 
 In EDIT, ▲ and ▼ move left and right (as in DB48x's command line); keys
 that move or delete repeat when held.

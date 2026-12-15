@@ -271,17 +271,62 @@ wr_done:
 @ ----------------------------------------------------------------------------
 @  Typing and deleting
 @ ----------------------------------------------------------------------------
-@ type_char: r0 = character: insert it at the cursor
+@ type_char: r0 = character: insert it at the cursor. As in DB48X, an
+@ opening ( [ { or " types its pair with the cursor in between, and a
+@ closing one (or ") typed just before the same character steps over it.
 type_char:
-        push {r4, lr}
+        push {r4-r6, lr}
         sub sp, sp, #8
+        mov r4, r0
         strb r0, [sp]
         bl cursor
+        mov r5, r0
+        cmp r4, #41             @ )
+        beq tc_close
+        cmp r4, #93             @ ]
+        beq tc_close
+        cmp r4, #125            @ }
+        beq tc_close
+        cmp r4, #34             @ "
+        bne tc_open
+tc_close:
+        mov r0, r5              @ Same character next: step over it
+        bl chr
+        cmp r0, r4
+        bne tc_open
+        bl cmd_right
+        b tc_done
+tc_open:
+        movs r6, #1             @ r6 = bytes to insert
+        movs r1, #41
+        cmp r4, #40             @ ( )
+        beq tc_pair
+        movs r1, #93
+        cmp r4, #91             @ [ ]
+        beq tc_pair
+        movs r1, #125
+        cmp r4, #123            @ { }
+        beq tc_pair
+        movs r1, #34
+        cmp r4, #34             @ " "
+        bne tc_ins
+tc_pair:
+        strb r1, [sp, #1]
+        movs r6, #2
+tc_ins:
+        mov r0, r5
         mov r1, sp
-        movs r2, #1
+        mov r2, r6
         bl insert
+        cmp r0, #0              @ No room: nothing typed
+        beq tc_done
+        cmp r6, #2              @ A pair: cursor between the two
+        bne tc_done
+        adds r0, r5, #1
+        bl go
+tc_done:
         add sp, sp, #8
-        pop {r4, pc}
+        pop {r4-r6, pc}
 
 @ type_bytes: r0 = bytes, r1 = count: insert them at the cursor
 type_bytes:

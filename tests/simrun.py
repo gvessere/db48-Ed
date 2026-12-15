@@ -28,16 +28,22 @@ class Result:
 
 
 def keys_for_text(text):
-    """Keys to type text in EDIT mode starting in the letters layer"""
+    """Keys to type text in EDIT mode starting in the letters layer.
+    '.' is SHIFT . in both layers, as on the DB48X overlay; CAPS is
+    SHIFT Rdn."""
+    caps = [K['SHIFT'], K['RDN']]
     out, num = [], False
     for ch in text:
         if ch == '\n':
             out.append(K['ENTER'])
             continue
+        if ch == '.':
+            out += [K['SHIFT'], 35]
+            continue
         if ch.isupper():
-            out += [K['SHIFT'], K['SHIFT'], K['SIN']]
+            out += caps
         low = ch.lower()
-        if low in LETTERS and not (num and low in ',. '):
+        if low in LETTERS and not (num and low in ', '):
             if num:
                 out.append(K['ADD']); num = False
             out.append(LETTERS[low])
@@ -52,7 +58,7 @@ def keys_for_text(text):
         else:
             raise ValueError(ch)
         if ch.isupper():
-            out += [K['SHIFT'], K['SHIFT'], K['SIN']]
+            out += caps
     if num:
         out.append(K['ADD'])
     return out

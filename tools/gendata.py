@@ -101,10 +101,10 @@ LETTERS = {1: 'a', 2: 'b', 3: 'c', 4: 'd', 5: 'e', 6: 'f', 7: 'g', 8: 'h',
            19: 'p', 20: 'q', 21: 'r', 22: 's', 24: 't', 25: 'u', 26: 'v',
            27: 'w', 29: 'x', 30: 'y', 31: 'z'}
 
-# Typing letters (lower case; CAPS gives capitals)
+# Typing letters (lower case; CAPS gives capitals), as in DB48X alpha mode
 KM_L0 = dict(LETTERS)
 KM_L0.update({13: 'newline', 17: 'bksp', 18: 'left', 23: 'right',
-              32: '_', 33: 'navmode', 34: ',', 35: '.', 36: ' ',
+              32: '_', 33: 'navmode', 34: ':', 35: ',', 36: ' ',
               37: 'nummode'})
 # Typing numbers and symbols
 KM_N0 = {1: '[', 2: ']', 3: '{', 4: '}', 5: '(', 6: ')', 7: '=', 8: ':',
@@ -113,15 +113,25 @@ KM_N0 = {1: '[', 2: ']', 3: '{', 4: '}', 5: '(', 6: ')', 7: '=', 8: ':',
          23: 'right', 24: '4', 25: '5', 26: '6', 27: '*', 29: '1', 30: '2',
          31: '3', 32: '-', 33: 'navmode', 34: '0', 35: ',', 36: ' ',
          37: 'nummode'}
-# SHIFT while typing: these keys first, then the other typing layer
-KM_E1 = {13: 'newline', 17: 'del', 18: 'up', 23: 'down', 33: 'navmode',
-         36: 'tab', 37: '+'}
-# SHIFT SHIFT while typing
-KM_E2 = {1: '&', 2: '|', 3: '~', 4: '%', 5: '$', 6: '?', 7: "'", 8: '\\',
-         9: '`', 10: 'caps', 11: 'tab', 12: '^', 14: 'laquo', 15: 'raquo',
-         16: 'comment', 17: 'undo', 18: 'pgup', 23: 'pgdn', 19: 'home',
-         21: 'end', 24: 'wleft', 26: 'wright', 20: 'top', 30: 'bottom',
-         13: 'navmode', 37: '+', 32: '-', 33: 'navmode', 36: ' '}
+# SHIFT while typing: the characters of the DB48X overlay (alpha SHIFT).
+# Where the overlay shows a symbol Ed cannot type (Sigma, sqrt, pi...),
+# the key carries a closing bracket or an Ed function. Keys left out
+# here type from the other typing layer.
+KM_E1 = {2: '^', 6: '(', 8: '%', 10: '<', 11: '=', 12: '>',
+         19: '7', 20: '8', 21: '9', 22: '/', 24: '4', 25: '5', 26: '6',
+         27: '*', 29: '1', 30: '2', 31: '3', 32: '-', 34: '0', 35: '.',
+         36: 'laquo', 37: '+',
+         1: 'tab', 3: '\\', 4: '`', 5: ')', 9: 'caps', 14: 'comment',
+         13: 'newline', 17: 'del', 18: 'up', 23: 'down', 33: 'navmode'}
+# SHIFT SHIFT while typing: the characters of the DB48X overlay (alpha
+# SHIFT SHIFT); its arrows move by page, word, line end and text end.
+KM_E2 = {6: "'", 13: '"', 14: '~', 17: 'newline', 19: '?', 21: '[',
+         22: '/', 24: '#', 26: '|', 27: '*', 29: '&', 30: '@', 31: '$',
+         34: ';', 36: '{', 37: '!',
+         20: ']', 35: '}', 25: 'raquo',
+         3: 'pgup', 9: 'pgdn', 7: 'wright', 8: 'wleft', 10: 'home',
+         12: 'end', 1: 'top', 2: 'bottom', 4: 'undo', 5: 'redo',
+         18: 'pgup', 23: 'pgdn', 33: 'navmode'}
 # Navigation mode
 KM_V0 = {1: 'catalog', 2: 'labels', 3: 'find', 4: 'findnext', 5: 'gotoline',
          6: 'build', 7: 'save', 8: 'open', 9: 'run', 10: 'fontdn',
@@ -203,9 +213,10 @@ def help_lines():
               ' STO RCL Rdn SIN COS TAN = g h i j k l',
               ' x<>y +/- EEX = m n o   7 8 9 / = p q r s',
               ' 4 5 6 * = t u v w      1 2 3 = x y z',
-              ' 0 , (comma)  . .  R/S space  - _',
+              ' 0 :   . , (comma)   R/S space   - _',
               ' + switches abc / 123 (digits, symbols).',
-              ' SHIFT key: one key from the other layer.',
+              ' SHIFT, SHIFT SHIFT: the characters of the',
+              ' DB48X overlay; ( [ { " type their pair.',
               '', '123 layer:']
     row = []
     for k in sorted(KM_N0):

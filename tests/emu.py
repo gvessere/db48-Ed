@@ -49,7 +49,7 @@ K = dict(SIGMA=1, INV=2, SQRT=3, LOG=4, LN=5, XEQ=6, STO=7, RCL=8, RDN=9,
 LETTERS = {'a': 1, 'b': 2, 'c': 3, 'd': 4, 'e': 5, 'f': 6, 'g': 7, 'h': 8,
            'i': 9, 'j': 10, 'k': 11, 'l': 12, 'm': 14, 'n': 15, 'o': 16,
            'p': 19, 'q': 20, 'r': 21, 's': 22, 't': 24, 'u': 25, 'v': 26,
-           'w': 27, 'x': 29, 'y': 30, 'z': 31, '_': 32, ',': 34, '.': 35,
+           'w': 27, 'x': 29, 'y': 30, 'z': 31, '_': 32, ':': 34, ',': 35,
            ' ': 36}
 NUMS = {'[': 1, ']': 2, '{': 3, '}': 4, '(': 5, ')': 6, '=': 7, ':': 8,
         '!': 9, '"': 10, '@': 11, ';': 12, '<': 14, '>': 15, '#': 16,
@@ -413,15 +413,19 @@ class Ed:
 
     def type(self, text):
         """Type text in EDIT mode, from the letters layer (switching to
-        123 and back as needed)"""
+        123 and back as needed). '.' is SHIFT . in both layers, as on the
+        DB48X overlay; CAPS is SHIFT Rdn."""
+        caps = [K['SHIFT'], K['RDN']]
         keys, num = [], False
         for ch in text:
             if ch == '\n':
                 keys.append(K['ENTER']); continue
+            if ch == '.':
+                keys += [K['SHIFT'], 35]; continue
             lower = ch.lower()
             if ch.isupper():
-                keys += [K['SHIFT'], K['SHIFT'], K['SIN']]  # CAPS
-            if lower in LETTERS and not (num and lower in ',. '):
+                keys += caps
+            if lower in LETTERS and not (num and lower in ', '):
                 if num:
                     keys.append(K['ADD']); num = False
                 keys.append(LETTERS[lower])
@@ -429,12 +433,12 @@ class Ed:
                 if not num:
                     keys.append(K['ADD']); num = True
                 keys.append(NUMS[ch])
-            elif ch in ',. ' and num:
-                keys.append({',': 35, ' ': 36, '.': None}[ch] or 35)
+            elif ch in ', ' and num:
+                keys.append({',': 35, ' ': 36}[ch])
             else:
                 raise ValueError(ch)
             if ch.isupper():
-                keys += [K['SHIFT'], K['SHIFT'], K['SIN']]
+                keys += caps
         if num:
             keys.append(K['ADD'])
         return self.run(keys)
