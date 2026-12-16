@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Settings (SHIFT SHIFT Sigma+, SHIFT SHIFT F2): values change in place,
+"""Settings (SHIFT SHIFT ⚙, SHIFT SHIFT F2): values change in place,
 take effect, and come back from EdState; smooth scrolling slides the
 text in pixel steps, and jumps when keys are waiting."""
 import os
@@ -42,7 +42,7 @@ check('defaults', [e.word(a) for a in (U_SMOOTH, U_REPD, U_REPR, U_BDLY,
                                          U_PAIR, U_INDENT)]
       == [2, 1, 2, 1, 1, 1])
 e.run(SETTINGS)
-check('settings open', e.word(U_LKIND) == 5 and e.word(U_LN) == 15,
+check('settings open', e.word(U_LKIND) == 5 and e.word(U_LN) == 16,
       (e.word(U_LKIND), e.word(U_LN)))
 font = e.word(U_FONT)
 e.run([K['ENTER']])
@@ -213,6 +213,18 @@ for cols, name in ((0, 'two columns'), (4, 'one column')):
           + (cursor_rows(bytes(e.shown), pitch, y0, y0 + rows * fh, fw)
              if pitch < 400 else 0) == fh)
 
+# Hide busy icon: on by default, 1 FREEZE evaluated at the start (DB48x
+# then leaves its header, where the busy icon goes, alone); kept in EdState
+e = fresh()
+check('hide busy icon: on, FREEZE at the start', e.word(1744) == 1
+      and any('FREEZE' in str(x) for x in e.rlog), e.rlog[:6])
+setting(e, 14, [K['ENTER']])
+e.run([K['EXIT']], idle_ms=2000)
+e2 = Ed(files=e.files, rvars=e.rvars, stack=[b''])
+e2.start()
+check('hide busy icon: off kept, no FREEZE', e2.word(1744) == 0
+      and not any('FREEZE' in str(x) for x in e2.rlog))
+
 # The speeds: lines scrolled while an arrow is held 2 s
 moved = []
 for speed in ([K['K4']], [], [K['K6']]):       # slow, medium, fast
@@ -236,7 +248,7 @@ check('keys waiting: ends where it should', pixels(e.shown)
       == screen_without_slide([K['K2']] * 71))
 
 e = fresh(src)
-setting(e, 14, [K['ENTER']])                    # Show slide speed
+setting(e, 15, [K['ENTER']])                    # Show slide speed
 steps(e, [K['K2']] * 32)
 msg = bytes(e.mu.mem_read(e.r11() + 1056, 40)).split(b'\0')[0]
 check('show slide speed: a message', e.word(164) == 1

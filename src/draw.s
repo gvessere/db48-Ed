@@ -364,26 +364,48 @@ ds_done:
         pop {r4-r8, pc}
 
 @ glyph_utf8: r0 = byte, r6 = address of the next byte -> r0 = glyph,
-@ or -1 for a byte that is not drawn (continuation byte). For C2 AB and
-@ C2 BB (« ») r6 moves past the second byte.
+@ or -1 for a byte that is not drawn (continuation byte). A character of
+@ 2 or 3 bytes in EXTRA_CP (« » × ÷ and the overlay's key symbols) is
+@ glyph 95 on, r6 past it; any other, the box.
 glyph_utf8:
         cmp r0, #0x80
         blo glyph_of
         cmp r0, #0xC0
         blo gu_skip
-        cmp r0, #0xC2
-        bne gu_box
+        cmp r0, #0xE0
+        blo gu_two
+        cmp r0, #0xF0
+        bhs gu_box
+        and r0, r0, #0x0F       @ 3 bytes
         ldrb r1, [r6]
-        cmp r1, #0xAB
-        beq gu_laq
-        cmp r1, #0xBB
-        bne gu_box
+        and r1, r1, #0x3F
+        orr r0, r1, r0, lsl #6
+        ldrb r1, [r6, #1]
+        and r1, r1, #0x3F
+        orr r0, r1, r0, lsl #6
+        adds r6, #2
+        b gu_look
+gu_two:
+        and r0, r0, #0x1F
+        ldrb r1, [r6]
+        and r1, r1, #0x3F
+        orr r0, r1, r0, lsl #6
         adds r6, #1
-        movs r0, #96
-        bx lr
-gu_laq:
-        adds r6, #1
-        movs r0, #95
+gu_look:
+        ldr r1, =EXTRA_CP
+        ldr r2, [r11, #U_BASE]
+        add r1, r1, r2
+        movs r2, #0
+gu_find:
+        cmp r2, #NEXTRA
+        bge gu_box
+        ldrh r3, [r1, r2, lsl #1]
+        cmp r3, r0
+        beq gu_hit
+        adds r2, #1
+        b gu_find
+gu_hit:
+        add r0, r2, #95
         bx lr
 gu_box:
         movs r0, #NGLYPH - 1

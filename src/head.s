@@ -79,10 +79,10 @@
         .equ ST_POWER_CHANGE, 0x8000
 
 @ Key codes from key_pop (0 is a release)
-        .equ K_ENTER, 13
-        .equ K_BSP, 17
-        .equ K_UP, 18
-        .equ K_DOWN, 23
+        .equ K_ENTER, 13        @ (as the DB48X overlay labels the keys)
+        .equ K_BSP, 17          @ <-
+        .equ K_LEFT, 18         @ the left triangle (DM42: up arrow)
+        .equ K_RIGHT, 23        @ the right triangle (DM42: down arrow)
         .equ K_SHIFT, 28
         .equ K_EXIT, 33
         .equ K_F1, 38
@@ -230,7 +230,8 @@
         .equ D_GB, 1356         @ Drawing font: bytes of a glyph row
         .equ U_DEC1, 1360       @ Packed texts unpacked: syntax, a help
         .equ U_DEC2, 1552       @ line; description (192 bytes each)
-        .equ WORK, 1744
+        .equ U_NOBUSY, 1744     @ 1: DB48x's busy icon hidden (1 FREEZE)
+        .equ WORK, 1752
 
 @ The scratch text, from U_SCR
         .equ S_SIG, 0           @ 16 bytes: signature (see relocate)
@@ -311,6 +312,7 @@ model_set:
         str r0, [r11, #U_AUTOB]
         str r0, [r11, #U_PAIR]
         str r0, [r11, #U_INDENT]
+        str r0, [r11, #U_NOBUSY]
         str r0, [r11, #U_REPD]  @ 380 ms
         str r0, [r11, #U_BDLY]  @ 0.9 s
         movs r0, #2
@@ -323,6 +325,7 @@ model_set:
         bic r0, r0, #ST_CLK_WKUP_ENABLE
         str r0, [r1]
         bl read_args            @ The name at level 1 and EdState
+        bl no_busy              @ (DB48x's busy icon hidden)
         bl ui_metrics
         ldr r0, [r9]            @ Native API 2 at least (ReadFile,
         cmp r0, #2              @ WriteFile, Assemble)?

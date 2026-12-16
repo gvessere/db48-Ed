@@ -174,7 +174,7 @@ for name, (keys, want) in cases.items():
         r.shots['list'].save(OUT + '/s18_open.png')
 
 # 19. Snippets: EdSnippets.txt read into the gap by ReadFile, filtered,
-# inserted, saved; SHIFT LOG finds the next use of the name at the cursor
+# inserted, saved
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
 import snippets
 r = run(['wait:1500', K['K2'], S, K['SIGMA'], 'wait:300', 'shot:snips']

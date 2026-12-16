@@ -106,7 +106,7 @@ save. Files written on a PC with CR LF line ends are read with LF only.
 File names must match the case of the name on the card: `prog.txt` and
 `Prog.TXT` are two different names.
 
-### Open (SHIFT F2, or RCL)
+### Open (SHIFT F2, or VAR)
 
 Open shows a list:
 
@@ -138,34 +138,40 @@ runs.
 
 ## Two modes
 
+Keys are named as the DB48X keyboard overlay labels them. Where the
+DM42's own labels differ: ⚙ is Σ+, yˣ is LOG, MTH is LN, '() is XEQ,
+VAR is RCL, STK is R↓, X⇆Y is x≷y, ×10ⁿ is EEX, ◀ and ▶ are ▲ and ▼,
+= is R/S. SHIFT is the yellow shift key; SHIFT SHIFT is pressing it
+twice (blue on the overlay). On the calculator's screen, which has no
+ˣ, ⇆ or ⁿ, they show as y^x, X<>Y and ×10^n.
+
 **NAV** (the start) moves around and runs commands with single keys.
-**EDIT** types. ENTER or R/S goes from NAV to EDIT, EXIT goes back. The
+**EDIT** types. ENTER or = goes from NAV to EDIT, EXIT goes back. The
 status bar shows `NAV`, or in EDIT `abc`, `ABC` (CAPS) or `123`.
 
 ### NAV mode
 
 | Key | | Key | |
 |---|---|---|---|
-| 8 2 4 6 | up, down, left, right | ▲ ▼ | page up, down |
+| 8 2 4 6 | up, down, left, right | ◀ ▶ | page up, down |
 | 7 / 9 | line start (first non-blank, again: column 0) / end | 1 / 3 | word left / right |
 | 5 | go to the label under the cursor (an instruction: its catalog entry) | 0 / . | back / forward |
-| Σ+ | catalog | 1/x | labels |
-| √x | find | LOG | find next |
-| SHIFT Σ+ | [snippets](#snippets) | SHIFT LOG | find the name at the cursor |
-| LN | go to line | XEQ | build |
-| STO | save | RCL | open another file |
-| R↓ | build and run | SIN / COS | smaller / bigger font |
+| ⚙ | catalog | 1/x | labels |
+| √x | find | yˣ | [next](#next-yˣ) (the name at the cursor) |
+| SHIFT ⚙ | [snippets](#snippets) | | |
+| MTH | go to line | '() | build |
+| STO | save | VAR | open another file |
+| STK | build and run | SIN / COS | smaller / bigger font |
 | TAN | menus 1 → 3 → 0 | − | column width 32 / 40 / 48 / 64 / full / 16 / 8 |
-| x≷y | copy line | +/− | cut line |
-| EEX | paste lines | ← | delete back |
+| X⇆Y | copy line | +/− | cut line |
+| ×10ⁿ | paste lines | ← | delete back |
 | ÷ / × | undo / redo | + | go to the build error |
-| ENTER, R/S | EDIT mode | EXIT | quit (asks to save if changed) |
+| ENTER, = | EDIT mode | EXIT | quit (asks to save if changed) |
 
-With SHIFT: ▲ ▼ (or 7 / 3) file start / end, 8 / 2 page up / down,
-← delete forward, √x **find and replace**, LOG **find the name at the
-cursor**, Σ+ **snippets**, ÷ line numbers,
-× build as you type on/off, − help line on/off, x≷y duplicate line, EEX
-comment / uncomment, TAN help screen. **SHIFT SHIFT Σ+: [settings](#settings)**.
+With SHIFT: ◀ ▶ (or 7 / 3) file start / end, 8 / 2 page up / down,
+← delete forward, √x **find and replace**, ⚙ **snippets**, ÷ line numbers,
+× build as you type on/off, − help line on/off, X⇆Y duplicate line, ×10ⁿ
+comment / uncomment, TAN help screen. **SHIFT SHIFT ⚙: [settings](#settings)**.
 **SHIFT SHIFT SIN: menu and bar size**,
 cycles three sizes (kept in EdState):
 
@@ -182,23 +188,23 @@ all sizes (text, bars and menus), or back (kept in EdState).
 Letters are where DB48x's alpha mode puts them:
 
 ```
-Σ+ 1/x √x LOG LN XEQ    a b c d e f
-STO RCL R↓ SIN COS TAN  g h i j k l
-x≷y +/- EEX             m n o
+⚙ 1/x √x yˣ MTH '()    a b c d e f
+STO VAR STK SIN COS TAN  g h i j k l
+X⇆Y +/- ×10ⁿ             m n o
 7 8 9 ÷                 p q r s
 4 5 6 ×                 t u v w
 1 2 3                   x y z
-0 → :    . → ,    R/S → space    − → _
+0 → :    . → ,    = → space    − → _
 ```
 
 **+** switches between letters and the **123** layer (digits and the
 symbols of assembly):
 
 ```
-Σ+ [   1/x ]   √x {   LOG }   LN (   XEQ )
-STO =  RCL :   R↓ !   SIN "   COS @   TAN ;
-x≷y <  +/- >   EEX #    ÷ /   × *   − -
-0-9 digits    . ,    R/S space
+⚙ [   1/x ]   √x {   yˣ }   MTH (   '() )
+STO =  VAR :   STK !   SIN "   COS @   TAN ;
+X⇆Y <  +/- >   ×10ⁿ #    ÷ /   × *   − -
+0-9 digits    . ,    = space
 ```
 
 **SHIFT** and **SHIFT SHIFT** type the characters printed on the DB48x
@@ -208,16 +214,16 @@ Ed function instead. Other SHIFT keys type from the other layer (`r`
 SHIFT `4` types r4 without leaving letters).
 
 ```
-SHIFT        Σ+ tab   1/x ^    √x \     LOG `    LN )     XEQ (
-             RCL %    R↓ CAPS   SIN <    COS =    TAN >
-             x≷y comment       7 8 9 ÷ 4 5 6 × 1 2 3 − 0 → digits, / * -
-             . → .    R/S → «  + → +   ▲ ▼ line up / down   ← delete forward
-SHIFT SHIFT  Σ+ file start  1/x file end  √x page up  LOG undo  LN redo
-             XEQ '   STO word right  RCL word left  R↓ page down
+SHIFT        ⚙ tab   1/x ^    √x \     yˣ `    MTH )     '() (
+             VAR %    STK CAPS   SIN <    COS =    TAN >
+             X⇆Y comment       7 8 9 ÷ 4 5 6 × 1 2 3 − 0 → digits, / * -
+             . → .    = → «  + → +   ◀ ▶ line up / down   ← delete forward
+SHIFT SHIFT  ⚙ file start  1/x file end  √x page up  yˣ undo  MTH redo
+             '() '   STO word right  VAR word left  STK page down
              SIN line start  TAN line end
-             ENTER "   x≷y ~   ← newline   7 ?   8 ]   9 [   ÷ /
-             4 #   5 »   6 |   × *   1 &   2 @   3 $   0 ;   . }   R/S {   + !
-             ▲ ▼ page up / down
+             ENTER "   X⇆Y ~   ← newline   7 ?   8 ]   9 [   ÷ /
+             4 #   5 »   6 |   × *   1 &   2 @   3 $   0 ;   . }   = {   + !
+             ◀ ▶ page up / down
 ```
 
 As in DB48x, typing `(`, `[`, `{` or `"` types the pair with the cursor in
@@ -225,22 +231,34 @@ between, and typing the closing character just before the same one steps
 over it, so typing `[r1]` in full also gives `[r1]`. A plain `.` is SHIFT .
 in both layers, as on the overlay; `,` is the unshifted . key.
 
-In EDIT, ▲ and ▼ move left and right (as in DB48x's command line); keys
+In EDIT, ◀ and ▶ move left and right (as in DB48x's command line); keys
 that move or delete repeat when held.
 
 ### Menus (F1–F6)
 
 | | F1 | F2 | F3 | F4 | F5 | F6 |
 |---|---|---|---|---|---|---|
-| — | Build | Catalog | Go def | Back | Find | Mode (EDIT/NAV) |
-| SHIFT | Save | Open | Labels | Fwd | Next | Line (go to) |
-| SHIFT SHIFT | Run | Settings | Snippets | Cols | Replace | Help |
+| — | Build | Catalog | Go def | Back | Find | Next |
+| SHIFT | Save | Open | Labels | Fwd | Undo | Line (go to) |
+| SHIFT SHIFT | Run | Settings | Snippets | Comment | Replace | Help |
 
 TAN in NAV mode still changes the rows of menus (1, 3, 0), SIN and COS
-the font; both are in the settings too.
+the font, − the column width; all three are in the settings too. ENTER
+and EXIT switch between EDIT and NAV, as before.
 
 A long label falls back to the bar font so it fits. With 3 rows the row the F keys use now is black. With 1 row it changes
 with SHIFT. With 0 rows the F keys still work.
+
+### The busy icon
+
+While RPL runs (a build, a load, a garbage collection), DB48x draws its
+busy icon, a moving ▶ (● while collecting), at the top right, over Ed's
+status bar. With Hide busy icon on (the default), Ed runs `1 FREEZE` when
+it starts: DB48x leaves a frozen header alone, icon included. DB48x
+lifts the freeze at its next command line (ENTER or EXIT); Ed clears the
+screen when it quits, so until then the top line stays blank instead of
+showing DB48x's header. Turned on in the settings, it takes effect at
+once; turned off, at the next start.
 
 ### Keys pressed while RPL runs
 
@@ -272,8 +290,8 @@ next are for Ed or the program).
 
 ### Catalog and lists
 
-Type to filter (letters as in EDIT, + for digits), ← erases, ▲ ▼ move
-(held, they repeat as in the text), SHIFT ▲ ▼ by a page, SHIFT SHIFT ▲ ▼
+Type to filter (letters as in EDIT, + for digits), ← erases, ◀ ▶ move
+(held, they repeat as in the text), SHIFT ◀ ▶ by a page, SHIFT SHIFT ◀ ▶
 to the first and last, ENTER, EXIT. In the help screen, which has no
 filter, 8 and 2 move too and 9 and 3 page. In the catalog F1–F5 show
 all, instructions, directives, the `rpl` API, notes (conditions,
@@ -282,8 +300,8 @@ entry show at the bottom.
 
 ### Settings
 
-SHIFT SHIFT Σ+ in NAV mode, or SHIFT SHIFT F2, lists the settings with
-their values. ▲ ▼ choose one, ENTER, 6 or + give it the next value, 4 or
+SHIFT SHIFT ⚙ in NAV mode, or SHIFT SHIFT F2, lists the settings with
+their values. ◀ ▶ choose one, ENTER, 6 or + give it the next value, 4 or
 − the one before; EXIT goes back to the text. EdState keeps them.
 
 | Setting | Values (the default in bold) |
@@ -302,6 +320,7 @@ their values. ▲ ▼ choose one, ENTER, 6 or + give it the next value, 4 or
 | Build after | 0.5, **0.9**, 1.5, 3 s without a key before building |
 | Pair ( [ { " | off, **on**: typing one types its pair |
 | Indent new lines | off, **on**: a new line starts with the indentation of the one before |
+| Hide busy icon | off, **on**: DB48x does not draw its busy icon (top right) over the status bar while Ed builds or loads; see below |
 | Show slide speed | **off**, on: after each slide, the help line says how many frames it took in how many ms (not kept in EdState) |
 
 ### Smooth scrolling
@@ -329,17 +348,25 @@ slow one. With several columns all the
 columns shift at once, which is how the text flows from one to the
 next. Show slide speed gives the frames and time of each slide.
 
-### Find the name at the cursor (SHIFT LOG)
+### Next (yˣ)
 
-SHIFT LOG in NAV mode goes to the next place the name under the cursor
-is used (`r4`, `loop`, `U_DMCP`...), as a whole name: `r4` does not stop
-at `r40` or `r4x`. After the end it goes on from the top. The name
-becomes the text to find, so LOG (find next) goes on to the following
-ones. Find (√x) with a text typed looks for it anywhere, as before.
+Next (yˣ in NAV mode, or F6) does what you most likely mean from where
+the cursor is:
+
+- On the text just found (by Find, √x or F5, or by an earlier Next), it
+  goes to the next place that text is.
+- Anywhere else, it goes to the next place the name under the cursor is
+  used (`r4`, `loop`, `U_DMCP`...), as a whole name: `r4` does not stop
+  at `r40` or `r4x`. That name becomes the text to find, so the next
+  Next goes on with it.
+
+After the end it goes on from the top. Find with a text typed looks for
+it anywhere, as before; moving off it onto another name and pressing
+Next switches to that name.
 
 ### Snippets
 
-SHIFT Σ+ in NAV mode (or SHIFT SHIFT F3) lists ready-made pieces of
+SHIFT ⚙ in NAV mode (or SHIFT SHIFT F3) lists ready-made pieces of
 code, to type less on the calculator's keyboard. Type to filter by name,
 ENTER inserts the one selected at the start of the cursor's line, with
 the cursor where you are meant to type (one undo takes it out). The

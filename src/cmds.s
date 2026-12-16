@@ -1107,7 +1107,27 @@ af_none:
         movs r0, #0
         pop {r4, pc}
 
+@ cmd_findnext: Next. With the text to find at the cursor (just found),
+@ the next place it is; otherwise the next use of the name at the cursor
 cmd_findnext:
+        push {r4, lr}
+        ldr r0, [r11, #U_FINDN]
+        cmp r0, #0
+        beq fnx_name
+        bl cursor
+        mov r4, r0
+        bl search_from
+        cmp r0, r4
+        beq fnx_next
+fnx_name:
+        bl cursor
+        bl word_at
+        cmp r0, r1
+        beq fnx_next            @ No name here: the text to find, if any
+        pop {r4, lr}
+        b cmd_findword
+fnx_next:
+        pop {r4, lr}
         b find_next
 
 @ cmd_findword: the next place the name at the cursor is used, as a

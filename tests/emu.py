@@ -46,6 +46,9 @@ K = dict(SIGMA=1, INV=2, SQRT=3, LOG=4, LN=5, XEQ=6, STO=7, RCL=8, RDN=9,
          UP=18, K7=19, K8=20, K9=21, DIV=22, DOWN=23, K4=24, K5=25, K6=26,
          MUL=27, SHIFT=28, K1=29, K2=30, K3=31, SUB=32, EXIT=33, K0=34,
          DOT=35, RUN=36, ADD=37, F1=38, F2=39, F3=40, F4=41, F5=42, F6=43)
+# The same keys as the DB48X overlay labels them
+K.update(GEAR=1, POW=4, MTH=5, QUOTE=6, VAR=8, STK=9, XEQY=14, E10=16,
+         LEFT=18, RIGHT=23, EQ=36)
 LETTERS = {'a': 1, 'b': 2, 'c': 3, 'd': 4, 'e': 5, 'f': 6, 'g': 7, 'h': 8,
            'i': 9, 'j': 10, 'k': 11, 'l': 12, 'm': 14, 'n': 15, 'o': 16,
            'p': 19, 'q': 20, 'r': 21, 's': 22, 't': 24, 'u': 25, 'v': 26,
@@ -443,7 +446,7 @@ class Ed:
     def type(self, text):
         """Type text in EDIT mode, from the letters layer (switching to
         123 and back as needed). '.' is SHIFT . in both layers, as on the
-        DB48X overlay; CAPS is SHIFT Rdn."""
+        DB48X overlay; CAPS is SHIFT STK."""
         caps = [K['SHIFT'], K['RDN']]
         keys, num = [], False
         for ch in text:

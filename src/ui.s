@@ -679,10 +679,28 @@ sch_set:
         str r0, [r11, r1]
         ldrb r0, [r7, #3]       @ Hook 1: menus and bars resized
         cmp r0, #1
-        bne sch_done
+        bne sch_h2
         bl ui_metrics
+        b sch_done
+sch_h2:
+        cmp r0, #2              @ Hook 2: the busy icon hidden now
+        bne sch_done
+        bl no_busy
 sch_done:
         pop {r4-r7, pc}
+
+@ no_busy: if U_NOBUSY, freeze DB48x's header (1 FREEZE): it draws its
+@ busy icon there while RPL runs (builds, loads, garbage collection),
+@ over Ed's status bar, unless the header is frozen. DB48x lifts that at
+@ its next command line (ENTER or EXIT); Ed clears the screen when it
+@ quits, so until then the top line stays blank.
+no_busy:
+        ldr r0, [r11, #U_NOBUSY]
+        cmp r0, #0
+        it eq
+        bxeq lr
+        ldr r0, =SRC_FREEZE
+        b eval_lbl
 
 @ cmd_snippets: the snippets of EdSnippets.txt (in DATA), read into the
 @ gap of the buffer while the list is up; ENTER inserts one at the start
@@ -815,9 +833,9 @@ lr_keys:
         beq lr_set
         cmp r4, #32             @ -
         beq lr_set
-        cmp r4, #K_UP
+        cmp r4, #K_LEFT
         beq lr_up
-        cmp r4, #K_DOWN
+        cmp r4, #K_RIGHT
         beq lr_down
         b lr_key
 lr_set:
@@ -827,9 +845,9 @@ lr_set:
 lr_klist:
         cmp r4, #K_ENTER
         beq lr_enter
-        cmp r4, #K_UP
+        cmp r4, #K_LEFT
         beq lr_up
-        cmp r4, #K_DOWN
+        cmp r4, #K_RIGHT
         beq lr_down
         cmp r4, #K_BSP
         beq lr_bksp

@@ -318,6 +318,9 @@ ra_options:
         str r2, [r11, #U_PAIR]
         ubfx r2, r1, #10, #1
         str r2, [r11, #U_INDENT]
+        ubfx r2, r1, #11, #1
+        eor r2, r2, #1
+        str r2, [r11, #U_NOBUSY]
 rao_done:
         mov r0, r4
         pop {r4, pc}
@@ -1531,6 +1534,9 @@ st_prev:
         orr r1, r1, r2, lsl #9
         ldr r2, [r11, #U_INDENT]
         orr r1, r1, r2, lsl #10
+        ldr r2, [r11, #U_NOBUSY] @ (kept inverted: 0, the default, is on)
+        eor r2, r2, #1
+        orr r1, r1, r2, lsl #11
         adds r1, #1
         bl sb_num
         bl st_nl

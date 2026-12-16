@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Lists (help, catalog, snippets): held arrows repeat, SHIFT pages,
-SHIFT SHIFT goes to the end; the snippets insert their text; SHIFT LOG
-finds the next use of the name at the cursor."""
+SHIFT SHIFT goes to the end; the snippets insert their text; Next (yˣ)
+goes on with the text found, or finds the next use of the name at the
+cursor."""
 import os
 import sys
 sys.path.insert(0, os.path.dirname(__file__))
@@ -151,23 +152,39 @@ e.run([K['SHIFT'], K['SIGMA']])
 check('no room: a message, no list', e.word(U_LKIND) != 4
       and e.text() == 'x\n' and e.word(164) == 1)
 
-# SHIFT LOG: the next use of the name at the cursor, as a whole name,
-# from the top after the end; LOG goes on with it
+# Next (yˣ, F6): not on a found text, the next use of the name at the
+# cursor, as a whole name, from the top after the end; then on with it
 src = (b'start:\n  movs r4, #1\n  adds r40, r4, #2\n  @ r4x\n'
        b'  subs r4, r4, #1\n  bne start\n')
 e = fresh(src)
 e.run([K['K2']] + [K['K6']] * 8)    # on r4 of the movs
-at = e.cursor()
 seen = []
-e.run([K['SHIFT'], K['LOG']])
-seen.append(e.cursor())
-for _ in range(3):
-    e.run([K['LOG']])
+for _ in range(4):
+    e.run([K['POW']])
     seen.append(e.cursor())
 want = [src.index(b'r4, #2'), src.index(b'r4, r4'),
         src.index(b'r4, #1\n  bne'), src.index(b'r4, #1')]
-check('SHIFT LOG: whole names, wrapping', seen == want, (seen, want))
+check('Next on a name: whole names, wrapping', seen == want, (seen, want))
 check('the name becomes the text to find', e.word(U_FINDW) == 1)
+e.run([K['F6']])
+check('F6 is Next', e.cursor() == want[0], e.cursor())
+
+# After Find, Next goes on with the text found, anywhere (r40, r4x too)
+e = fresh(src)
+e.run([K['SQRT'], LETTERS['r'], K['ADD'], NUMS['4'], K['ADD'], K['ENTER']])
+seen = [e.cursor()]
+for _ in range(3):
+    e.run([K['POW']])
+    seen.append(e.cursor())
+want = [src.index(b'r4, #1'), src.index(b'r40'), src.index(b'r4, #2'),
+        src.index(b'r4x')]
+check('Next after Find: on with the text found', seen == want,
+      (seen, want))
+# Moved off it onto another name: Next looks for that name
+e.run([K['K2'], K['K2'], K['K9']])  # the end of "  bne start"
+e.run([K['POW']])
+check('moved to another name: Next finds it', e.cursor() == 0
+      and e.word(U_FINDW) == 1, e.cursor())
 
 print('FAILED:', ' '.join(fails) if fails else 'none')
 sys.exit(1 if fails else 0)

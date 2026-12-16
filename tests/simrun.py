@@ -30,7 +30,7 @@ class Result:
 def keys_for_text(text):
     """Keys to type text in EDIT mode starting in the letters layer.
     '.' is SHIFT . in both layers, as on the DB48X overlay; CAPS is
-    SHIFT Rdn."""
+    SHIFT STK."""
     caps = [K['SHIFT'], K['RDN']]
     out, num = [], False
     for ch in text:

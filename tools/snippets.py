@@ -115,50 +115,51 @@ fd_set:
         bx lr
 '''),
 ('keys', 'Key codes (.equ K_...)', '''\
-@ Key codes, as KEY_POP gives them (0: a key came up)
-        .equ K_SIGMA, 1
-        .equ K_INV, 2
-        .equ K_SQRT, 3
-        .equ K_LOG, 4
-        .equ K_LN, 5
-        .equ K_XEQ, 6
-        .equ K_STO, 7
-        .equ K_RCL, 8
-        .equ K_RDN, 9
-        .equ K_SIN, 10
-        .equ K_COS, 11
-        .equ K_TAN, 12
-        .equ K_ENTER, 13
-        .equ K_SWAP, 14
-        .equ K_CHS, 15
-        .equ K_EEX, 16
-        .equ K_BSP, 17
-        .equ K_UP, 18
-        .equ K_7, 19
-        .equ K_8, 20
-        .equ K_9, 21
-        .equ K_DIV, 22
-        .equ K_DOWN, 23
-        .equ K_4, 24
-        .equ K_5, 25
-        .equ K_6, 26
-        .equ K_MUL, 27
-        .equ K_SHIFT, 28
-        .equ K_1, 29
-        .equ K_2, 30
-        .equ K_3, 31
-        .equ K_SUB, 32
-        .equ K_EXIT, 33
-        .equ K_0, 34
-        .equ K_DOT, 35
-        .equ K_RS, 36
-        .equ K_ADD, 37
-        .equ K_F1, 38
-        .equ K_F2, 39
-        .equ K_F3, 40
-        .equ K_F4, 41
-        .equ K_F5, 42
-        .equ K_F6, 43
+@ Key codes, as KEY_POP gives them (0: a key came up), named after
+@ the DB48X overlay's labels
+        .equ K_GEAR, 1 @ ⚙ (DM42: Σ+)
+        .equ K_INV, 2 @ 1/x
+        .equ K_SQRT, 3 @ √x
+        .equ K_POW, 4 @ yˣ (DM42: LOG)
+        .equ K_MTH, 5 @ MTH (DM42: LN)
+        .equ K_QUOTE, 6 @ '() (DM42: XEQ)
+        .equ K_STO, 7 @ STO
+        .equ K_VAR, 8 @ VAR (DM42: RCL)
+        .equ K_STK, 9 @ STK (DM42: R↓)
+        .equ K_SIN, 10 @ SIN
+        .equ K_COS, 11 @ COS
+        .equ K_TAN, 12 @ TAN
+        .equ K_ENTER, 13 @ ENTER
+        .equ K_SWAP, 14 @ X⇆Y
+        .equ K_CHS, 15 @ +/-
+        .equ K_E10, 16 @ ×10ⁿ (DM42: EEX)
+        .equ K_BSP, 17 @ ←
+        .equ K_LEFT, 18 @ ◀ (DM42: ▲)
+        .equ K_7, 19 @ 7
+        .equ K_8, 20 @ 8
+        .equ K_9, 21 @ 9
+        .equ K_DIV, 22 @ ÷
+        .equ K_RIGHT, 23 @ ▶ (DM42: ▼)
+        .equ K_4, 24 @ 4
+        .equ K_5, 25 @ 5
+        .equ K_6, 26 @ 6
+        .equ K_MUL, 27 @ ×
+        .equ K_SHIFT, 28 @ the yellow shift
+        .equ K_1, 29 @ 1
+        .equ K_2, 30 @ 2
+        .equ K_3, 31 @ 3
+        .equ K_SUB, 32 @ −
+        .equ K_EXIT, 33 @ EXIT
+        .equ K_0, 34 @ 0
+        .equ K_DOT, 35 @ .
+        .equ K_EQ, 36 @ = (DM42: R/S)
+        .equ K_ADD, 37 @ +
+        .equ K_F1, 38 @ F1
+        .equ K_F2, 39 @ F2
+        .equ K_F3, 40 @ F3
+        .equ K_F4, 41 @ F4
+        .equ K_F5, 42 @ F5
+        .equ K_F6, 43 @ F6
 '''),
 ('fn', 'Routine saving r4-r6', '''\
 @ name: what it does
@@ -684,10 +685,10 @@ keys_held:
         beq \x01quit
         cmp r0, #K_ENTER
         beq ky_enter
-        cmp r0, #K_UP
-        beq ky_up
-        cmp r0, #K_DOWN
-        beq ky_down
+        cmp r0, #K_LEFT
+        beq ky_left
+        cmp r0, #K_RIGHT
+        beq ky_right
 '''),
 ('time.ms', 'Milliseconds since power-up', '''\
         ldr r3, [r11, #U_DMCP] @ r0 = milliseconds since power-up
@@ -1002,7 +1003,7 @@ SNIPPETS[_P] = SNIPPETS[_P][:2] + (SNIPPETS[_P][2].replace(
     '{DMCP_FIND}', [t for n, _, t in SNIPPETS if n == 'dmcp.find'][0]),)
 
 HEADER = """\
-@ EdSnippets.txt: the snippets Ed lists (SHIFT Sigma+ in NAV mode, or the
+@ EdSnippets.txt: the snippets Ed lists (SHIFT ⚙ in NAV mode, or the
 @ Snippets menu). Ed reads this file from the DATA folder when the list
 @ opens. Each snippet starts with a line "@@ name description" and runs
 @ to the next such line; <> marks where the cursor goes once it is

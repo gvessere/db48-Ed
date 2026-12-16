@@ -17,10 +17,67 @@ sys.path.insert(0, HERE)
 import catalog        # noqa: E402
 
 # ---------------------------------------------------------------------------
-# Characters in the fonts: ASCII 32..126, then « and », then a box for
-# everything else. The program maps UTF-8 « » (C2 AB, C2 BB) to 95 and 96.
-CHARS = [chr(c) for c in range(32, 127)] + ['\xab', '\xbb']
+# Characters in the fonts: ASCII 32..126, then EXTRA, then a box for
+# everything else. The program maps the UTF-8 of EXTRA to 95 on
+# (glyph_utf8, EXTRA_CP in data.s). « » × ÷ come from the fonts; the
+# DB48X overlay's key symbols (√ ◀ ▶ ⚙ ←) are drawn by draw_symbol.
+EXTRA = ['\xab', '\xbb', '\xd7', '\xf7', '\u221a', '\u25c0', '\u25b6',
+         '\u2699', '\u2190']
+CHARS = [chr(c) for c in range(32, 127)] + EXTRA
 NGLYPH = len(CHARS) + 1          # + the box
+
+
+def draw_symbol(ch, w, h, ref):
+    """Rows of a key symbol for a w x h cell, in the band of the capital
+    letters (ref = rows of 'X'): bit (w-1-x) is pixel x."""
+    used = [r for r in range(h) if ref[r]]
+    top, bot = min(used), max(used)          # capital letters' rows
+    ch_h = bot - top + 1
+    rows = [0] * h
+    px = lambda x, y: (0 <= x < w - 1 and 0 <= y < h) and \
+        rows.__setitem__(y, rows[y] | 1 << (w - 1 - x))
+    mid = (top + bot) / 2
+    if ch in '\u25c0\u25b6':                  # ◀ ▶: filled triangles,
+        tw = w - 1                            # the cell's width, the
+        hh = min(ch_h, 2 * tw - 1)            # capitals' height at most
+        t0 = round(mid - (hh - 1) / 2)
+        for k in range(hh):
+            d = abs(k - (hh - 1) / 2)
+            n = max(1, round(tw * (1 - d / ((hh + 1) / 2))))
+            for i in range(n):
+                px(i if ch == '\u25b6' else w - 2 - i, t0 + k)
+    elif ch == '\u2190':                         # ←: shaft and head
+        y0 = round(mid)
+        for x in range(w - 1):
+            px(x, y0)
+        for k in range(1, max(2, min((w - 1) // 2, ch_h // 2) + 1)):
+            px(k, y0 - k)
+            px(k, y0 + k)
+            px(k + 1, y0 - k)
+            px(k + 1, y0 + k)
+    elif ch == '\u221a':                         # √: three strokes
+        def line(x0, y0, x1, y1):
+            n = max(abs(x1 - x0), abs(y1 - y0), 1)
+            for i in range(n + 1):
+                px(round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n))
+        xs = w - 2
+        xm = max(1, xs // 3)
+        line(0, round(mid), xm, bot)
+        line(xm, bot, xs - 1, top)
+        line(xs - 1, top, xs, top)
+    elif ch == '\u2699':                         # ⚙: a ring with teeth
+        cx, cy = (w - 2) / 2, mid
+        r = min((w - 1) / 2 + 0.4, ch_h / 2)
+        for y in range(h):
+            for x in range(w - 1):
+                dx, dy = x - cx, y - cy
+                d = (dx * dx + dy * dy) ** 0.5
+                tooth = r * 0.72 <= d <= r + 0.3 and (
+                    abs(dx) < 0.75 or abs(dy) < 0.75 or
+                    abs(abs(dx) - abs(dy)) < 0.75)
+                if r * 0.35 <= d <= r * 0.75 or tooth:
+                    px(x, y)
+    return rows
 
 
 def bdf_font(name):
@@ -55,7 +112,8 @@ def make_fonts():
                       ('Terminus16b', 1), ('Terminus20b', 1),
                       ('Terminus24b', 1)):  # bold faces: easier to read
         w, h, gf = bdf_font(name)
-        gl = [gf(c) for c in CHARS]
+        gl = [gf(c) if c in '\xab\xbb\xd7\xf7' or ord(c) < 127 else
+              draw_symbol(c, w, h, gf('X')) for c in CHARS]
         used = [r for r in range(h) if any(g[r] for g in gl)]
         lo, hi = min(used), max(used)
         gl = [g[lo:hi + 1] for g in gl]
@@ -90,12 +148,15 @@ REPEAT = {'left', 'right', 'up', 'down', 'pgup', 'pgdn', 'wleft', 'wright',
           'bksp', 'del', 'undo', 'redo'}
 
 # Key codes (DMCP)
-KEYNAMES = {1: 'S+', 2: '1/x', 3: 'Sqrt', 4: 'LOG', 5: 'LN', 6: 'XEQ',
-            7: 'STO', 8: 'RCL', 9: 'Rdn', 10: 'SIN', 11: 'COS', 12: 'TAN',
-            13: 'ENTER', 14: 'x<>y', 15: '+/-', 16: 'EEX', 17: '<-',
-            18: 'Up', 19: '7', 20: '8', 21: '9', 22: '/', 23: 'Down',
-            24: '4', 25: '5', 26: '6', 27: '*', 28: 'SHIFT', 29: '1', 30: '2',
-            31: '3', 32: '-', 33: 'EXIT', 34: '0', 35: '.', 36: 'R/S', 37: '+'}
+# The keys as the DB48X overlay labels them (on the screen: y^x for yˣ,
+# X<>Y for X⇆Y, ×10^n for ×10ⁿ: the fonts have no ˣ ⇆ ⁿ)
+KEYNAMES = {1: '\u2699', 2: '1/x', 3: '\u221ax', 4: 'y^x', 5: 'MTH',
+            6: "'()", 7: 'STO', 8: 'VAR', 9: 'STK', 10: 'SIN', 11: 'COS',
+            12: 'TAN', 13: 'ENTER', 14: 'X<>Y', 15: '+/-', 16: '\xd710^n',
+            17: '\u2190', 18: '\u25c0', 19: '7', 20: '8', 21: '9',
+            22: '\xf7', 23: '\u25b6', 24: '4', 25: '5', 26: '6', 27: '\xd7',
+            28: 'SHIFT', 29: '1', 30: '2', 31: '3', 32: '-', 33: 'EXIT',
+            34: '0', 35: '.', 36: '=', 37: '+'}
 
 LETTERS = {1: 'a', 2: 'b', 3: 'c', 4: 'd', 5: 'e', 6: 'f', 7: 'g', 8: 'h',
            9: 'i', 10: 'j', 11: 'k', 12: 'l', 14: 'm', 15: 'n', 16: 'o',
@@ -146,7 +207,7 @@ KM_V1 = {18: 'top', 23: 'bottom', 20: 'pgup', 30: 'pgdn', 19: 'top',
          31: 'bottom', 17: 'del', 13: 'newline', 22: 'linenum',
          27: 'autobuild', 32: 'helpline', 14: 'dupline', 16: 'comment',
          12: 'help', 24: 'wleft', 26: 'wright', 33: 'quit', 3: 'replace',
-         4: 'findword', 1: 'snippets'}
+         1: 'snippets'}
 KM_V2 = {12: 'help', 33: 'quit', 10: 'uifont', 11: 'heavy', 1: 'settings'}
 
 # Settings (SHIFT SHIFT F2): (label, field, [(value, name)], hook). The
@@ -180,6 +241,7 @@ def settings(fonts):
          [(i, f'{ms / 1000:g} s') for i, ms in enumerate(BDLY_MS)], 0),
         ('Pair ( [ { "', 'U_PAIR', OFFON, 0),
         ('Indent new lines', 'U_INDENT', OFFON, 0),
+        ('Hide busy icon', 'U_NOBUSY', OFFON, 2),
         ('Show slide speed', 'U_SLSHOW', OFFON, 0),
     ]
 
@@ -192,11 +254,11 @@ BDLY_MS = [500, 900, 1500, 3000]            # Build as you type: idle time
 # Menus: three rows of six, row 0 without shift
 MENUS = [
     [('Build', 'build'), ('Catalog', 'catalog'), ('Go def', 'gotodef'),
-     ('Back', 'back'), ('Find', 'find'), ('Mode', 'togglemode')],
+     ('Back', 'back'), ('Find', 'find'), ('Next', 'findnext')],
     [('Save', 'save'), ('Open', 'open'), ('Labels', 'labels'),
-     ('Fwd', 'fwd'), ('Next', 'findnext'), ('Line', 'gotoline')],
+     ('Fwd', 'fwd'), ('Undo', 'undo'), ('Line', 'gotoline')],
     [('Run', 'run'), ('Settings', 'settings'), ('Snippets', 'snippets'),
-     ('Cols', 'cols'), ('Replace', 'replace'), ('Help', 'help')],
+     ('Comment', 'comment'), ('Replace', 'replace'), ('Help', 'help')],
 ]
 
 DESCR = {
@@ -210,7 +272,7 @@ DESCR = {
     'run': 'build+run', 'save': 'save', 'open': 'open file',
     'quit': 'quit', 'catalog': 'catalog', 'labels': 'labels',
     'gotodef': 'go to label', 'back': 'back', 'fwd': 'forward',
-    'find': 'find', 'findnext': 'find next', 'gotoline': 'go to line',
+    'find': 'find', 'findnext': 'next (name at cursor)', 'gotoline': 'go to line',
     'gotoerr': 'go to error', 'cutline': 'cut line', 'copyline': 'copy line',
     'paste': 'paste', 'undo': 'undo', 'redo': 'redo',
     'fontup': 'bigger font', 'fontdn': 'smaller font', 'menus': 'menus 3/1/0',
@@ -249,14 +311,16 @@ def help_lines():
         pairs.append(f'{KEYNAMES[k]:>5} {show(KM_V0[k])}')
     for k in sorted(KM_V1):
         pairs.append(f'S {KEYNAMES[k]:>3} {show(KM_V1[k])}')
+    for k in sorted(KM_V2):
+        pairs.append(f'SS {KEYNAMES[k]:>3} {show(KM_V2[k])}')
     lines += pairs
-    lines += ['', 'EDIT MODE (ENTER or R/S from NAV)', '',
+    lines += ['', 'EDIT MODE (ENTER or = from NAV)', '',
               'Letters on the keys as in alpha mode:',
-              ' S+ 1/x Sqrt LOG LN XEQ = a b c d e f',
-              ' STO RCL Rdn SIN COS TAN = g h i j k l',
-              ' x<>y +/- EEX = m n o   7 8 9 / = p q r s',
-              ' 4 5 6 * = t u v w      1 2 3 = x y z',
-              ' 0 :   . , (comma)   R/S space   - _',
+              " \u2699 1/x \u221ax y^x MTH '() : a b c d e f",
+              ' STO VAR STK SIN COS TAN : g h i j k l',
+              ' X<>Y +/- \xd710^n : m n o   7 8 9 \xf7 : p q r s',
+              ' 4 5 6 \xd7 : t u v w      1 2 3 : x y z',
+              ' 0 :   . , (comma)   = space   - _',
               ' + switches abc / 123 (digits, symbols).',
               ' SHIFT, SHIFT SHIFT: the characters of the',
               ' DB48X overlay; ( [ { " type their pair.',
@@ -301,7 +365,7 @@ def bpe(texts, keep=lambda t: False):
     in all the texts stands for a pair of bytes (each maybe a code too),
     the most frequent pair first. Texts for which keep() is true are left
     as they are (they read back the same: none of their bytes is a code)."""
-    data = [t.encode('latin-1') for t in texts]
+    data = [t.encode('utf-8') for t in texts]
     used = set(b for t in data for b in t)
     free = [c for c in range(1, 256) if c not in used]
     pairs = {}
@@ -358,6 +422,7 @@ def main():
     consts.append(f'        .equ C_COUNT, {len(COMMANDS)}')
     consts.append(f'        .equ NGLYPH, {NGLYPH}')
     consts.append(f'        .equ NFONTS, {len(fonts)}')
+    consts.append(f'        .equ NEXTRA, {len(EXTRA)}')
     consts.append(f'        .equ NSET, {len(settings(fonts))}')
     ents = catalog.entries()
     consts.append(f'        .equ CAT_N, {len(ents)}')
@@ -394,14 +459,14 @@ def main():
     texts = [t for _, syn, desc in ents for t in (syn, desc)] + helps
     packed, pairs = bpe(texts, keep=lambda t: '$' in t)
     for t, pk in zip(texts, packed):
-        assert unpack(pk, pairs) == t.encode('latin-1'), t
-        assert len(t) < DECN, ('too long to unpack', t)
+        assert unpack(pk, pairs) == t.encode('utf-8'), t
+        assert len(t.encode()) < DECN, ('too long to unpack', t)
     pk_cat, pk_help = packed[:2 * len(ents)], packed[2 * len(ents):]
     blob, offs = [], []
     pos = 0
     for k, (name, syn, desc) in enumerate(ents):
         offs.append((pos, catalog.category(name)))
-        for b in (name.encode('latin-1'), pk_cat[2 * k], pk_cat[2 * k + 1]):
+        for b in (name.encode('utf-8'), pk_cat[2 * k], pk_cat[2 * k + 1]):
             blob.append(b)
             pos += len(b) + 1
     if pos > 65535:
@@ -427,6 +492,9 @@ def main():
     raw = sum(len(t) + 1 for t in texts)
     small = sum(len(b) + 1 for b in packed) + 512
     print(f'texts packed: {raw} -> {small} bytes ({len(pairs)} pairs)')
+    d.append('@ Characters drawn as glyphs 95 on (glyph_utf8)')
+    d.append('        .align 1')
+    d.append('EXTRA_CP: .hword ' + ', '.join(str(ord(c)) for c in EXTRA))
     d.append('HELP_TXT:')
     for b in pk_help:
         d.append(f'        .asciz "{bytes_str(b)}"')
