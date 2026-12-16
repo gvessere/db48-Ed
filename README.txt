@@ -245,6 +245,13 @@ so until then the top line stays blank instead of showing DB48x's header.
 Turned on in the settings, it takes effect at once; turned off, at the next
 start.
 
+DB48x's menu after Ed
+
+DB48x redraws its menu only when it changes, so after Ed had drawn over it
+the menu area stayed blank. When Ed quits, it now sets one DB48x setting to
+the value it already has ('BusyIndicatorRefresh' RCL BusyIndicatorRefresh),
+which makes DB48x redraw the current menu, on the page it was on.
+
 Keys pressed while RPL runs
 
 DB48x checks the keyboard while any RPL runs (the moving ▶ busy icon at the

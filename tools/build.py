@@ -32,10 +32,15 @@ for _ in range(WIPE):
     CLEAN = '« ' + CLEAN + ' EVAL 0 DROP »'
 CLEAN = 'ClearError ' + CLEAN + ' EVAL'
 
+# DB48x redraws its menu only when told it changed, so after Ed drew over
+# it, it stayed blank. Setting any setting refreshes the current menu on
+# its page; this one is given the value it has.
+REMENU = "'BusyIndicatorRefresh' RCL BusyIndicatorRefresh"
+
 # The RPL loop that runs EdCore (see head.s)
 LOOP = ('« IF DEPTH 0 == THEN "" ELSE IF DUP TYPE "" TYPE == NOT THEN "" '
         'END END WHILE ' + CLEAN + ' EdCore DUP REPEAT IF 2 == THEN EVAL END '
-        '"" END DROP »')
+        '"" END DROP ' + REMENU + ' »')
 
 
 def main():

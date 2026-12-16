@@ -206,5 +206,13 @@ check('settings: no error, kept in EdState', 'rror' not in r.out
       and '1704' in lines and '\n3\n' in lines, r.out[-300:])
 sheet([r.shots['set'], r.shots['after']], OUT + '/s20_settings.png')
 
+# 21. Leaving Ed refreshes DB48x's menu (Ed drew over it): the same
+# menu, nothing left on the stack, and no menu at all is fine too
+for pre, want in ((['MathMenu'], 'MathMenu'), ([], '0')):
+    r = run(['wait:1500', EXIT, 'wait:500'],
+            pre + ['"m.txt" Ed', 'RecallMenu DEPTH'], {'m.txt': 'x\n'})
+    check(f'menu refreshed on exit ({want})',
+          r.out.strip().split('\n')[-2:] == [want, '1'], r.out[-200:])
+
 print('FAILED:', fails if fails else 'none')
 sys.exit(1 if fails else 0)
