@@ -732,19 +732,19 @@ cmd_caps:
         str r0, [r11, #U_CAPS]
         bx lr
 
+@ cmd_fontup: each font, then it bold (heavier), then the next one, the
+@ smallest after the biggest
 cmd_fontup:
+        ldr r0, [r11, #U_HEAVY]
+        eors r0, r0, #1
+        str r0, [r11, #U_HEAVY]
+        it ne
+        bxne lr                 @ Now bold: same size
         ldr r0, [r11, #U_FONT]
         adds r0, #1
         cmp r0, #NFONTS
         it ge
-        movge r0, #0            @ (round to the smallest after the biggest)
-        str r0, [r11, #U_FONT]
-        bx lr
-cmd_fontdn:
-        ldr r0, [r11, #U_FONT]
-        subs r0, #1
-        it lt
-        movlt r0, #NFONTS - 1
+        movge r0, #0
         str r0, [r11, #U_FONT]
         bx lr
 
@@ -794,15 +794,11 @@ co_msg:
         str r0, [r11, #U_MSG]
         pop {r4, pc}
 
-@ cmd_uifont: size of the menus and bars: large (as DB48x) -> medium
-@ -> small -> large
+@ cmd_uifont: size of the menus and bars: large (as DB48x) <-> medium
 cmd_uifont:
         push {r4, lr}
         ldr r0, [r11, #U_UISZ]
-        adds r0, #1
-        cmp r0, #3
-        it ge
-        movge r0, #0
+        eor r0, r0, #1
         str r0, [r11, #U_UISZ]
         bl ui_metrics
         pop {r4, pc}

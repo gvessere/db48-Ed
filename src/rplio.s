@@ -291,10 +291,10 @@ ra_options:
         str r2, [r11, #U_NUM]
         ubfx r2, r1, #5, #1
         str r2, [r11, #U_CAPS]
-        ubfx r2, r1, #6, #2     @ Size of menus and bars
-        cmp r2, #3
-        it eq
-        moveq r2, #0
+        ubfx r2, r1, #6, #2     @ Size of menus and bars (small, gone,
+        cmp r2, #2              @ becomes medium)
+        it hs
+        movhs r2, #1
         str r2, [r11, #U_UISZ]
         ubfx r2, r1, #8, #1     @ Heavier glyphs
         str r2, [r11, #U_HEAVY]
@@ -396,10 +396,18 @@ se_no:
 @ ----------------------------------------------------------------------------
 open_text:
         push {r4-r8, lr}
-        addw r0, r11, #U_NAME   @ No name: ask for one
-        ldrb r0, [r0]
-        cmp r0, #0
+        addw r0, r11, #U_NAME   @ No name: the file screen (a new file
+        ldrb r0, [r0]           @ too), then on EXIT a name to type (a
+        cmp r0, #0              @ variable)
         bne ot_named
+        bl pick_file
+        cmp r0, #0
+        beq ot_ask
+        addw r0, r11, #U_NAME
+        addw r1, r11, #U_PROMPT
+        bl sb_str
+        b ot_named
+ot_ask:
         bl ask_name
         cmp r0, #0
         bne ot_named
@@ -1185,9 +1193,15 @@ rn_done:
 @ ----------------------------------------------------------------------------
 cmd_open:
         push {r4, lr}
-        movs r0, #0             @ The Open list: files, the previous one,
-        strb r0, [r11, #U_PROMPT] @ the variables holding a text; the
-        str r0, [r11, #U_LFN]   @ name chosen or typed comes in U_PROMPT
+        bl pick_file            @ The file screen first (a new file too)
+        mov r4, r0
+        bl refresh              @ (it drew over the text)
+        cmp r4, #0
+        bne op_new
+        movs r0, #0             @ EXIT there: the Open list: files, the
+                                @ previous one, the variables holding a
+        strb r0, [r11, #U_PROMPT] @ text; the name chosen or typed comes
+        str r0, [r11, #U_LFN]   @ in U_PROMPT
         str r0, [r11, #U_LFLT]
         str r0, [r11, #U_LINS]
         bl load_vars

@@ -37,7 +37,8 @@ CODE, FB, STACK_TOP = 0x20100000, 0x201F0000, 0x20080000
 STUB0 = DMCP - 1
 API = ['Version', 'Depth', 'PushInteger', 'PopInteger', 'PushUnsigned',
        'PushReal', 'PopReal', 'PushFloat', 'PopFloat', 'PushText', 'PopText',
-       'Evaluate', 'Error', 'Interrupted', 'ReadFile', 'WriteFile', 'Assemble', 'SelectFile']
+       'Evaluate', 'Error', 'Interrupted', 'ReadFile', 'WriteFile', 'Assemble', 'SelectFile',
+       'SelectNewFile']
 TABLE, ASTUB = 0x30001000, 0x30000000
 REAL = 4096                    # texts this big live in emulated memory
 
@@ -72,7 +73,7 @@ class Real:
 
 class Ed:
     def __init__(self, files=None, rvars=None, stack=None, free=200000,
-                 gap=37, ms_step=3):
+                 gap=37, ms_step=3, api=3):
         self.code = open(BIN, 'rb').read()
         self.mu = mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         mu.mem_map(0x08000000, 0x100000)
@@ -92,7 +93,10 @@ class Ed:
         for i in range(len(API)):
             mu.mem_write(ASTUB + 4 * i, b'\x70\x47\x00\xbf')
             mu.mem_write(TABLE + 4 * i, struct.pack('<I', (ASTUB + 4 * i) | 1))
-        mu.mem_write(TABLE, struct.pack('<I', 2))    # API version
+        mu.mem_write(TABLE, struct.pack('<I', api))  # API version
+        # Answers of the file selection screen, in order ('' = EXIT); the
+        # calls made, as (API name, title, folder, extension)
+        self.picks, self.pickcalls = [], []
         mu.hook_add(UC_HOOK_CODE, self.api, begin=ASTUB,
                     end=ASTUB + 4 * len(API) - 1)
         mu.mem_write(FB, b'\xff' * (52 * 241))
@@ -180,8 +184,16 @@ class Ed:
             except RplError as e:
                 self.errm = str(e)
                 res = 1
-        elif name == 'SelectFile':
-            res = 1                                 # (nothing chosen)
+        elif name in ('SelectFile', 'SelectNewFile'):
+            r2 = mu.reg_read(UC_ARM_REG_R2)
+            self.pickcalls.append((name, self.cstr(r0), self.cstr(r1),
+                                   self.cstr(r2)))
+            pick = self.picks.pop(0) if self.picks else ''
+            if pick and name == 'SelectNewFile' and '.' not in pick:
+                pick += self.cstr(r2)              # (as the firmware does)
+            r3 = mu.reg_read(UC_ARM_REG_R3)
+            mu.mem_write(r3, pick.encode()[:63] + b'\0')
+            res = 0 if pick else 1
         elif name in ('ReadFile', 'WriteFile', 'Assemble'):
             res = self.api_buffer(mu, name, r0, r1)
         else:

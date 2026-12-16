@@ -65,9 +65,11 @@ r = run(['wait:1500', 'shot:err', K['ADD'], 'shot:goerr', EXIT, K['BSP']],
 check('error: no rpl error', 'rror' not in r.out, r.out + r.err)
 sheet([r.shots['err'], r.shots['goerr']], OUT + '/s8_err.png')
 
-# 9. Open another file from inside (RCL), then back to the first with RCL ENTER
-r = run(['wait:100', K['RCL']] + keys_for_text('e.txt') + [ENTER, 'wait:300', 'shot:other',
-         K['RCL'], ENTER, 'wait:300', 'shot:prev', EXIT],
+# 9. Open another file from inside (VAR: EXIT on the file screen, then
+# the Open list), then back to the first with VAR, EXIT, ENTER. Keys
+# typed before the file screen closes are dropped, as on the calculator.
+r = run(['wait:100', K['RCL'], 'wait:300'] + keys_for_text('e.txt') + [ENTER, 'wait:300', 'shot:other',
+         K['RCL'], 'wait:300', ENTER, 'wait:300', 'shot:prev', EXIT],
         ['"prog.txt" Ed', 'DEPTH'], {'prog.txt': SAMPLE, 'e.txt': 'nop\n'})
 check('open other: no error', 'rror' not in r.out, r.out + r.err)
 sheet([r.shots['other'], r.shots['prev']], OUT + '/s9_other.png')
@@ -94,17 +96,18 @@ for mem in (200, 300):
     check(f'memory {mem}K: no crash', 'crash' not in r.err and 'rror' not in r.out, r.out + r.err[-500:])
     r.shots.get('m') and r.shots['m'].save(OUT + f'/s12_mem{mem}.png')
 
-# 13. Edit a variable opened from the prompt, open another variable from
-# inside (the first is stored on the way), edit, quit saving
-keys=(['wait:100'] + keys_for_text('foo') + [ENTER, 'wait:300', ENTER] + keys_for_text('n') +
-      [EXIT, K['RCL']] + keys_for_text('baz') + [ENTER, 'wait:300', ENTER] + keys_for_text('m') +
+# 13. Edit a variable opened from the prompt (EXIT on the file screen),
+# open another variable from inside (the first is stored on the way),
+# edit, quit saving
+keys=(['wait:1500'] + keys_for_text('foo') + [ENTER, 'wait:300', ENTER] + keys_for_text('n') +
+      [EXIT, K['RCL'], 'wait:300'] + keys_for_text('baz') + [ENTER, 'wait:300', ENTER] + keys_for_text('m') +
       [EXIT, EXIT, ENTER, 'wait:100'])
 r = run(keys, ['"x" \'foo\' STO', '"y" \'baz\' STO', 'Ed', 'DEPTH', "'foo' RCL", "'baz' RCL"])
 check('var->var: both stored, stack clean', r.out.strip().split('\n')[-3:] == ['0', '"nx"', '"my"'], r.out)
 
 # 14. Names RPL refuses: a command's name (bar is BarPlot), an underscore
 for nm in ('bar', 'my_prog'):
-    r = run(['wait:100', K['RCL']] + keys_for_text(nm) + [ENTER, 'wait:100', EXIT],
+    r = run(['wait:100', K['RCL'], 'wait:300'] + keys_for_text(nm) + [ENTER, 'wait:100', EXIT],
             ['"prog.txt" Ed', 'DEPTH'], {'prog.txt': 'nop\n'})
     check(f'open {nm}: refused, stack clean', r.out.strip().split('\n')[-1] == '0', r.out)
 
@@ -151,18 +154,22 @@ check('big file, little memory: opens, builds, saves',
       built and r.files.get('big.txt') == '@' + big and r.out.strip().split('\n')[-1] == '0',
       r.out[-300:])
 
-# 18. Open: the list of files (the system's file selection screen) and
-# variables holding a text, filtered as typed. select:F answers the file
-# selection screen in the simulator. A number variable is not listed.
+# 18. Open: the system's file selection screen first (with a new file),
+# and on EXIT there the list of variables holding a text, filtered as
+# typed. select:F answers the next file selection screen in the
+# simulator (F empty: EXIT). A number variable is not listed.
 RCL = K['RCL']
 setup = ['"nop" \'Prog\' STO', '"mov r0, r1" \'Loop\' STO', "3 'Count' STO"]
 files = {'a.txt': 'nop\n', 'b.txt': '@ file b\nnop\n'}
 cases = {
-    'list':     ([RCL, 'wait:300', 'shot:list', EXIT], 'a.txt'),
-    'variable': ([RCL, 'wait:300'] + keys_for_text('l') + [ENTER], 'Loop'),
-    'file':     ([RCL, 'wait:300', 'select:b.txt', ENTER], 'b.txt'),
-    'new':      ([RCL, 'wait:300'] + keys_for_text('newf.txt') + [ENTER], 'newf.txt'),
-    'cancel':   ([RCL, 'wait:300', 'select:', ENTER], 'a.txt'),
+    'list':     (['select:', RCL, 'wait:300', 'shot:list', EXIT], 'a.txt'),
+    'variable': (['select:', RCL, 'wait:300'] + keys_for_text('l') + [ENTER],
+                 'Loop'),
+    'file':     (['select:b.txt', RCL, 'wait:300'], 'b.txt'),
+    'new file': (['select:newf', RCL, 'wait:300'], 'newf.txt'),
+    'new':      (['select:', RCL, 'wait:300'] + keys_for_text('newt.txt')
+                 + [ENTER], 'newt.txt'),
+    'cancel':   (['select:', RCL, 'wait:300', EXIT], 'a.txt'),
 }
 for name, (keys, want) in cases.items():
     r = run(['wait:1500'] + keys + ['wait:1500', EXIT, 'wait:1500'],
@@ -213,6 +220,13 @@ for pre, want in ((['MathMenu'], 'MathMenu'), ([], '0')):
             pre + ['"m.txt" Ed', 'RecallMenu DEPTH'], {'m.txt': 'x\n'})
     check(f'menu refreshed on exit ({want})',
           r.out.strip().split('\n')[-2:] == [want, '1'], r.out[-200:])
+
+# 22. Started with no name and no EdState: the file selection screen
+# (a new file named there), not a name to type
+r = run(['select:first', 'wait:1500', K['STO'], 'wait:500', EXIT,
+         'wait:1000'], ['Ed', 'DEPTH', "'EdState' RCL"], {})
+check('no name: the file screen, a new file', 'first.txt' in r.files
+      and '"first.txt\n' in r.out, (sorted(r.files), r.out[-200:]))
 
 print('FAILED:', fails if fails else 'none')
 sys.exit(1 if fails else 0)

@@ -1062,22 +1062,41 @@ lse_back:
         bl sb_str
         b lse_done
 lse_files:
-        ldr r12, [r11, #U_BASE] @ The system's file selection screen, in
-        ldr r0, =STR_OPENT      @ DATA, for .txt files
+        bl pick_file
+        b lse_done
+
+@ pick_file: the system's file selection screen, in DATA, for .txt files;
+@ with native API 3 it also offers a new file -> r0 = 1 if a name was
+@ chosen (in U_PROMPT, else emptied)
+pick_file:
+        push {r4, lr}
+        ldr r12, [r11, #U_BASE]
+        ldr r0, =STR_OPENT
         add r0, r0, r12
         ldr r1, =STR_DATADIR
         add r1, r1, r12
         ldr r2, =STR_TXTEXT
         add r2, r2, r12
         addw r3, r11, #U_PROMPT
+        ldr r4, [r9]
+        cmp r4, #3
+        bhs pkf_new
         rpl SelectFile
-        cmp r0, #0
-        beq lse_fdone
+        b pkf_res
+pkf_new:
+        rpl SelectNewFile
+pkf_res:
+        mov r4, r0
+        bl flush_keys
+        cmp r4, #0
+        bne pkf_none
+        movs r0, #1
+        pop {r4, pc}
+pkf_none:
         movs r0, #0             @ (nothing chosen)
         strb r0, [r11, #U_PROMPT]
-lse_fdone:
-        bl flush_keys
-        b lse_done
+        pop {r4, pc}
+        .ltorg
 
 @ le_ins_name: r0 = name, r6 = kind: insert what is not typed yet, and
 @ a space for kinds 0 and 1

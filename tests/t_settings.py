@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from emu import *                   # noqa: E402,F403
 
 U_MODE, U_FONT, U_MENUS, U_UISZ, U_UIH = 48, 64, 68, 1220, 1188
+U_HEAVY = 1224
 U_LN, U_LSEL, U_LKIND = 248, 252, 260
 U_SMOOTH, U_REPD, U_REPR, U_BDLY, U_PAIR, U_INDENT = \
     1252, 1256, 1260, 1264, 1268, 1272
@@ -45,10 +46,11 @@ e.run(SETTINGS)
 check('settings open', e.word(U_LKIND) == 5 and e.word(U_LN) == 16,
       (e.word(U_LKIND), e.word(U_LN)))
 font = e.word(U_FONT)
+check('default font: the biggest', font == 3 and e.word(U_HEAVY) == 0)
 e.run([K['ENTER']])
-check('ENTER: the next font', e.word(U_FONT) == font + 1)
+check('ENTER: the next font', e.word(U_FONT) == (font + 1) % 4)
 e.run([K['K4'], K['K4']])
-check('4: back, round to the last', e.word(U_FONT) == font - 1)
+check('4: back, round to the last', e.word(U_FONT) == (font - 1) % 4)
 e.run([K['K6']])
 check('6: next', e.word(U_FONT) == font)
 e.run([K['DOWN'], K['ADD']])
@@ -144,7 +146,7 @@ def text_rows(frame, y0, y1):
 
 for name, keys, fk in (('a line down past the end', [K['K2']] * 32, ()),
                        ('page down, page up', [K['K2']] * 32 + [K['UP']], ()),
-                       ('the biggest font', [K['K2']] * 12, (K['K4'], K['K4']))):
+                       ('the biggest font', [K['K2']] * 12, ())):
     e = fresh(src)
     if fk:
         setting(e, FONT, list(fk))
@@ -260,6 +262,19 @@ steps(e, [K['K2']] * 31)
 e.lines_written = 0
 e.run([K['K2']])
 check('smooth off: no slide', e.lines_written == 0, e.lines_written)
+
+# SIN in NAV: each font, then it bold, then the next; after the
+# biggest bold, the smallest. Four fonts: Terminus 16, 20, 24, 28.
+e = fresh()
+seen = []
+for _ in range(9):
+    seen.append((e.word(U_FONT), e.word(U_HEAVY)))
+    e.run([K['SIN']])
+check('SIN: 28, 28 bold, 16, 16 bold, ... 24 bold, 28', seen ==
+      [(3, 0), (3, 1), (0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1), (3, 0)],
+      seen)
+e.run([K['COS']])
+check('COS: nothing', (e.word(U_FONT), e.word(U_HEAVY)) == (3, 1))
 
 print('FAILED:', ' '.join(fails) if fails else 'none')
 sys.exit(1 if fails else 0)

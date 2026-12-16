@@ -6,12 +6,11 @@ A full-screen editor for the source of native programs, written in native
 ARM code for the DB48x firmware with the built-in assembler (`ASM`). It
 also edits RPL and any other text.
 
-- **Six font sizes**, all bold, from Tamzen 5×9 (80 columns × 24 lines)
-  to Terminus 12×24, each in **two weights** (bold, and heavier: every
-  stroke one pixel wider). When lines are short enough the text **flows
-  in up to 8 columns**, like a newspaper: the next column carries on where
-  the previous one ends, so the two smallest sizes show 32 to 48 lines
-  at once.
+- **Four font sizes**, Terminus bold 8×16, 10×20, 12×24 and 14×28,
+  each in **two weights** (bold, and heavier: every stroke one pixel
+  wider). SIN in NAV mode steps through all eight. When lines are short
+  enough the text **flows in columns**, like a newspaper: the next column
+  carries on where the previous one ends.
 - **0, 1 or 3 rows of menus**, and a help line you can hide too. Bars and
   menus are as big as DB48x's own (large, the default), medium or compact.
 - **Build as you type**: a second after you stop typing, `ASM` assembles
@@ -110,17 +109,24 @@ File names must match the case of the name on the card: `prog.txt` and
 
 ### Open (SHIFT F2, or VAR)
 
-Open shows a list:
+Open shows DB48x's own file screen on the DATA folder (`.txt` files):
+pick a file with the arrows and ENTER, or choose its new-file entry and
+type a name to start a new file (`.txt` is added if you leave it out).
+EXIT there shows Ed's Open list:
 
-- `Files in DATA...` opens DB48x's own file screen on the DATA folder
-  (`.txt` files): pick a file with the arrows and ENTER, EXIT to cancel.
+- `Files in DATA...` brings the file screen back.
 - `Back to: name` returns to the previous file or variable.
 - Then the global variables of the current directory. Type letters to
   narrow the list, ENTER to open the one selected. If nothing matches,
   ENTER opens (or creates) the name you typed: `prog.txt` for a file,
   `Prog` for a variable.
 
-The file screen needs a firmware with native API 2 (`SelectFile`).
+EXIT there cancels. Started with no name and no `EdState` (the first
+time), Ed shows the same file screen; EXIT there asks for a name to
+type, such as a variable's.
+
+The file screen needs a firmware with native API 2 (`SelectFile`); its
+new-file entry needs API 3 (`SelectNewFile`, December 16 on).
 
 Files are saved in place at any time. A variable cannot be stored while
 native code runs (storing moves RPL objects, and the running code with
@@ -163,7 +169,7 @@ status bar shows `NAV`, or in EDIT `abc`, `ABC` (CAPS) or `123`.
 | SHIFT ⚙ | [snippets](#snippets) | | |
 | MTH | go to line | '() | build |
 | STO | save | VAR | open another file |
-| STK | build and run | SIN / COS | smaller / bigger font |
+| STK | build and run | SIN | next font: each size, then heavier, then the next size |
 | TAN | menus 1 → 3 → 0 | − | column width 32 / 40 / 48 / 64 / full / 16 / 8 |
 | X⇆Y | copy line | +/− | cut line |
 | ×10ⁿ | paste lines | ← | delete back |
@@ -175,12 +181,11 @@ With SHIFT: ◀ ▶ (or 7 / 3) file start / end, 8 / 2 page up / down,
 × build as you type on/off, − help line on/off, X⇆Y duplicate line, ×10ⁿ
 comment / uncomment, TAN help screen. **SHIFT SHIFT ⚙: [settings](#settings)**.
 **SHIFT SHIFT SIN: menu and bar size**,
-cycles three sizes (kept in EdState):
+two sizes (kept in EdState):
 
 - large (the default): menus 10×20 like DB48x's own, status bar, help line
   and lists 8×16;
-- medium: menus and bars 8×16;
-- small: menus and bars 6×11, for the most lines of text.
+- medium: menus and bars 8×16.
 
 **SHIFT SHIFT COS: heavier text**: every character one pixel bolder, at
 all sizes (text, bars and menus), or back (kept in EdState).
@@ -228,6 +233,13 @@ SHIFT SHIFT  ⚙ file start  1/x file end  √x page up  yˣ undo  MTH redo
              ◀ ▶ page up / down
 ```
 
+**Capitals.** Hold SHIFT for about half a second (the key repeat
+delay in the settings) to switch CAPS lock on or off: the status bar
+shows `ABC`. A quick tap is still SHIFT. Hold a letter instead of
+tapping it to type its capital (with CAPS on, its small letter), for a
+single capital such as `mYvar`; letters do not repeat. SHIFT STK also
+switches CAPS.
+
 As in DB48x, typing `(`, `[`, `{` or `"` types the pair with the cursor in
 between, and typing the closing character just before the same one steps
 over it, so typing `[r1]` in full also gives `[r1]`. A plain `.` is SHIFT .
@@ -244,8 +256,8 @@ that move or delete repeat when held.
 | SHIFT | Save | Open | Labels | Fwd | Undo | Line (go to) |
 | SHIFT SHIFT | Run | Settings | Snippets | Comment | Replace | Help |
 
-TAN in NAV mode still changes the rows of menus (1, 3, 0), SIN and COS
-the font, − the column width; all three are in the settings too. ENTER
+TAN in NAV mode still changes the rows of menus (1, 3, 0), SIN the
+font, − the column width; all three are in the settings too. ENTER
 and EXIT switch between EDIT and NAV, as before.
 
 A long label falls back to the bar font so it fits. With 3 rows the row the F keys use now is black. With 1 row it changes
@@ -316,8 +328,8 @@ their values. ◀ ▶ choose one, ENTER, 6 or + give it the next value, 4 or
 
 | Setting | Values (the default in bold) |
 |---|---|
-| Text font | six sizes: 5 x 9, **6 x 11**, 7 x 13, 8 x 16, 10 x 20, 12 x 24 (as SIN / COS) |
-| Menu and bar size | **large**, medium, small (as SHIFT SHIFT SIN) |
+| Text font | four sizes: 8 x 16, 10 x 20, 12 x 24, **14 x 28** (SIN steps through them and their heavier forms) |
+| Menu and bar size | **large**, medium (as SHIFT SHIFT SIN) |
 | Heavier text | **off**, on (as SHIFT SHIFT COS) |
 | Menu rows | **1**, 3, none (as TAN) |
 | Column width | **32**, 40, 48, 64 characters, whole screen, 16, 8 (as −) |
@@ -440,7 +452,7 @@ free, 4–64 KB), and the undo log the rest, keeping aside what building
 needs (about half the text plus 16 KB) and 6 KB; 512 KB at most. When the
 room to type runs out, save and open the file again.
 
-The size: about 20 KB of code, 17 KB of fonts (six sizes; up to 8
+The size: about 20 KB of code, 16 KB of fonts (four sizes; up to 8
 pixels wide a glyph row is a byte, wider two), 10 KB of catalog and
 help text and 2 KB of other data. The catalog's syntax and descriptions
 and the help screen are packed (byte pairs: an unused byte stands for a
@@ -475,7 +487,7 @@ again, or 2 with a program to run first.
 | `tools/gendata.py` | Generates `src/consts.s`, `src/data.s`: fonts, catalog, key maps, menus, help |
 | `tools/catalog.py` | The cheat sheet: syntax and description of each entry |
 | `tools/snippets.py` | The snippets, written to `dist/EdSnippets.txt` |
-| `tools/fonts/` | Tamzen 5×9, Ctrld 10/13 and Terminus 16/20/24 (bitmap-fonts collection; the editor uses the bold faces) |
+| `tools/fonts/` | Terminus 16/20/24/28 (bitmap-fonts collection; the editor uses the bold faces; Tamzen and Ctrld, no longer used, are kept for comparison) |
 | `build.py` | Builds `dist/`, the release files; `--test` runs the tests too |
 | `tools/build.py` | Builds Ed: the two files `gamebuild.py` makes, then `Ed.48s`, `Ed_loop.txt` and `EdSnippets.txt` |
 | `tools/gamebuild.py` | The build shared with [db48-games](https://github.com/gvessere/db48-games): assembles with GNU `as`, checks the stripped source, the version from git |

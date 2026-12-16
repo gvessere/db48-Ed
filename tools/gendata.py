@@ -108,9 +108,8 @@ def bdf_font(name):
 def make_fonts():
     """[(w, cell h, rows, [glyph rows...])] smallest first."""
     fonts = []
-    for name, gap in (('Tamzen9b', 1), ('Ctrld10b', 1), ('Ctrld13b', 1),
-                      ('Terminus16b', 1), ('Terminus20b', 1),
-                      ('Terminus24b', 1)):  # bold faces: easier to read
+    for name, gap in (('Terminus16b', 1), ('Terminus20b', 1),
+                      ('Terminus24b', 1), ('Terminus28b', 1)):  # bold faces
         w, h, gf = bdf_font(name)
         gl = [gf(c) if c in '\xab\xbb\xd7\xf7' or ord(c) < 127 else
               draw_symbol(c, w, h, gf('X')) for c in CHARS]
@@ -139,7 +138,7 @@ COMMANDS = [
     'build', 'run', 'save', 'open', 'quit',
     'catalog', 'labels', 'gotodef', 'back', 'fwd', 'find', 'findnext',
     'gotoline', 'gotoerr', 'cutline', 'copyline', 'paste', 'undo', 'redo',
-    'fontup', 'fontdn', 'menus', 'cols', 'linenum', 'autobuild', 'help',
+    'fontup', 'menus', 'cols', 'linenum', 'autobuild', 'help',
     'helpline', 'laquo', 'raquo', 'dupline', 'comment', 'replace', 'uifont', 'heavy',
     'findword', 'snippets', 'settings',
 ]
@@ -196,8 +195,8 @@ KM_E2 = {6: "'", 13: '"', 14: '~', 17: 'newline', 19: '?', 21: '[',
          18: 'pgup', 23: 'pgdn', 33: 'navmode'}
 # Navigation mode
 KM_V0 = {1: 'catalog', 2: 'labels', 3: 'find', 4: 'findnext', 5: 'gotoline',
-         6: 'build', 7: 'save', 8: 'open', 9: 'run', 10: 'fontdn',
-         11: 'fontup', 12: 'menus', 13: 'editmode', 14: 'copyline',
+         6: 'build', 7: 'save', 8: 'open', 9: 'run', 10: 'fontup',
+         12: 'menus', 13: 'editmode', 14: 'copyline',
          15: 'cutline', 16: 'paste', 17: 'bksp', 18: 'pgup', 19: 'home',
          20: 'up', 21: 'end', 22: 'undo', 23: 'pgdn', 24: 'left',
          25: 'gotodef', 26: 'right', 27: 'redo', 29: 'wleft', 30: 'down',
@@ -221,8 +220,7 @@ def settings(fonts):
     return [
         ('Text font', 'U_FONT',
          [(i, f'{w} x {cell}') for i, (w, cell, _, _) in enumerate(fonts)], 0),
-        ('Menu and bar size', 'U_UISZ',
-         [(0, 'large'), (1, 'medium'), (2, 'small')], 1),
+        ('Menu and bar size', 'U_UISZ', [(0, 'large'), (1, 'medium')], 1),
         ('Heavier text', 'U_HEAVY', OFFON, 0),
         ('Menu rows', 'U_MENUS', [(1, '1'), (3, '3'), (0, 'none')], 0),
         ('Column width', 'U_COLW',
@@ -275,7 +273,7 @@ DESCR = {
     'find': 'find', 'findnext': 'next (name at cursor)', 'gotoline': 'go to line',
     'gotoerr': 'go to error', 'cutline': 'cut line', 'copyline': 'copy line',
     'paste': 'paste', 'undo': 'undo', 'redo': 'redo',
-    'fontup': 'bigger font', 'fontdn': 'smaller font', 'menus': 'menus 3/1/0',
+    'fontup': 'font: next, bold', 'menus': 'menus 3/1/0',
     'cols': 'column width', 'linenum': 'line numbers',
     'autobuild': 'auto build', 'help': 'help', 'helpline': 'help line',
     'laquo': '\xab', 'raquo': '\xbb', 'dupline': 'duplicate line',
@@ -324,6 +322,8 @@ def help_lines():
               ' + switches abc / 123 (digits, symbols).',
               ' SHIFT, SHIFT SHIFT: the characters of the',
               ' DB48X overlay; ( [ { " type their pair.',
+              ' Hold SHIFT: CAPS lock. Hold a letter: its',
+              ' capital (with CAPS: its small letter).',
               '', '123 layer:']
     row = []
     for k in sorted(KM_N0):

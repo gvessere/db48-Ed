@@ -14,16 +14,14 @@ print('chess build', e.word(100), e.word(96), 'ms', e.word(284), 'undo', e.word(
 e.save(OUT + '/10_chess.png')
 S = K['SHIFT']
 # fonts
-for i in range(5):
-    e.run([K['COS']])
-    e.save(OUT + f'/11_font{(i+2)%5}.png')
+for i in range(8):
+    e.run([K['SIN']])
+    e.save(OUT + f'/11_font{i}.png')
 # go to line 400, tiny font, line numbers
 e.run([K['LN']]); e.run([K['ADD'] if False else K['K4'], K['K0'], K['K0'], K['ENTER']])
 print('line', e.word(224))
-e.run([K['SIN']] * 1)  # font down
 e.save(OUT + '/12_line400.png')
 # gotodef on a label: find "bl " line
-e.run([K['COS']])
 e.run([K['F3']])
 e.save(OUT + '/13_gotodef.png')
 e.run([K['K0']])        # back

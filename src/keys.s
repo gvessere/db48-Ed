@@ -515,8 +515,45 @@ kc_none:
 dispatch:
         push {r4-r6, lr}
         mov r5, r0
+        ldr r0, [r11, #U_REPN]  @ A key held in EDIT: SHIFT toggles CAPS,
+        cmp r0, #0              @ a letter becomes its other case
+        beq dp_key
+        ldr r0, [r11, #U_MODE]
+        cmp r0, #0
+        beq dp_key
+        cmp r5, #K_SHIFT
+        beq dp_capslock
+        ldr r6, [r11, #U_LASTCMD]
+        orr r0, r6, #32
+        cmp r0, #'a'
+        blt dp_key
+        cmp r0, #'z'
+        bgt dp_key
+        bl cmd_bksp             @ The letter just typed, in the other case
+        eor r6, r6, #32
+        mov r0, r6
+        bl type_char
+        str r6, [r11, #U_LASTCMD]
+        b dp_once
+dp_capslock:
+        bl cmd_caps
+        movs r0, #0             @ (the press was not a SHIFT)
+        str r0, [r11, #U_SHIFT]
+dp_once:
+        movs r0, #0             @ Once: no more repeats until it comes up
+        str r0, [r11, #U_HELD]
+        pop {r4-r6, pc}
+dp_key:
+        ldr r0, [r11, #U_REPN]  @ A repeat: the command chosen when the
+        cmp r0, #0              @ key went down (its SHIFT is used up)
+        beq dp_map
+        ldr r4, [r11, #U_LASTCMD]
+        b dp_this
+dp_map:
+        mov r0, r5
         bl key_command
         mov r4, r0
+dp_this:
         str r4, [r11, #U_THISCMD]
         cmp r4, #0
         beq dp_none
@@ -556,9 +593,14 @@ dp_last:
         str r4, [r11, #U_LASTCMD]
         pop {r4-r6, pc}
 dp_none:
-        ldr r0, [r11, #U_SHIFT] @ SHIFT keeps the last command
-        cmp r5, #K_SHIFT
-        beq dp_out
+        cmp r5, #K_SHIFT        @ SHIFT keeps the last command; in EDIT,
+        bne dp_nlast            @ held, it toggles CAPS (see above)
+        ldr r0, [r11, #U_MODE]
+        cmp r0, #0
+        it ne
+        strne r5, [r11, #U_HELD]
+        b dp_out
+dp_nlast:
         str r4, [r11, #U_LASTCMD]
 dp_out:
         pop {r4-r6, pc}

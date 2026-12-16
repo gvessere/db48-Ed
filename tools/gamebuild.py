@@ -41,7 +41,7 @@ import tempfile
 API = ['Version', 'Depth', 'PushInteger', 'PopInteger', 'PushUnsigned',
        'PushReal', 'PopReal', 'PushFloat', 'PopFloat', 'PushText', 'PopText',
        'Evaluate', 'Error', 'Interrupted', 'ReadFile', 'WriteFile', 'Assemble',
-       'SelectFile']
+       'SelectFile', 'SelectNewFile']
 
 
 class Game:

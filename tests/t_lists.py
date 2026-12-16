@@ -186,5 +186,36 @@ e.run([K['POW']])
 check('moved to another name: Next finds it', e.cursor() == 0
       and e.word(U_FINDW) == 1, e.cursor())
 
+# Open (VAR in NAV): the file screen first, offering a new file; EXIT
+# there shows Ed's Open list. Firmware without SelectNewFile: SelectFile.
+U_NAME = 384
+
+
+def name(e):
+    return bytes(e.mu.mem_read(e.r11() + U_NAME, 64)).split(b'\0')[0]
+
+
+e = Ed(files={'a.txt': b'x\n', 'b.txt': b'bee\n'}, stack=[b'a.txt'],
+       free=2000000)
+e.start()
+e.picks = ['b.txt']
+e.run([K['VAR']])
+check('Open: the file screen, b.txt opened', name(e) == b'b.txt'
+      and e.text() == 'bee\n' and e.pickcalls[-1][0] == 'SelectNewFile'
+      and e.pickcalls[-1][2:] == ('/data', '.txt'), (name(e), e.pickcalls))
+e.picks = ['fresh']
+e.run([K['VAR']])
+check('Open: a new file named there', name(e) == b'fresh.txt'
+      and e.text() == '', (name(e), e.text()))
+e.picks = ['']
+e.run([K['VAR']])
+check('EXIT on the file screen: the Open list', e.word(U_LKIND) == 3)
+e.run([K['EXIT']])
+e = Ed(files={'a.txt': b'x\n'}, stack=[b'a.txt'], api=2)
+e.start()
+e.run([K['VAR']])
+check('API 2: SelectFile', e.pickcalls and e.pickcalls[-1][0] == 'SelectFile'
+      and e.word(U_LKIND) == 3, e.pickcalls)
+
 print('FAILED:', ' '.join(fails) if fails else 'none')
 sys.exit(1 if fails else 0)

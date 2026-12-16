@@ -259,10 +259,9 @@
 
 @ Screen. The status bar, the help line, a row of menus and a list item
 @ are U_UIH high: the bar font's line + 2 (18 with Terminus 16, the
-@ default, as big as DB48x's own; 13 with the small 6x10).
+@ default, as big as DB48x's own).
         .equ GAP, 7             @ Between columns
-        .equ UIBIG, 3           @ Bar fonts: Terminus 16 (default)
-        .equ UISMALL, 1         @ or Ctrld 10
+        .equ UIBIG, 0           @ Bar fonts: Terminus 16, menus 20 or 16
 
 @ ----------------------------------------------------------------------------
 @  Entry point: r0 = r9 = native API table, lr = DB48x
@@ -305,8 +304,9 @@ model_set:
         str r0, [r11, #U_LCD]
         mvn r0, #0
         str r0, [r11, #U_GOAL]
-        movs r0, #1             @ Defaults (EdState may change them)
-        str r0, [r11, #U_FONT]
+        movs r0, #NFONTS - 1    @ Defaults (EdState may change them): the
+        str r0, [r11, #U_FONT]  @ biggest font, not heavier
+        movs r0, #1
         str r0, [r11, #U_MENUS]
         str r0, [r11, #U_HELPL]
         str r0, [r11, #U_AUTOB]

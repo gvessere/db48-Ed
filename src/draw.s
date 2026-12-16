@@ -61,16 +61,12 @@ menu_font:
 @ (all Terminus 16), 2 small (all Ctrld 10). A row is the font's line + 2.
 ui_metrics:
         push {r4, lr}
-        ldr r0, [r11, #U_UISZ]
-        movs r1, #UIBIG
-        movs r2, #UIBIG + 1     @ (Terminus 20)
-        cmp r0, #1
-        it eq
-        moveq r2, #UIBIG
-        cmp r0, #2
-        itt eq
-        moveq r1, #UISMALL
-        moveq r2, #UISMALL
+        ldr r0, [r11, #U_UISZ]  @ Large: menus in Terminus 20; medium:
+        movs r1, #UIBIG         @ them too in Terminus 16
+        movs r2, #UIBIG + 1
+        cmp r0, #0
+        it ne
+        movne r2, #UIBIG
         str r1, [r11, #U_UIF]
         str r2, [r11, #U_MENUF]
         mov r0, r1
