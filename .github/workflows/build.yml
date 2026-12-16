@@ -1,5 +1,6 @@
 # Builds and tests Ed. On a tag push (v...), also publishes a GitHub release
-# with the files from dist/: Ed.48s, EdCore_src.txt and Ed_loop.txt.
+# with the files from dist/: Ed.48s, EdCore_src.txt, Ed_loop.txt and
+# EdSnippets.txt.
 name: build
 
 on:
@@ -58,5 +59,6 @@ jobs:
             - `Ed.48s`: the editor, ready to run. Load it with **Merge state**, or put it in the `library` folder.
             - `EdCore_src.txt`: the source of the machine code without comments, for `ASM` on the calculator.
             - `Ed_loop.txt`: the loop that runs it, for code compiled on the calculator.
+            - `EdSnippets.txt`: the snippets (SHIFT Σ+), for the `DATA` folder.
 
             Ed runs on either hardware: the original DM42, or the DM42n and DM32.

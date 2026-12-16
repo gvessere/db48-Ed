@@ -4,9 +4,9 @@
   python3 build.py              # build
   python3 build.py --test       # build, then run the tests
 
-Ed gives three files in dist/: Ed.48s, EdCore_src.txt and Ed_loop.txt
-(see tools/build.py). --test runs the tests twice: as on the DM42n (whose
-addresses the DM32 shares) and as on the original DM42.
+Ed gives four files in dist/: Ed.48s, EdCore_src.txt, Ed_loop.txt and
+EdSnippets.txt (see tools/build.py). --test runs the tests twice: as on
+the DM42n (whose addresses the DM32 shares) and as on the original DM42.
 
 The tests need db48x's assembler on the PC: db48asm on the PATH, or
 DB48ASM=path/to/db48asm. Without either, --test builds it into

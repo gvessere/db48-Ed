@@ -61,12 +61,13 @@ Download the files from the
 | `Ed.48s` | `Ed`: one RPL program, a small loop with the editor's machine code inside it |
 | `EdCore_src.txt` | The source of the machine code without comments, for `ASM` on the calculator |
 | `Ed_loop.txt` | The loop alone, calling a variable `EdCore` (for code compiled on the calculator) |
+| `EdSnippets.txt` | The [snippets](#snippets): copy it to the `DATA` folder |
 
 Copy `Ed.48s` to the `STATE` folder and load it with **Merge state**: it
 adds the variable `Ed`. It can also go in the `library` folder (the
 Library menu runs the first object of a file, and `Ed` is the only one).
-Loading it takes about 150 KB of free memory for a moment (the 95 KB hex
-text and the 47 KB program), so with less, the Library menu reports
+Loading it takes about 145 KB of free memory for a moment (the 97 KB hex
+text and the 48 KB program), so with less, the Library menu reports
 "Out of memory" before Ed starts.
 
 Or compile on the calculator: `"EdCore_src.txt" RCL ASM 'EdCore' STO`
@@ -127,8 +128,8 @@ sources, and they are on the flash disk if anything goes wrong.
 
 Memory: a file is read, saved and assembled in place, in Ed's buffer
 (`ReadFile`, `WriteFile`, `Assemble`), so it needs about its size plus
-Ed (54 KB for the code, ~30 KB of tables and room) and what `ASM` needs
-to build it: a 145 KB file opens, builds and saves with 240 KB free. A
+Ed (48 KB for the code, ~30 KB of tables and room) and what `ASM` needs
+to build it: a 145 KB file opens, builds and saves with 230 KB free. A
 variable is read without a copy too, but storing it on the way out needs
 a second copy of the text.
 
@@ -150,6 +151,7 @@ status bar shows `NAV`, or in EDIT `abc`, `ABC` (CAPS) or `123`.
 | 5 | go to the label under the cursor (an instruction: its catalog entry) | 0 / . | back / forward |
 | Σ+ | catalog | 1/x | labels |
 | √x | find | LOG | find next |
+| SHIFT Σ+ | [snippets](#snippets) | SHIFT LOG | find the name at the cursor |
 | LN | go to line | XEQ | build |
 | STO | save | RCL | open another file |
 | R↓ | build and run | SIN / COS | smaller / bigger font |
@@ -160,9 +162,11 @@ status bar shows `NAV`, or in EDIT `abc`, `ABC` (CAPS) or `123`.
 | ENTER, R/S | EDIT mode | EXIT | quit (asks to save if changed) |
 
 With SHIFT: ▲ ▼ (or 7 / 3) file start / end, 8 / 2 page up / down,
-← delete forward, √x **find and replace**, LOG go to error, ÷ line numbers,
+← delete forward, √x **find and replace**, LOG **find the name at the
+cursor**, Σ+ **snippets**, ÷ line numbers,
 × build as you type on/off, − help line on/off, x≷y duplicate line, EEX
-comment / uncomment, TAN help screen. **SHIFT SHIFT SIN: menu and bar size**,
+comment / uncomment, TAN help screen. **SHIFT SHIFT Σ+: [settings](#settings)**.
+**SHIFT SHIFT SIN: menu and bar size**,
 cycles three sizes (kept in EdState):
 
 - large (the default): menus 10×20 like DB48x's own, status bar, help line
@@ -230,7 +234,10 @@ that move or delete repeat when held.
 |---|---|---|---|---|---|---|
 | — | Build | Catalog | Go def | Back | Find | Mode (EDIT/NAV) |
 | SHIFT | Save | Open | Labels | Fwd | Next | Line (go to) |
-| SHIFT SHIFT | Run | Font | Menus (0/1/3 rows) | Cols | Replace | Help |
+| SHIFT SHIFT | Run | Settings | Snippets | Cols | Replace | Help |
+
+TAN in NAV mode still changes the rows of menus (1, 3, 0), SIN and COS
+the font; both are in the settings too.
 
 A long label falls back to the bar font so it fits. With 3 rows the row the F keys use now is black. With 1 row it changes
 with SHIFT. With 0 rows the F keys still work.
@@ -265,14 +272,119 @@ next are for Ed or the program).
 
 ### Catalog and lists
 
-Type to filter (letters as in EDIT, + for digits), ← erases, ▲ ▼ move,
-SHIFT ▲ ▼ by 10, ENTER, EXIT. In the catalog F1–F5 show all, instructions,
-directives, the `rpl` API, notes (conditions, registers, immediates). The
-syntax and description of the selected entry show at the bottom.
+Type to filter (letters as in EDIT, + for digits), ← erases, ▲ ▼ move
+(held, they repeat as in the text), SHIFT ▲ ▼ by a page, SHIFT SHIFT ▲ ▼
+to the first and last, ENTER, EXIT. In the help screen, which has no
+filter, 8 and 2 move too and 9 and 3 page. In the catalog F1–F5 show
+all, instructions, directives, the `rpl` API, notes (conditions,
+registers, immediates). The syntax and description of the selected
+entry show at the bottom.
+
+### Settings
+
+SHIFT SHIFT Σ+ in NAV mode, or SHIFT SHIFT F2, lists the settings with
+their values. ▲ ▼ choose one, ENTER, 6 or + give it the next value, 4 or
+− the one before; EXIT goes back to the text. EdState keeps them.
+
+| Setting | Values (the default in bold) |
+|---|---|
+| Text font | six sizes: 5 x 9, **6 x 11**, 7 x 13, 8 x 16, 10 x 20, 12 x 24 (as SIN / COS) |
+| Menu and bar size | **large**, medium, small (as SHIFT SHIFT SIN) |
+| Heavier text | **off**, on (as SHIFT SHIFT COS) |
+| Menu rows | **1**, 3, none (as TAN) |
+| Column width | **32**, 40, 48, 64 characters, whole screen, 16, 8 (as −) |
+| Line numbers | **off**, on (as SHIFT ÷) |
+| Help line | off, **on** (as SHIFT −) |
+| Smooth scrolling | off, slow, **medium**, fast: 8, 16, 32 lines a second, see below |
+| Key repeat after | 250, **380**, 500, 700 ms: how long a key is held before it repeats |
+| Key repeat every | 25, 35, **45**, 70, 100 ms: then how often (while the text slides, it goes at the scrolling speed instead) |
+| Build as you type | off, **on** (as SHIFT ×) |
+| Build after | 0.5, **0.9**, 1.5, 3 s without a key before building |
+| Pair ( [ { " | off, **on**: typing one types its pair |
+| Indent new lines | off, **on**: a new line starts with the indentation of the one before |
+| Show slide speed | **off**, on: after each slide, the help line says how many frames it took in how many ms (not kept in EdState) |
+
+### Smooth scrolling
+
+When the view moves by up to a column (a line past the edge, page up or
+down), the text slides there instead of jumping. A farther jump (go to a
+line, find) jumps. The text keeps moving while Ed waits for keys, and a
+key that moves the view again only changes where it goes: holding an
+arrow scrolls at an even pace, and going back up turns it around without
+a stop. The text moves at an even speed: slow 8 lines a second, medium
+16, fast 32; a held arrow repeats as fast as the text gets there, so the
+speed is the scrolling speed. Far behind (a page down), it catches up
+faster. The cursor is drawn apart while the text slides: it moves with
+its line.
+
+The new screen is drawn once, off the screen. Then each frame shifts
+the text area by a few rows of pixels, copies in the rows of the new
+text that come into view, and sends only the text area's lines to the
+LCD (only the lines of the bars that changed are sent with them). A
+frame is about 32,000 instructions, so sending the lines to the LCD is
+what sets the frame rate: each frame moves as far as the time spent
+says, so the speed is the same whatever the rate, but at a low rate a
+fast speed moves several pixels a frame and looks less smooth than a
+slow one. With several columns all the
+columns shift at once, which is how the text flows from one to the
+next. Show slide speed gives the frames and time of each slide.
+
+### Find the name at the cursor (SHIFT LOG)
+
+SHIFT LOG in NAV mode goes to the next place the name under the cursor
+is used (`r4`, `loop`, `U_DMCP`...), as a whole name: `r4` does not stop
+at `r40` or `r4x`. After the end it goes on from the top. The name
+becomes the text to find, so LOG (find next) goes on to the following
+ones. Find (√x) with a text typed looks for it anywhere, as before.
+
+### Snippets
+
+SHIFT Σ+ in NAV mode (or SHIFT SHIFT F3) lists ready-made pieces of
+code, to type less on the calculator's keyboard. Type to filter by name,
+ENTER inserts the one selected at the start of the cursor's line, with
+the cursor where you are meant to type (one undo takes it out). The
+first lines of the selected one show under the list. A label of the
+snippet that the text already has gets the next number, and so do its
+uses in the snippet: a second `loop` brings `lp_next2` and `lp_done2`, a
+third `lp_next3`; `jt_0` becomes the next free `jt_` number. So the same
+snippet can go in several times.
+
+| Name | |
+|---|---|
+| `prog` | A whole program: DMCP and work area constants, start (work area, CPUID: which calculator, DMCP and its data, the screen), quit |
+| `keys` | `.equ` for every key code (`K_ENTER`, `K_UP`...) |
+| `fn`, `fn.big`, `fn.leaf`, `fn.local` | Routines: `push {r4-r6, lr}` ... `pop {r4-r6, pc}`, saving r4-r8, r10, r11, calling nothing, with 8 bytes on the stack |
+| `loop`, `loop.down`, `if`, `ite`, `clamp`, `jump.table` | Control flow |
+| `addr`, `table`, `text`, `equ`, `ltorg` | Labels are offsets: an address, a table entry, data |
+| `dmcp.find` | Which calculator: CPUID's part number tells the original DM42 (Cortex-M4) from the DM42n and DM32 (Cortex-M33, same DMCP addresses), and sets `U_DMCP` and `U_SDB` (`prog` has it) |
+| `dmcp`, `dmcp.tail` | Calling DMCP for this calculator |
+| `rpl.depth`, `rpl.pushint`, `rpl.popint`, `rpl.pushtext`, `rpl.poptext`, `rpl.pushreal`, `rpl.popreal` | The RPL stack |
+| `rpl.eval`, `rpl.load`, `rpl.store`, `rpl.error`, `rpl.exit`, `rpl.file` | Running RPL, a variable read with a default, stored when quitting (a tail call: storing moves the code), an error message, EXIT pressed, writing a file to DATA |
+| `scr.pixel`, `scr.rect`, `scr.clear`, `scr.show`, `scr.line` | The screen |
+| `key.wait`, `key.poll`, `key.flush`, `key.held`, `key.case` | Keys |
+| `time.ms`, `time.wait`, `time.frame`, `beep`, `power.wait` | Time, sound, and sleeping with auto power-off as DB48x does |
+| `str.len`, `str.eq`, `str.copy`, `str.num`, `mem.copy`, `mem.fill` | Texts and memory |
+| `math.mod`, `math.abs`, `math.fixed`, `rand`, `fp.int` | Numbers |
+
+They come from what the games ([db48-games](https://github.com/gvessere/db48-games),
+[db48-chess](https://github.com/gvessere/db48-chess)) and Ed itself
+repeat, and follow their conventions, set up by `prog`: r11 is the work
+area and r9 DB48x's API table (keep both), `U_BASE` the address of offset
+0 (labels are offsets from the start: add it for an address), `U_DMCP`
+and `U_SDB` DMCP and its system data on the calculator the program runs
+on, `U_LCD` screen line 0. A routine's first comment line says what it
+takes and gives, and what else it needs; each step is commented.
+
+They are in `EdSnippets.txt`, in the DATA folder, which Ed reads only
+while the list is up, so they cost no memory otherwise (it needs room to
+type of about the file's size: if not, save and open the file again).
+It is plain text: change them, or add your own. Each one starts with a
+line `@@ name description` and runs to the next such line; `<>` marks
+where the cursor goes.
 
 ## How it works
 
-`EdCore` is about 54 KB of Thumb-2 code and data, assembled by GNU as on a PC or by
+`EdCore` is about 48 KB of Thumb-2 code and data, assembled by GNU as on a PC or by
 `ASM` on the calculator (the build checks both give a working program).
 The text is in a **gap buffer** inside a text object pushed on the RPL
 stack (the "scratch"), next to the undo log, clipboard and list area: native
@@ -290,6 +402,13 @@ The sizes: the scratch gets the text, room to type (a quarter of what is
 free, 4–64 KB), and the undo log the rest, keeping aside what building
 needs (about half the text plus 16 KB) and 6 KB; 512 KB at most. When the
 room to type runs out, save and open the file again.
+
+The size: about 20 KB of code, 17 KB of fonts (six sizes; up to 8
+pixels wide a glyph row is a byte, wider two), 10 KB of catalog and
+help text and 2 KB of other data. The catalog's syntax and descriptions
+and the help screen are packed (byte pairs: an unused byte stands for a
+frequent pair, recursively; 17 KB become 10 KB) and unpacked as they are
+shown.
 
 `Ed` is the RPL loop around it: EdCore leaves 0 to quit, 1 to start
 again, or 2 with a program to run first.
@@ -318,12 +437,13 @@ again, or 2 with a program to run first.
 | `src/strings.s` | Messages and the RPL evaluated |
 | `tools/gendata.py` | Generates `src/consts.s`, `src/data.s`: fonts, catalog, key maps, menus, help |
 | `tools/catalog.py` | The cheat sheet: syntax and description of each entry |
+| `tools/snippets.py` | The snippets, written to `dist/EdSnippets.txt` |
 | `tools/fonts/` | Tamzen 5×9, Ctrld 10/13 and Terminus 16/20/24 (bitmap-fonts collection; the editor uses the bold faces) |
 | `build.py` | Builds `dist/`, the release files; `--test` runs the tests too |
-| `tools/build.py` | Builds Ed: the two files `gamebuild.py` makes, then `Ed.48s` and `Ed_loop.txt` |
+| `tools/build.py` | Builds Ed: the two files `gamebuild.py` makes, then `Ed.48s`, `Ed_loop.txt` and `EdSnippets.txt` |
 | `tools/gamebuild.py` | The build shared with [db48-games](https://github.com/gvessere/db48-games): assembles with GNU `as`, checks the stripped source, the version from git |
 | `tools/db48asm.cc` | DB48x's assembler on the PC, for the tests (`build.py` compiles it) |
-| `tests/emu.py`, `tests/t_*.py` | Quick tests: Unicorn, a small mock RPL, DB48x's real assembler behind ASM |
+| `tests/emu.py`, `tests/t_*.py` | Quick tests: Unicorn, a small mock RPL, DB48x's real assembler behind ASM (`t_snippets.py`: every snippet assembles, and a program made of them runs) |
 | `tests/simrun.py`, `tests/t_sim.py` | Tests on the real DB48x runtime: the simulator running native code with Unicorn |
 | `tools/db48x-patches/` | Three commits for DB48x's `built-in-assembler` branch (`git am`): the simulator runs native code with Unicorn; the simulator's `key_tail()` fix; EXIT during a native `Evaluate` fails it cleanly |
 | `tools/db48x-native-pin.patch` | Optional, not in the firmware: a garbage collection that never moves running native code (with an older version of the simulator support) |
@@ -336,7 +456,7 @@ on Debian/Ubuntu, `arm-none-eabi-binutils` on Homebrew); the tests also
 need a C++ compiler and `pip install unicorn pillow`.
 
 ```
-python3 build.py            # dist/: Ed.48s, EdCore_src.txt, Ed_loop.txt
+python3 build.py            # dist/: Ed.48s, EdCore_src.txt, Ed_loop.txt, EdSnippets.txt
 python3 build.py --test     # and run the tests
 ```
 

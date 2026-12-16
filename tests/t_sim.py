@@ -136,14 +136,16 @@ check('EXIT during a build: saved, clean', not bad, f'bad {bad}')
 
 # 17. A big file with little memory: ReadFile, WriteFile and Assemble work
 # on Ed's buffer, so a file needs about its size, not twice. 145 KB opens,
-# builds and saves with about 238 KB free (it needed 341 KB to open).
+# builds and saves with about 228 KB free (it needed 341 KB to open).
+# (The limit moves with Ed's own size: 325 KB is enough since the texts
+# and small fonts are packed.)
 big, i = '', 0
 while len(big) < 145 * 1024:
     big += SAMPLE.replace('start', f'start{i}').replace('loop', f'loop{i}') \
                  .replace('step', f'step{i}').replace('COUNT', f'COUNT{i}')
     i += 1
 r = run(['wait:4000', 'shot:big', ENTER] + keys_for_text('@') + [EXIT, K['STO'], 'wait:500', EXIT, 'wait:2000'],
-        ['"big.txt" Ed', 'DEPTH'], {'big.txt': big}, memory=340, trace=True)
+        ['"big.txt" Ed', 'DEPTH'], {'big.txt': big}, memory=330, trace=True)
 built = any('API 16' in l and l.endswith('-> 0') for l in r.err.split('\n'))
 check('big file, little memory: opens, builds, saves',
       built and r.files.get('big.txt') == '@' + big and r.out.strip().split('\n')[-1] == '0',
@@ -170,6 +172,39 @@ for name, (keys, want) in cases.items():
           out[:1] == ['0'] and '"' + want + '\n' in r.out, r.out[-200:])
     if name == 'list':
         r.shots['list'].save(OUT + '/s18_open.png')
+
+# 19. Snippets: EdSnippets.txt read into the gap by ReadFile, filtered,
+# inserted, saved; SHIFT LOG finds the next use of the name at the cursor
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
+import snippets
+r = run(['wait:1500', K['K2'], S, K['SIGMA'], 'wait:300', 'shot:snips']
+        + [K['K9'], K['K7'], K['TAN'], S, K['DOT'], K['K7'], K['K5'],
+           K['DIV'], K['RCL'], K['RDN']]
+        + ['wait:300', 'shot:snip1', ENTER, 'wait:300', 'shot:snip2',
+           K['STO'], 'wait:500', EXIT, 'wait:1000'],
+        ['"s.txt" Ed', 'DEPTH'],
+        {'s.txt': 'start:\n        bx lr\n',
+         'EdSnippets.txt': snippets.file_text()})
+check('snippets: inserted and saved',
+      r.files.get('s.txt') == 'start:\n' + dict((n, t) for n, _, t in
+          snippets.entries())['rpl.pushint'].replace(snippets.CURSOR, '')
+      + '        bx lr\n'
+      and r.out.strip().split('\n')[-1] == '0', repr(r.files.get('s.txt')) + r.out[-200:])
+sheet([r.shots[k] for k in ('snips', 'snip1', 'snip2')], OUT + '/s19_snippets.png')
+
+# 20. Settings on the real runtime: change some, quit, they come back
+r = run(['wait:1500', S, S, K['SIGMA'], 'wait:300', 'shot:set',
+         K['DOWN'], K['DOWN'], K['DOWN'], ENTER,
+         K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], ENTER,
+         EXIT, 'wait:300', 'shot:after', EXIT, 'wait:1000'],
+        ['"s.txt" Ed', 'DEPTH', "'EdState' RCL"], {'s.txt': 'nop\n'})
+# Menu rows 1 -> 3; smooth scrolling medium -> fast: the last line of
+# EdState is 1 + (3 | 380 ms << 2 | 45 ms << 4 | 0.9 s << 7 | pairs << 9
+# | indent << 10) = 1704
+lines = r.out.replace('\\n', '\n')
+check('settings: no error, kept in EdState', 'rror' not in r.out
+      and '1704' in lines and '\n3\n' in lines, r.out[-300:])
+sheet([r.shots['set'], r.shots['after']], OUT + '/s20_settings.png')
 
 print('FAILED:', fails if fails else 'none')
 sys.exit(1 if fails else 0)

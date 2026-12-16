@@ -6,9 +6,6 @@
 @  their key is held (arrows, delete, undo: CMD_REP), and builds the
 @  text when no key comes for a while after a change (auto build).
 
-        .equ REP_FIRST, 380     @ ms before a held key repeats
-        .equ REP_NEXT, 45       @ then every
-        .equ IDLE_BUILD, 900    @ ms without keys before building
 
 @ ----------------------------------------------------------------------------
 @  wait_key: -> r0 = key, or 0 when it is time to build
@@ -20,11 +17,17 @@ wait_key:
         beq wk_normal
         bl now_ms
         mov r5, r0
-        ldr r6, [r11, #U_REPN]
-        cmp r6, #0
-        ite eq
-        moveq r6, #REP_FIRST
-        movne r6, #REP_NEXT
+        ldr r6, [r11, #U_REPN]  @ r6 = ms before it repeats: the first
+        cmp r6, #0              @ time, then each next (Settings)
+        ldr r1, =REPD_MS
+        ldr r0, [r11, #U_REPD]
+        beq wk_rtab
+        ldr r1, =REPR_MS
+        ldr r0, [r11, #U_REPR]
+wk_rtab:
+        ldr r2, [r11, #U_BASE]
+        add r1, r1, r2
+        ldrh r6, [r1, r0, lsl #1]
 wk_held:
         bl key_ready
         cmp r0, #0
@@ -43,12 +46,30 @@ wk_up:
         str r0, [r11, #U_HELD]
         b wk_normal
 wk_htime:
+        ldr r0, [r11, #U_REPN]  @ Repeating while the text slides: the
+        cmp r0, #0              @ next when the slide is nearly there
+        beq wk_hclock           @ (the scrolling speed sets the pace)
+        ldr r0, [r11, #U_SLIDING]
+        cmp r0, #0
+        beq wk_hclock
+        ldr r0, [r11, #U_TPIX]
+        ldr r1, [r11, #U_VPIX]
+        subs r0, r0, r1
+        it lt
+        rsblt r0, r0, #0
+        ldr r1, [r11, #L_FH]
+        cmp r0, r1, lsr #1
+        bls wk_repeat
+        movs r0, #5
+        bl idle_ms
+        b wk_held
+wk_hclock:
         bl now_ms
         subs r0, r0, r5
         cmp r0, r6
         bhs wk_repeat
-        movs r0, #5
-        bl delay_ms
+        movs r0, #5             @ (or a step of the slide)
+        bl idle_ms
         b wk_held
 wk_repeat:
         movs r0, #1
@@ -72,15 +93,29 @@ wk_poll:
         bl now_ms
         ldr r1, [r11, #U_TKEY]
         subs r0, r0, r1
-        cmp r0, #IDLE_BUILD
+        ldr r1, =BDLY_MS        @ (how long: Settings)
+        ldr r2, [r11, #U_BASE]
+        add r1, r1, r2
+        ldr r2, [r11, #U_BDLY]
+        ldrh r1, [r1, r2, lsl #1]
+        cmp r0, r1
         bhs wk_build
         movs r0, #20
-        bl delay_ms
+        bl idle_ms
         b wk_poll
 wk_build:
         movs r0, #0
         pop {r4-r6, pc}
 wk_sleep:
+        ldr r0, [r11, #U_SLIDING] @ Sliding: steps until a key comes
+        cmp r0, #0
+        beq wk_power
+        bl key_ready
+        cmp r0, #0
+        bne wk_pop
+        bl slide_step
+        b wk_sleep
+wk_power:
         bl power_wait
 wk_pop:
         bl key_pop
@@ -93,6 +128,13 @@ wk_pop:
         str r0, [r11, #U_TKEY]
         mov r0, r4
         pop {r4-r6, pc}
+
+@ idle_ms: r0 = milliseconds to wait, or less: a step of the slide
+idle_ms:
+        ldr r1, [r11, #U_SLIDING]
+        cmp r1, #0
+        beq delay_ms
+        b slide_step
 
 @ wait_key_plain: -> r0 = next key, no repeat, no build
 wait_key_plain:

@@ -13,10 +13,18 @@
 @ ----------------------------------------------------------------------------
 set_font:
         push {r4, lr}
+        mov r4, r0
         bl font_info
         str r0, [r11, #D_FW]
         str r2, [r11, #D_GH]
         str r3, [r11, #D_GLY]
+        ldr r12, [r11, #U_BASE] @ and the bytes of a glyph row: 1 or 2
+        ldr r1, =FONTS
+        add r1, r1, r12
+        add r0, r4, r4, lsl #1
+        add r1, r1, r0, lsl #2
+        ldrh r0, [r1, #6]
+        str r0, [r11, #D_GB]
         pop {r4, pc}
 
 font_info:
@@ -98,12 +106,23 @@ draw_glyph:
         lsr r7, r4, #3
         and r8, r4, #7
         ldr r5, [r11, #D_GH]
-        mul r3, r2, r5          @ glyph = glyphs + 2 * index * rows
+        mul r3, r2, r5          @ glyph = glyphs + index * rows * bytes
+        ldr r2, [r11, #D_GB]    @ (bytes of a row: r3 below)
+        mul r3, r3, r2
         ldr r4, [r11, #D_GLY]
-        add r4, r4, r3, lsl #1
+        add r4, r4, r3
+        mov r3, r2
+        cmp r1, #0              @ Above the screen (text sliding up): its
+        bge dg_ytop             @ rows from y = 0
+        add r5, r5, r1
+        cmp r5, #0
+        ble dg_done
+        mls r4, r1, r3, r4      @ (r4 - y * bytes)
+        movs r1, #0
+dg_ytop:
         ldr r6, [r11, #U_LCD]
-        movs r3, #52
-        mla r6, r1, r3, r6
+        movs r12, #52           @ (r3 keeps the bytes of a row)
+        mla r6, r1, r12, r6
         add r6, r6, r7          @ r6 = first byte touched, row 0
         rsb r12, r1, #240       @ rows on the screen
         cmp r5, r12
@@ -114,7 +133,11 @@ draw_glyph:
 dg_row:
         subs r5, #1
         blt dg_done
-        ldrh r0, [r4], #2
+        ldrh r0, [r4]           @ A row: 1 or 2 bytes
+        add r4, r4, r3
+        cmp r3, #1
+        it eq
+        andeq r0, r0, #255
         cmp r0, #0
         beq dg_next
         cmp r2, #0              @ Heavier: each pixel also on its right
@@ -294,8 +317,12 @@ cb_loop:
 cb_done:
         pop {r4-r6, pc}
 
-@ refresh: send the whole screen to the LCD
+@ refresh: send the whole screen to the LCD. (What it shows is not the
+@ text view render keeps track of, for sliding: render notes it after.)
 refresh:
+        movs r3, #0
+        str r3, [r11, #U_DTOPLN]
+        str r3, [r11, #U_SLIDING]
         ldr r3, [r11, #U_DMCP]
         addw r3, r3, #FORCED_REFRESH
         bx r3

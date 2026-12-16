@@ -197,7 +197,40 @@
         .equ U_HEAVY, 1224      @ 1: every glyph one pixel wider (heavier)
         .equ U_LOADF, 1228      @ 1 while a file is read by ReadFile
         .equ U_VPOOL, 1232      @ Bytes of variable names at S_POOL
-        .equ WORK, 1240
+        .equ U_LROWS, 1236      @ List: items shown at once
+        .equ U_FINDW, 1240      @ 1: U_FIND matches whole names only
+        .equ U_SNIPO, 1244      @ Snippets: where in the buffer (the gap)
+        .equ U_SNIPN, 1248      @ and their size
+        .equ U_SMOOTH, 1252     @ Smooth scrolling: 0 off, 1-3 slow-fast
+        .equ U_REPD, 1256       @ Key repeat: after REPD_MS[U_REPD],
+        .equ U_REPR, 1260       @ then every REPR_MS[U_REPR]
+        .equ U_BDLY, 1264       @ Build as you type after BDLY_MS[U_BDLY]
+        .equ U_PAIR, 1268       @ 1: ( [ { " type their pair
+        .equ U_INDENT, 1272     @ 1: a new line is indented as the last
+        .equ U_DLAY, 1276       @ The layout it was shown with (layout_key)
+        .equ U_DTOP, 1280       @ (free)
+        .equ U_DTOPLN, 1284     @ 1: the screen shows the text view
+        .equ U_SLSHOW, 1288     @ 1: say how fast the last slide went
+        .equ U_SLFR, 1292       @ Frames of the slide
+        .equ U_SLIDING, 1296    @ 1: sliding (slide_step to do)
+        .equ U_VPIX, 1300       @ Pixel row of the text at the screen's top
+        .equ U_TPIX, 1304       @ and where it goes
+        .equ U_SLAST, 1308      @ Time of the last step
+        .equ U_SLT0, 1312       @ and of the start
+        .equ U_SACC, 1316       @ Fraction of a pixel to move (/1000)
+        .equ U_KON, 1320        @ The cursor on the screen: 1 if drawn,
+        .equ U_KDX, 1324        @ x, y, width,
+        .equ U_KDY, 1328
+        .equ U_KW, 1332
+        .equ U_KDEL, 1336       @ and pixels down (sliding, see cursor_place)
+        .equ U_KTX, 1340        @ The cursor of the last screen drawn: x
+        .equ U_KTY, 1344        @ (-1: none), y, width
+        .equ U_KTW, 1348
+        .equ U_NOCUR, 1352      @ 1: draw_text leaves the cursor out
+        .equ D_GB, 1356         @ Drawing font: bytes of a glyph row
+        .equ U_DEC1, 1360       @ Packed texts unpacked: syntax, a help
+        .equ U_DEC2, 1552       @ line; description (192 bytes each)
+        .equ WORK, 1744
 
 @ The scratch text, from U_SCR
         .equ S_SIG, 0           @ 16 bytes: signature (see relocate)
@@ -208,6 +241,11 @@
         .equ S_POOL, S_LIST + LISTN * 4 @ Open list: the variable names
         .equ POOLN, LISTN * 4   @ (the list's second half: its items
                                 @ use the first)
+        .equ SN_MAX, 7168       @ Snippets, in S_LIST (ui.s): the text
+        .equ SN_TAB, 7168       @ renamed, its labels, the text to insert
+        .equ SN_N, 24
+        .equ SN_OUT, 8192
+        .equ SN_NEW, 12
         .equ S_UNDO, S_LIST + LISTN * 8 @ Undo log: U_UNDOSZ bytes, as
                                 @ much as memory allows (the history
                                 @ goes back to the start if it fits)
@@ -271,6 +309,13 @@ model_set:
         str r0, [r11, #U_MENUS]
         str r0, [r11, #U_HELPL]
         str r0, [r11, #U_AUTOB]
+        str r0, [r11, #U_PAIR]
+        str r0, [r11, #U_INDENT]
+        str r0, [r11, #U_REPD]  @ 380 ms
+        str r0, [r11, #U_BDLY]  @ 0.9 s
+        movs r0, #2
+        str r0, [r11, #U_SMOOTH] @ Medium
+        str r0, [r11, #U_REPR]  @ 45 ms
         ldr r1, [r11, #U_SDB]   @ No clock wakeups while we run
         ldr r0, [r1]
         and r2, r0, #ST_CLK_WKUP_ENABLE

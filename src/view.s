@@ -91,10 +91,555 @@ lo_cols:
 @  render: draw everything and send it to the screen
 @ ----------------------------------------------------------------------------
 render:
-        push {r4, lr}
+        push {r4-r6, lr}
+        bl layout
+        bl cursor_info
+        bl scroll_view
+        ldr r0, [r11, #L_FH]    @ r4 = where the new view is, in pixels
+        ldr r1, [r11, #U_TOPLN] @ (the columns' text as one strip)
+        subs r1, #1
+        mul r4, r0, r1
+        ldr r0, [r11, #U_DTOPLN] @ The screen shows the text, with this
+        cmp r0, #0              @ layout?
+        beq rd_draw
+        bl layout_key
+        ldr r1, [r11, #U_DLAY]
+        cmp r0, r1
+        bne rd_draw
+        ldr r0, [r11, #U_SMOOTH] @ Smooth scrolling, and a move of at
+        cmp r0, #0              @ most a column from where it shows
+        beq rd_draw
+        ldr r5, [r11, #U_VPIX]
+        subs r0, r4, r5
+        beq rd_draw
+        it lt
+        rsblt r0, r0, #0
+        ldr r1, [r11, #L_ROWS]
+        ldr r2, [r11, #L_FH]
+        mul r1, r1, r2
+        cmp r0, r1
+        bhi rd_draw
+        bl slide_start          @ Then it slides there, while the keys
+        b rd_shown              @ are waited for (slide_step)
+rd_draw:
         bl render_draw
         bl refresh
+        movs r0, #0
+        str r0, [r11, #U_SLIDING]
+        str r4, [r11, #U_VPIX]
+rd_shown:
+        movs r0, #1             @ The screen shows the text view now
+        str r0, [r11, #U_DTOPLN]
+        bl layout_key
+        str r0, [r11, #U_DLAY]
+        pop {r4-r6, pc}
+
+@ layout_key: -> r0 = the layout in a word (line height, rows, columns,
+@ top of the text): sliding needs the screen drawn with the same one
+layout_key:
+        ldr r0, [r11, #L_FH]
+        ldr r1, [r11, #L_ROWS]
+        orr r0, r0, r1, lsl #8
+        ldr r1, [r11, #L_NCOL]
+        orr r0, r0, r1, lsl #16
+        ldr r1, [r11, #L_Y0]
+        orr r0, r0, r1, lsl #24
+        bx lr
+
+@ ----------------------------------------------------------------------------
+@  Smooth scrolling. The text of the columns is seen as one strip of
+@  pixel rows; U_VPIX is the row of it at the top of the screen now, and
+@  U_TPIX where it is going. slide_start keeps the new screen's text area
+@  in S_LIST (drawn once) and the screen as it is; then each slide_step,
+@  called while the keys are waited for, shifts the text area towards it
+@  and copies in the rows of the new text that come into view. Only the
+@  text area's lines are sent to the LCD. A key that moves the view
+@  again just changes where it goes: the text keeps moving. Each step
+@  covers part of the distance left for the time spent (U_SMOOTH: a time
+@  constant), so held arrows scroll at an even pace. The columns share
+@  the rows, so they shift together, the text flowing from one to the
+@  next.
+@ ----------------------------------------------------------------------------
+SLIDE_LPS:      .hword 0, 8, 16, 32 @ Lines a second: slow, medium, fast
+        .equ SLIDE_CATCH, 80    @ More than a quarter of the text area to
+        .align 1                @ go: also left * ms / SLIDE_CATCH
+
+@ slide_start: r4 = where to go (pixels): the new screen kept, the bars
+@ sent; the slide starts or goes on
+slide_start:
+        push {r4-r8, lr}
+        bl cursor_off           @ (the screen without its cursor)
+        str r4, [r11, #U_TPIX]
+        ldr r0, [r11, #L_ROWS]
+        ldr r1, [r11, #L_FH]
+        mul r5, r0, r1          @ r5 = H, rows of text
+        ldr r7, [r11, #U_SCR]   @ r7 = S_LIST
+        movw r0, #S_LIST
+        add r7, r7, r0
+        mov r0, r7              @ The text area as it is,
+        movs r1, #0
+        mov r2, r5
+        bl rows_out
+        movs r0, #52            @ the bars as they are (after it),
+        mla r6, r5, r0, r7
+        mov r0, r6
+        movs r1, #0
+        bl bars_io
+        movs r0, #1             @ the new screen, without the cursor,
+        str r0, [r11, #U_NOCUR]
+        bl render_draw
+        movs r0, #0
+        str r0, [r11, #U_NOCUR]
+        mov r0, r7              @ swap: the screen as it was, the new
+        mov r1, r5              @ text area kept
+        bl rows_swap
+        mov r0, r6              @ the bars' lines that changed sent
+        movs r1, #1
+        bl bars_io
+        ldr r0, [r11, #U_SLIDING] @ A new slide: its start
+        cmp r0, #0
+        bne sst_on
+        bl now_ms
+        str r0, [r11, #U_SLAST]
+        str r0, [r11, #U_SLT0]
+        movs r0, #0
+        str r0, [r11, #U_SLFR]
+        str r0, [r11, #U_SACC]
+        movs r0, #1
+        str r0, [r11, #U_SLIDING]
+sst_on:
+        ldr r0, [r11, #U_TPIX]  @ The cursor where its line is now
+        ldr r1, [r11, #U_VPIX]
+        sub r0, r0, r1
+        bl cursor_on
+        pop {r4-r8, pc}
+
+@ cursor_on: r0 = pixels down: the cursor of the last screen drawn
+@ (U_KT...), that much lower (its line is not there yet); noted
+cursor_on:
+        push {r4, lr}
+        ldr r1, [r11, #U_KTX]
+        cmp r1, #0
+        blt con_done
+        str r1, [r11, #U_KDX]
+        ldr r1, [r11, #U_KTY]
+        str r1, [r11, #U_KDY]
+        ldr r1, [r11, #U_KTW]
+        str r1, [r11, #U_KW]
+        str r0, [r11, #U_KDEL]
+        movs r0, #1
+        str r0, [r11, #U_KON]
+        bl cursor_place
+con_done:
         pop {r4, pc}
+
+@ cursor_off: the cursor on the screen, if any, taken off (inverted
+@ again: it is drawn by inverting)
+cursor_off:
+        ldr r0, [r11, #U_KON]
+        cmp r0, #0
+        it eq
+        bxeq lr
+        movs r0, #0
+        str r0, [r11, #U_KON]
+        b cursor_place
+
+@ cursor_place: invert the cursor noted (U_KD..., U_KW), U_KDEL pixels
+@ lower, within the text area: what goes past a column's bottom shows at
+@ the top of the next, as its text does
+cursor_place:
+        push {r4-r8, lr}
+        ldr r4, [r11, #U_KDX]
+        ldr r5, [r11, #U_KDY]
+        ldr r0, [r11, #U_KDEL]
+        add r5, r5, r0
+        ldr r6, [r11, #U_KW]
+        ldr r0, [r11, #L_ROWS]
+        ldr r1, [r11, #L_FH]
+        mul r7, r0, r1          @ r7 = H
+        ldr r8, [r11, #L_CPX]   @ r8 = from one column to the next
+        adds r8, #GAP
+        mov r0, r4
+        mov r1, r5
+        mov r2, r6
+        bl box_xor
+        add r0, r4, r8
+        sub r1, r5, r7
+        mov r2, r6
+        bl box_xor
+        sub r0, r4, r8
+        add r1, r5, r7
+        mov r2, r6
+        bl box_xor
+        pop {r4-r8, pc}
+
+@ box_xor: r0 = x, r1 = y, r2 = width: invert a line's height from y,
+@ only in the rows of the text area
+box_xor:
+        push {r4-r8, lr}
+        mov r4, r0
+        add r6, r0, r2
+        subs r6, #1
+        ldr r0, [r11, #L_FH]
+        add r7, r1, r0          @ r7 = end
+        ldr r0, [r11, #L_Y0]
+        cmp r1, r0
+        it lt
+        movlt r1, r0
+        mov r5, r1
+        ldr r1, [r11, #L_ROWS]
+        ldr r2, [r11, #L_FH]
+        mla r8, r1, r2, r0      @ r8 = the text area's end
+        cmp r7, r8
+        it gt
+        movgt r7, r8
+bx_loop:
+        cmp r5, r7
+        bge bx_done
+        mov r0, r5
+        mov r1, r4
+        mov r2, r6
+        movs r3, #2
+        bl hspan
+        adds r5, #1
+        b bx_loop
+bx_done:
+        pop {r4-r8, pc}
+
+@ bars_io: r0 = buffer, r1 = 0: copy the screen's lines outside the text
+@ area (r5 = its rows) there; 1: send those that differ from it
+@    r4 screen line   r6 buffer row   r7 mode   r8 text area's first line
+bars_io:
+        push {r4-r8, lr}
+        mov r6, r0
+        mov r7, r1
+        ldr r8, [r11, #L_Y0]
+        movs r4, #0
+bio_line:
+        cmp r4, r8              @ Skip the text area
+        it eq
+        addeq r4, r4, r5
+        cmp r4, #240
+        bge bio_done
+        ldr r0, [r11, #U_LCD]
+        movs r1, #52
+        mla r0, r4, r1, r0
+        cmp r7, #0
+        bne bio_cmp
+        mov r1, r0              @ Copy it
+        mov r0, r6
+        bl copy50
+        b bio_next
+bio_cmp:
+        mov r1, r6              @ Send it if it changed
+        movs r2, #50
+bio_byte:
+        subs r2, #1
+        blt bio_next
+        ldrb r3, [r0, r2]
+        ldrb r12, [r1, r2]
+        cmp r3, r12
+        beq bio_byte
+        mov r0, r4
+        adds r1, r4, #1
+        bl send_rows
+bio_next:
+        adds r6, #52
+        adds r4, #1
+        b bio_line
+bio_done:
+        pop {r4-r8, pc}
+
+@ slide_step: one frame of the slide (when U_SLIDING)
+@    r4 H   r5 the rows moved   r6 where it is   r7 S_LIST   r8 left
+@    r10 where it goes
+slide_step:
+        push {r4-r8, r10, r11, lr}
+        ldr r0, [r11, #L_ROWS]
+        ldr r1, [r11, #L_FH]
+        mul r4, r0, r1
+        ldr r7, [r11, #U_SCR]
+        movw r0, #S_LIST
+        add r7, r7, r0
+        ldr r6, [r11, #U_VPIX]
+        ldr r10, [r11, #U_TPIX]
+        subs r8, r10, r6        @ r8 = |left|
+        it lt
+        rsblt r8, r8, #0
+        bl now_ms               @ r3 = ms since the last step
+        ldr r1, [r11, #U_SLAST]
+        str r0, [r11, #U_SLAST]
+        sub r3, r0, r1
+        ldr r1, =SLIDE_LPS      @ An even speed: line height * lines a
+        ldr r2, [r11, #U_BASE]  @ second * ms, in 1/1000 pixels, the
+        add r1, r1, r2          @ fraction kept for the next step
+        ldr r2, [r11, #U_SMOOTH]
+        ldrh r1, [r1, r2, lsl #1]
+        ldr r2, [r11, #L_FH]
+        mul r1, r1, r2
+        mul r1, r1, r3
+        ldr r2, [r11, #U_SACC]
+        add r1, r1, r2
+        movw r2, #1000
+        udiv r5, r1, r2
+        mls r1, r5, r2, r1
+        str r1, [r11, #U_SACC]
+        lsr r0, r4, #2          @ Far behind (a page): catch up faster
+        cmp r8, r0
+        bls sls_even
+        mul r0, r8, r3
+        movs r1, #SLIDE_CATCH
+        udiv r0, r0, r1
+        cmp r0, r5
+        it gt
+        movgt r5, r0
+sls_even:
+        cmp r5, r8
+        it gt
+        movgt r5, r8
+        cmp r5, #0              @ Less than a pixel yet: a short wait
+        bne sls_move
+        movs r0, #2
+        bl delay_ms
+        b sls_done
+sls_move:
+        bl cursor_off
+        cmp r10, r6
+        blt sls_down
+        mov r0, r5              @ Text up: rows in at the bottom
+        bl shift_up
+        add r6, r6, r5
+        add r1, r6, r4          @ from the new text's (where + H -
+        sub r1, r1, r5          @ rows - target)
+        sub r1, r1, r10
+        sub r2, r4, r5
+        b sls_in
+sls_down:
+        mov r0, r5              @ Text down: rows in at the top
+        bl shift_down
+        sub r6, r6, r5
+        sub r1, r6, r10         @ from (where - target)
+        movs r2, #0
+sls_in:
+        mov r3, r5
+        mov r0, r7
+        bl rows_in
+        str r6, [r11, #U_VPIX]
+        ldr r0, [r11, #U_SLFR]
+        adds r0, #1
+        str r0, [r11, #U_SLFR]
+        cmp r6, r10             @ There: the new text exactly
+        bne sls_cur
+        mov r0, r7
+        movs r1, #0
+        movs r2, #0
+        mov r3, r4
+        bl rows_in
+        movs r0, #0
+        str r0, [r11, #U_SLIDING]
+sls_cur:
+        sub r0, r10, r6         @ The cursor, where its line is now
+        bl cursor_on
+sls_send:
+        ldr r0, [r11, #L_Y0]    @ Send the text area
+        add r1, r0, r4
+        bl send_rows
+        ldr r0, [r11, #U_SLIDING]
+        cmp r0, #0
+        bne sls_done
+        ldr r0, [r11, #U_SLSHOW] @ Show slide speed: "Slide: N frames
+        cmp r0, #0              @ in M ms", drawn as usual
+        beq sls_done
+        bl now_ms
+        ldr r1, [r11, #U_SLT0]
+        sub r4, r0, r1
+        addw r0, r11, #U_MSGBUF
+        ldr r1, =STR_SLIDE
+        bl sb_lbl
+        ldr r1, [r11, #U_SLFR]
+        bl sb_num
+        ldr r1, =STR_SLIDE2
+        bl sb_lbl
+        mov r1, r4
+        bl sb_num
+        ldr r1, =STR_MS
+        bl sb_lbl
+        movs r0, #1
+        str r0, [r11, #U_MSG]
+        bl render
+sls_done:
+        pop {r4-r8, r10, r11, pc}
+
+@ text_row: r0 = row of the text area -> r0 = its 50 bytes of pixels
+text_row:
+        ldr r1, [r11, #L_Y0]
+        add r0, r0, r1
+        ldr r1, [r11, #U_LCD]
+        movs r2, #52
+        mla r0, r0, r2, r1
+        bx lr
+
+@ copy50: r0 = to, r1 = from: 50 bytes (a row's pixels)
+copy50:
+        movs r2, #50
+c50_loop:
+        subs r2, #1
+        ldrb r3, [r1, r2]
+        strb r3, [r0, r2]
+        bne c50_loop
+        bx lr
+
+@ rows_out: r0 = buffer (rows of 52), r1 = first row, r2 = rows: copy
+@ the text area's rows r1.. into the buffer's rows r1..
+rows_out:
+        push {r4-r6, lr}
+        mov r4, r0
+        mov r5, r1
+        add r6, r1, r2
+ro_loop:
+        cmp r5, r6
+        bge ro_done
+        mov r0, r5
+        bl text_row
+        mov r1, r0
+        movs r0, #52
+        mla r0, r5, r0, r4
+        bl copy50
+        adds r5, #1
+        b ro_loop
+ro_done:
+        pop {r4-r6, pc}
+
+@ rows_in: r0 = buffer, r1 = its first row, r2 = first row of the text
+@ area, r3 = rows: copy them in
+rows_in:
+        push {r4-r8, lr}
+        mov r4, r0
+        mov r5, r1
+        mov r6, r2
+        mov r7, r3
+ri_loop:
+        subs r7, #1
+        blt ri_done
+        mov r0, r6
+        bl text_row
+        movs r1, #52
+        mla r1, r5, r1, r4
+        bl copy50
+        adds r5, #1
+        adds r6, #1
+        b ri_loop
+ri_done:
+        pop {r4-r8, pc}
+
+@ rows_swap: r0 = buffer, r1 = rows: swap them with the text area's
+rows_swap:
+        push {r4-r6, lr}
+        mov r4, r0
+        mov r5, r1
+        movs r6, #0
+rs_loop:
+        cmp r6, r5
+        bge rs_done
+        mov r0, r6
+        bl text_row
+        movs r1, #52
+        mla r1, r6, r1, r4
+        movs r2, #50
+rs_byte:
+        subs r2, #1
+        ldrb r3, [r0, r2]
+        ldrb r12, [r1, r2]
+        strb r12, [r0, r2]
+        strb r3, [r1, r2]
+        bne rs_byte
+        adds r6, #1
+        b rs_loop
+rs_done:
+        pop {r4-r6, pc}
+
+@ copy50h: r0 = to, r1 = from: 50 bytes, both on even addresses (rows
+@ of the screen buffer)
+copy50h:
+        movs r2, #50
+c50h_loop:
+        subs r2, #2
+        ldrh r3, [r1, r2]
+        strh r3, [r0, r2]
+        bne c50h_loop
+        bx lr
+
+@ shift_up: r0 = n: the text area's rows (r4 of them, in slide_step) move up
+@ by n; the last n are left as they were (rows_in fills them)
+shift_up:
+        push {r0, r4-r6, lr}
+        mov r5, r0
+        movs r6, #0
+su_loop:
+        add r0, r6, r5
+        cmp r0, r4
+        bge su_done
+        bl text_row
+        mov r1, r0
+        push {r1}
+        mov r0, r6
+        bl text_row
+        pop {r1}
+        bl copy50h
+        adds r6, #1
+        b su_loop
+su_done:
+        pop {r0, r4-r6, pc}
+
+@ shift_down: r0 = n: the rows move down by n (from the bottom up)
+shift_down:
+        push {r0, r4-r6, lr}
+        mov r5, r0
+        sub r6, r4, #1
+sdn_loop:
+        cmp r6, r5
+        blt sdn_done
+        sub r0, r6, r5
+        bl text_row
+        mov r1, r0
+        push {r1}
+        mov r0, r6
+        bl text_row
+        pop {r1}
+        bl copy50h
+        subs r6, #1
+        b sdn_loop
+sdn_done:
+        pop {r0, r4-r6, pc}
+
+@ send_rows: r0 = first screen line, r1 = the line after the last: send
+@ them to the LCD, as DB48x does: LCD_write_line takes the line's 2-byte
+@ header, before its pixels (byte 0 = 1: write, byte 1 = 240 - line)
+send_rows:
+        push {r4-r6, lr}
+        mov r4, r0
+        mov r5, r1
+sr_loop:
+        cmp r4, r5
+        bge sr_done
+        ldr r6, [r11, #U_LCD]
+        movs r0, #52
+        mla r6, r4, r0, r6
+        subs r6, #2
+        movs r0, #1
+        strb r0, [r6]
+        rsb r0, r4, #240
+        strb r0, [r6, #1]
+        mov r0, r6
+        ldr r3, [r11, #U_DMCP]
+        addw r3, r3, #LCD_WRITE_LINE
+        blx r3
+        movs r0, #0
+        strb r0, [r6]
+        adds r4, #1
+        b sr_loop
+sr_done:
+        pop {r4-r6, pc}
 
 @ render_draw: the same without sending it to the screen
 render_draw:
@@ -310,28 +855,51 @@ dt_ncol:
         str r0, [sp]
         b dt_col
 dt_end:
-        ldr r0, [r11, #U_CX]    @ The cursor: a block in NAV, a bar in
-        cmp r0, #0              @ EDIT, inverted
+        bl cursor_geom          @ The cursor: a block in NAV, a bar in
+        str r0, [r11, #U_KTX]   @ EDIT, inverted (left out when sliding:
+        str r1, [r11, #U_KTY]   @ slide_step puts it on its own)
+        str r2, [r11, #U_KTW]
+        ldr r3, [r11, #U_NOCUR]
+        cmp r3, #0
+        bne dt_done
+        cmp r0, #0
+        ite lt
+        movlt r3, #0
+        movge r3, #1
+        str r3, [r11, #U_KON]
         blt dt_done
-        ldr r1, [r11, #U_CY]
+        str r0, [r11, #U_KDX]
+        str r1, [r11, #U_KDY]
+        str r2, [r11, #U_KW]
+        movs r3, #0
+        str r3, [r11, #U_KDEL]
         ldr r3, [r11, #L_FH]
         movs r12, #2
-        ldr r2, [r11, #U_MODE]
-        cmp r2, #0
-        bne dt_bar
-        ldr r2, [r11, #U_HILEN] @ (a bar before the text found)
-        cmp r2, #0
-        bne dt_bar
-        ldr r2, [r11, #L_FW]
-        bl rect
-        b dt_done
-dt_bar:
-        subs r0, #1
-        movs r2, #2
         bl rect
 dt_done:
         add sp, sp, #20
         pop {r4-r8, r10, r11, pc}
+
+@ cursor_geom: -> r0 = x of the cursor (-1: not shown), r1 = y, r2 =
+@ width: a block in NAV, a bar in EDIT (and before the text found)
+cursor_geom:
+        ldr r0, [r11, #U_CX]
+        cmp r0, #0
+        blt cg_done
+        ldr r1, [r11, #U_CY]
+        ldr r2, [r11, #U_MODE]
+        cmp r2, #0
+        bne cg_bar
+        ldr r2, [r11, #U_HILEN]
+        cmp r2, #0
+        bne cg_bar
+        ldr r2, [r11, #L_FW]
+cg_done:
+        bx lr
+cg_bar:
+        subs r0, #1
+        movs r2, #2
+        bx lr
 
 @ draw_lnum: r0 = x, r1 = y, r2 = number: right-aligned in 4 characters
 draw_lnum:

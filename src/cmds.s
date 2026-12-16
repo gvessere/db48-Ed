@@ -281,6 +281,9 @@ type_char:
         strb r0, [sp]
         bl cursor
         mov r5, r0
+        ldr r0, [r11, #U_PAIR]  @ Pairing off (Settings): just the one
+        cmp r0, #0
+        beq tc_one
         cmp r4, #41             @ )
         beq tc_close
         cmp r4, #93             @ ]
@@ -310,6 +313,10 @@ tc_open:
         movs r1, #34
         cmp r4, #34             @ " "
         bne tc_ins
+        b tc_pair
+tc_one:
+        movs r6, #1
+        b tc_ins
 tc_pair:
         strb r1, [sp, #1]
         movs r6, #2
@@ -427,9 +434,18 @@ cmd_newline:
         cmp r2, #40
         it gt
         movgt r2, #40
+        ldr r0, [r11, #U_INDENT] @ Indenting off (Settings): none
+        cmp r0, #0
+        it eq
+        moveq r2, #0
         add r7, r2, #1          @ r7 = bytes to insert
         add r2, r2, r5
+        mov r0, sp
+        adds r0, #1
         bl copy_text
+        ldr r0, [r11, #U_INDENT]
+        cmp r0, #0
+        beq nl_ins
         cmp r6, r5              @ Not indented: a label alone?
         bne nl_ins
         mov r0, r5
@@ -1072,6 +1088,8 @@ ask_find:
         movs r2, #0
         strb r2, [r1, r0]
 af_set:
+        movs r0, #0             @ Typed: found inside names too
+        str r0, [r11, #U_FINDW]
         ldr r0, [r11, #U_PROMPTN]
         cmp r0, #31
         it gt
@@ -1091,6 +1109,34 @@ af_none:
 
 cmd_findnext:
         b find_next
+
+@ cmd_findword: the next place the name at the cursor is used, as a
+@ whole name; it becomes the text to find, so find next goes on with it
+cmd_findword:
+        push {r4, lr}
+        bl cursor
+        bl word_at
+        subs r2, r1, r0
+        beq fw_done
+        cmp r2, #31
+        it gt
+        movgt r2, #31
+        str r2, [r11, #U_FINDN]
+        mov r1, r0
+        add r2, r1, r2
+        addw r0, r11, #U_FIND
+        push {r1, r2}
+        bl copy_text
+        pop {r1, r2}
+        sub r0, r2, r1
+        addw r1, r11, #U_FIND
+        movs r2, #0
+        strb r2, [r1, r0]
+        movs r0, #1
+        str r0, [r11, #U_FINDW]
+        bl find_next
+fw_done:
+        pop {r4, pc}
 
 @ find_next: the next U_FIND after the cursor, from the top after the
 @ end, ignoring case. It is shown inverted until the next key.
@@ -1155,6 +1201,25 @@ sf_next:
         adds r4, #1
         b sf_try
 sf_found:
+        ldr r0, [r11, #U_FINDW] @ Whole names only: no name character
+        cmp r0, #0              @ just before or just after
+        beq sf_ok
+        cmp r4, #0
+        beq sf_after
+        subs r0, r4, #1
+        bl chr
+        bl is_word
+        cmp r0, #0
+        bne sf_next
+sf_after:
+        add r0, r4, r7
+        bl chr
+        cmp r0, #0
+        beq sf_ok
+        bl is_word
+        cmp r0, #0
+        bne sf_next
+sf_ok:
         mov r0, r4
         pop {r4-r8, pc}
 sf_none:

@@ -94,6 +94,10 @@ class Ed:
                     end=ASTUB + 4 * len(API) - 1)
         mu.mem_write(FB, b'\xff' * (52 * 241))
         self.shown = bytearray(b'\xff' * (52 * 240))
+        self.kept = None            # a list: every refresh is kept there
+        self.kept_at = []           # (the clock at each kept frame)
+        self.lines_written = 0      # LCD_write_line calls
+        self.last_line = 0
         self.keys = []
         self.clock = 1000
         self.ms_step = ms_step
@@ -362,6 +366,20 @@ class Ed:
             res = FB + 2 + 52 * r0
         elif name == 'FORCED_REFRESH':
             self.shown[:] = mu.mem_read(FB, 52 * 240)
+            self.sent_lines = 0
+            if self.kept is not None:
+                self.kept.append(bytes(self.shown))
+        elif name == 'LCD_WRITE_LINE':
+            hdr = bytes(mu.mem_read(r0, 2))
+            y = (r0 - FB) // 52
+            assert (r0 - FB) % 52 == 0 and hdr[0] == 1 and hdr[1] == 240 - y, \
+                (hex(r0), hdr)
+            self.shown[52 * y:52 * y + 52] = mu.mem_read(r0, 52)
+            self.lines_written += 1
+            if self.kept is not None and y < self.last_line:
+                self.kept.append(bytes(self.shown))   # (a new frame began)
+                self.kept_at.append(self.clock)
+            self.last_line = y
             self.frames += 1
         elif name == 'KEY_EMPTY':
             res = 0 if self.keys else 1
@@ -379,6 +397,9 @@ class Ed:
         elif name == 'CURRENT_MS':
             self.clock += self.ms_step
             res = self.clock
+            if self.idle_ms and not self.keys and self.clock > self.until:
+                self.idle = True        # (held: busy sliding, time is up)
+                mu.emu_stop()
         mu.reg_write(UC_ARM_REG_R0, res & 0xFFFFFFFF)
 
     # -------------------------------------------------------------- running
@@ -400,6 +421,7 @@ class Ed:
         for k in keys:
             self.keys += [k, 0]
         self.idle = False
+        self.idle_ms = idle_ms
         self.until = self.clock + idle_ms
         self.mu.emu_start(self.pc, self.ret, count=200_000_000)
         pc = self.mu.reg_read(UC_ARM_REG_PC)
@@ -410,6 +432,13 @@ class Ed:
             if not self.idle:
                 raise RuntimeError(f'stopped at {pc:#x} (not idle)')
         return self
+
+    def hold(self, key, ms):
+        """Hold a key down for ms milliseconds, then release it"""
+        self.keys.append(key)
+        self.run([], idle_ms=ms)
+        self.keys.append(0)
+        return self.run([])
 
     def type(self, text):
         """Type text in EDIT mode, from the letters layer (switching to

@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Lists (help, catalog, snippets): held arrows repeat, SHIFT pages,
+SHIFT SHIFT goes to the end; the snippets insert their text; SHIFT LOG
+finds the next use of the name at the cursor."""
+import os
+import sys
+sys.path.insert(0, os.path.dirname(__file__))
+from emu import *                   # noqa: E402,F403
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
+import snippets                     # noqa: E402
+SNIPF = snippets.file_text().encode()
+
+U_MODE, U_LN, U_LSEL, U_LKIND, U_LROWS, U_FINDW = 48, 248, 252, 260, 1236, 1240
+fails = []
+
+
+def check(name, ok, info=''):
+    print(('ok   ' if ok else 'FAIL ') + name + ('' if ok else '  ' + str(info)))
+    if not ok:
+        fails.append(name)
+
+
+def fresh(src=b'x\n', snipf=SNIPF):
+    files = {'a.txt': src}
+    if snipf is not None:
+        files['EdSnippets.txt'] = snipf
+    e = Ed(files=files, stack=[b'a.txt'])
+    e.start()
+    return e
+
+
+# Help: a held arrow repeats (380 ms, then every 45 ms), SHIFT pages
+e = fresh()
+e.run([K['SHIFT'], K['TAN']])
+check('help opens', e.word(U_LKIND) == 2 and e.word(U_LN) > 50)
+rows = e.word(U_LROWS)
+e.hold(K['DOWN'], 1000)
+sel = e.word(U_LSEL)
+check('held down repeats', 10 <= sel <= 16, sel)
+e.run([K['SHIFT'], K['DOWN']])
+check('SHIFT down: a page', e.word(U_LSEL) == sel + rows - 1,
+      (e.word(U_LSEL), sel, rows))
+e.run([K['SHIFT'], K['SHIFT'], K['DOWN']])
+check('SHIFT SHIFT down: the end', e.word(U_LSEL) == e.word(U_LN) - 1)
+e.run([K['K9']])
+check('9 in help: a page up', e.word(U_LSEL) == e.word(U_LN) - rows)
+e.hold(K['UP'], 300)
+check('a short hold: one step', e.word(U_LSEL) == e.word(U_LN) - rows - 1)
+e.run([K['EXIT']])
+check('back in the text', e.word(U_LKIND) == 2 and e.text() == 'x\n')
+
+# Catalog: the same keys
+e.run([K['SIGMA']])
+e.hold(K['DOWN'], 700)
+check('catalog: held down repeats', 5 <= e.word(U_LSEL) <= 10,
+      e.word(U_LSEL))
+e.run([K['EXIT']])
+
+# Snippets: filter, ENTER inserts above the cursor's line, cursor on
+# the mark
+e = fresh(b'start:\n        bx lr\n')
+e.run([K['K2']])
+e.run([K['SHIFT'], K['SIGMA']])
+check('snippets open', e.word(U_LKIND) == 4 and e.word(U_LN) > 40,
+      e.word(U_LN))
+e.run([K['K9'], K['K7'], K['TAN'], K['SHIFT'], K['DOT'], K['K7'],
+       K['K5'], K['DIV'], K['RCL'], K['RDN']])      # rpl.pushi
+check('snippets: filtered', e.word(U_LN) == 1, e.word(U_LN))
+e.run([K['ENTER']])
+PUSHINT = dict((n, t) for n, _, t in snippets.entries())['rpl.pushint']
+want = 'start:\n' + PUSHINT.replace(snippets.CURSOR, '') + '        bx lr\n'
+check('snippet inserted', e.text() == want, repr(e.text()))
+check('cursor on the mark', e.text()[e.cursor():].startswith('r4 '),
+      e.cursor())
+e.run([K['DIV']])               # undo (NAV)
+check('one undo takes it out', e.text() == 'start:\n        bx lr\n',
+      repr(e.text()))
+
+# Every snippet inserts as written
+ents = snippets.entries()
+bad = []
+for i, (name, _, text) in enumerate(ents):
+    e = fresh(b'')
+    e.run([K['SHIFT'], K['SIGMA']] + [K['DOWN']] * i + [K['ENTER']])
+    if e.text() != text.replace(snippets.CURSOR, ''):
+        bad.append(name)
+    elif snippets.CURSOR in text and e.cursor() != text.index(snippets.CURSOR):
+        bad.append(name + ' (cursor)')
+check(f'all {len(ents)} snippets insert as written', not bad, bad)
+
+# A snippet's labels that the text already has get the next number, and
+# their uses with them; what comes out assembles
+import subprocess, tempfile                                  # noqa: E402
+IDX = {n: i for i, (n, _, _) in enumerate(ents)}
+
+
+def insert(e, name):
+    e.run([K['SHIFT'], K['SIGMA']] + [K['DOWN']] * IDX[name] + [K['ENTER']])
+    e.run([K['SHIFT'], K['DOWN']])      # (then the end of the text)
+
+
+def assembles(text):
+    with tempfile.TemporaryDirectory() as d:
+        open(d + '/s', 'w').write('        .equ U_BASE, 0\nstart:\n' + text + '        bx lr\n')
+        r = subprocess.run([os.environ.get('DB48ASM', 'db48asm'), d + '/s',
+                            d + '/o'], capture_output=True, text=True)
+        return r.returncode == 0, r.stderr
+
+
+e = fresh(b'')
+for name in ('loop', 'loop', 'loop', 'jump.table', 'jump.table', 'fn', 'fn'):
+    insert(e, name)
+t = e.text()
+labels = [ln[:-1] for ln in t.split('\n') if ln.endswith(':')]
+check('labels renamed: lp_next2, lp_next3...',
+      labels[:6] == ['lp_next', 'lp_done', 'lp_next2', 'lp_done2',
+                     'lp_next3', 'lp_done3'], labels)
+check('labels renamed: jt_0 then jt_3, jt_4, jt_5', 'jt_tab2' in labels
+      and labels.count('jt_3') == 1 and 'jt_5' in labels
+      and '        .word jt_3, jt_4, jt_5  @ The cases (offsets)' in t, labels)
+check('labels renamed: name2', labels[-2:] == ['name', 'name2'], labels)
+check('uses renamed with them', 'b lp_next3' in t and 'bge lp_done2' in t
+      and 'bhi jt_done2' in t)
+check('no label twice', len(labels) == len(set(labels)), labels)
+ok, err = assembles(t)
+check('it all assembles', ok, err)
+e = fresh(b'lp_next:\n        nop\n  lp_done:  @ (indented)\n')
+e.run([K['SHIFT'], K['DOWN']])
+insert(e, 'loop')
+check('labels of the text itself count, indented too',
+      'lp_next2:' in e.text() and 'lp_done2:' in e.text(), e.text())
+
+# A file of one's own, with PC line ends; no file; no room in the gap
+own = (b'@ mine\r\n@@ hi  Say hi\r\n  movs r0, #<>1\r\n'
+       b'@@ bye  The end\r\n  bx lr\r\n')
+e = fresh(b'', own)
+e.run([K['SHIFT'], K['SIGMA']])
+check('own file: two snippets', e.word(U_LN) == 2, e.word(U_LN))
+e.run([K['DOWN'], K['ENTER']])
+check('own file: the second, no CR', e.text() == '  bx lr\n', repr(e.text()))
+e.run([K['SHIFT'], K['SIGMA'], K['ENTER']])
+check('own file: the cursor on <>', e.text() == '  bx lr\n  movs r0, #1\n'
+      and e.cursor() == len('  bx lr\n  movs r0, #'),
+      (repr(e.text()), e.cursor()))
+e = fresh(b'x\n', None)
+e.run([K['SHIFT'], K['SIGMA']])
+check('no file: a message, no list', e.word(U_LKIND) != 4
+      and e.text() == 'x\n' and e.word(164) == 1)
+e = fresh(b'x\n', b'@@ big  Too big\n' + b'nop\n' * 40000)
+e.run([K['SHIFT'], K['SIGMA']])
+check('no room: a message, no list', e.word(U_LKIND) != 4
+      and e.text() == 'x\n' and e.word(164) == 1)
+
+# SHIFT LOG: the next use of the name at the cursor, as a whole name,
+# from the top after the end; LOG goes on with it
+src = (b'start:\n  movs r4, #1\n  adds r40, r4, #2\n  @ r4x\n'
+       b'  subs r4, r4, #1\n  bne start\n')
+e = fresh(src)
+e.run([K['K2']] + [K['K6']] * 8)    # on r4 of the movs
+at = e.cursor()
+seen = []
+e.run([K['SHIFT'], K['LOG']])
+seen.append(e.cursor())
+for _ in range(3):
+    e.run([K['LOG']])
+    seen.append(e.cursor())
+want = [src.index(b'r4, #2'), src.index(b'r4, r4'),
+        src.index(b'r4, #1\n  bne'), src.index(b'r4, #1')]
+check('SHIFT LOG: whole names, wrapping', seen == want, (seen, want))
+check('the name becomes the text to find', e.word(U_FINDW) == 1)
+
+print('FAILED:', ' '.join(fails) if fails else 'none')
+sys.exit(1 if fails else 0)

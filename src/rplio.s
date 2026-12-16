@@ -298,7 +298,40 @@ ra_options:
         str r2, [r11, #U_UISZ]
         ubfx r2, r1, #8, #1     @ Heavier glyphs
         str r2, [r11, #U_HEAVY]
+        mov r4, r0              @ The line after the previous name: more
+        bl skip_line            @ settings, + 1 (0 or none: the defaults)
+        bl get_num
+        subs r1, #1
+        blt rao_done
+        and r2, r1, #3
+        str r2, [r11, #U_SMOOTH]
+        ubfx r2, r1, #2, #2
+        str r2, [r11, #U_REPD]
+        ubfx r2, r1, #4, #3
+        cmp r2, #4
+        it hi
+        movhi r2, #2
+        str r2, [r11, #U_REPR]
+        ubfx r2, r1, #7, #2
+        str r2, [r11, #U_BDLY]
+        ubfx r2, r1, #9, #1
+        str r2, [r11, #U_PAIR]
+        ubfx r2, r1, #10, #1
+        str r2, [r11, #U_INDENT]
+rao_done:
+        mov r0, r4
         pop {r4, pc}
+
+@ skip_line: r0 = text -> r0 = the start of its next line (or its end)
+skip_line:
+        ldrb r2, [r0]
+        cmp r2, #0
+        beq skl_done
+        adds r0, #1
+        cmp r2, #10
+        bne skip_line
+skl_done:
+        bx lr
 
 @ get_line: r0 = text, r1 = where to copy its first line (63 bytes at
 @ most) -> r0 = start of the next line
@@ -1486,6 +1519,20 @@ st_opts:
         addw r1, r11, #U_NAME
 st_prev:
         bl sb_str
+        bl st_nl
+        ldr r1, [r11, #U_SMOOTH] @ More settings, + 1 (0: none, older)
+        ldr r2, [r11, #U_REPD]
+        orr r1, r1, r2, lsl #2
+        ldr r2, [r11, #U_REPR]
+        orr r1, r1, r2, lsl #4
+        ldr r2, [r11, #U_BDLY]
+        orr r1, r1, r2, lsl #7
+        ldr r2, [r11, #U_PAIR]
+        orr r1, r1, r2, lsl #9
+        ldr r2, [r11, #U_INDENT]
+        orr r1, r1, r2, lsl #10
+        adds r1, #1
+        bl sb_num
         bl st_nl
         pop {r4-r6, pc}
 st_nl:
