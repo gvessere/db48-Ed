@@ -20,17 +20,10 @@ SOURCES = ['consts.s', 'head.s', 'buffer.s', 'draw.s', 'view.s', 'keys.s',
 
 # Before the code runs, nothing below it may become garbage later: the
 # garbage collection of ASM would move the running code (a hard fault).
-# DB48x's collector counts as live the stale entries in the unused part of
-# its return stack, and the error information: objects from the last run
-# (RPL that Ed evaluated) stay alive through the collection made before
-# the code is copied, then die when Ed's first calls overwrite those
-# entries. So: ClearError, then a program nested WIPE deep, which
-# overwrites the stale return entries with pointers into Ed itself.
-WIPE = 24
-CLEAN = '« 0 DROP »'
-for _ in range(WIPE):
-    CLEAN = '« ' + CLEAN + ' EVAL 0 DROP »'
-CLEAN = 'ClearError ' + CLEAN + ' EVAL'
+# The error information counts as live for DB48x's collector, so clear it
+# first. (Stale return-stack entries used to count too; DB48x's collector
+# now skips them, so the program nested 24 deep that overwrote them is
+# gone: this loop needs a DB48x with that collector.)
 
 # DB48x redraws its menu only when told it changed, so after Ed drew over
 # it, it stayed blank. Setting any setting refreshes the current menu on
@@ -38,9 +31,8 @@ CLEAN = 'ClearError ' + CLEAN + ' EVAL'
 REMENU = "'BusyIndicatorRefresh' RCL BusyIndicatorRefresh"
 
 # The RPL loop that runs EdCore (see head.s)
-LOOP = ('« IF DEPTH 0 == THEN "" ELSE IF DUP TYPE "" TYPE == NOT THEN "" '
-        'END END WHILE ' + CLEAN + ' EdCore DUP REPEAT IF 2 == THEN EVAL END '
-        '"" END DROP ' + REMENU + ' »')
+LOOP = ('« WHILE ClearError EdCore DUP REPEAT IF 2 == THEN EVAL END "" '
+        'END DROP ' + REMENU + ' »')
 
 
 def main():

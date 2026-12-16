@@ -79,14 +79,16 @@ the last arguments of the commands Ed evaluates; the old ones become
 garbage *below* the running code, and the garbage collection of `ASM`
 (about a second after opening, when Ed first builds) moves the code
 while it runs: a hard fault. For the same reason the loop runs
-`ClearError` and a deeply nested no-op program before the code: DB48x's
-garbage collector counts the stale entries in the unused part of its
-return stack as live, so without that, an object from Ed's last run (an
-RPL command it evaluated) could stay alive through the collection made
-before the code is copied, then die below it as soon as Ed starts (this
-crashed `Ed` started with no name after editing a variable). The
-optional `tools/db48x-native-pin.patch` (not in the firmware) would keep
-native code in place whatever happens below it.
+`ClearError` before the code: the collector counts the last error's
+objects as live.
+
+Ed needs a DB48x whose garbage collector ignores the unused part of its
+return stack (from the built-in-assembler branch, December 16 on). An
+older one counts those stale entries as live, so an object from an
+earlier run could survive the collection made before the code is copied,
+then die below it as soon as Ed starts. Earlier versions of `Ed` worked
+around that with a deeply nested no-op program before the code, which
+overwrote the stale entries.
 
 ## Using it
 
