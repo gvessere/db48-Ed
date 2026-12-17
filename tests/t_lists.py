@@ -22,10 +22,10 @@ def check(name, ok, info=''):
 
 
 def fresh(src=b'x\n', snipf=SNIPF):
-    files = {'a.txt': src}
+    files = {'a.s.txt': src}            # (assembly: a.s.txt)
     if snipf is not None:
         files['EdSnippets.txt'] = snipf
-    e = Ed(files=files, stack=[b'a.txt'])
+    e = Ed(files=files, stack=[b'a.s.txt'])
     e.start()
     return e
 
@@ -88,6 +88,52 @@ for i, (name, _, text) in enumerate(ents):
     elif snippets.CURSOR in text and e.cursor() != text.index(snippets.CURSOR):
         bad.append(name + ' (cursor)')
 check(f'all {len(ents)} snippets insert as written', not bad, bad)
+
+# A snippet too big to insert (over 15 KB): refused, said, nothing cut
+huge = b'@@ huge  Too big\n@ big\n' + b'        nop\n' * 1500
+e = fresh(b'x\n', huge)
+e.run([K['SHIFT'], K['SIGMA'], K['ENTER']])
+msg = bytes(e.mu.mem_read(e.r11() + 1056, 64)).split(b'\0')[0]
+check('a 16 KB snippet: refused, nothing inserted', e.text() == 'x\n'
+      and b'too big' in msg, (len(e.text()), msg))
+
+# Every snippet says what it does in its first lines (the preview)
+check('each snippet starts with a comment',
+      all(t.startswith('@ ') for _, _, t in ents))
+
+# The selected row scrolls when too wide; F5 F6 scroll the preview
+U_MARQ, U_MARQAT, U_PVTOP = 1824, 1832, 1840
+e = fresh(b'')
+e.run([K['SHIFT'], K['SIGMA']])
+e.type('fn.big') if False else None
+names = [n for n, _, _ in ents]
+i = names.index('fn.big')               # 14 + 44 characters: too wide
+e.run([K['DOWN']] * i)
+check('a wide row: scrolling set', e.word(U_MARQAT) != 0
+      and e.word(U_MARQ) == 0)
+row0 = bytes(e.shown)
+e.run([], idle_ms=2500)
+check('it scrolls after a pause', e.word(U_MARQ) > 3, e.word(U_MARQ))
+check('the row is redrawn', bytes(e.shown) != row0)
+e.run([], idle_ms=12000)
+check('back to its start, at most', e.word(U_MARQ) <= 58 - 39)
+e.run([K['UP']])
+check('a narrow row: no scrolling', names[i - 1] != 'fn.big'
+      and (len(names[i - 1]) and True)
+      and (e.word(U_MARQAT) == 0 or 14 + len(ents[i - 1][1]) > 39))
+e.run([K['DOWN']])
+pv0 = bytes(e.shown)
+e.run([K['F6']])
+check('F6: the preview a line down', e.word(U_PVTOP) == 1
+      and bytes(e.shown) != pv0)
+e.run([K['F6']] * 40)
+n = ents[i][2].count('\n')
+check('F6: no further than its end', e.word(U_PVTOP) == max(0, n - 4),
+      (e.word(U_PVTOP), n))
+e.run([K['F5']] * 50)
+check('F5: back to its top', e.word(U_PVTOP) == 0)
+e.run([K['F6'], K['DOWN']])
+check('another snippet: its preview from the top', e.word(U_PVTOP) == 0)
 
 # A snippet's labels that the text already has get the next number, and
 # their uses with them; what comes out assembles
@@ -156,7 +202,7 @@ check('no room: a message, no list', e.word(U_LKIND) != 4
 # unused end when it is bigger
 big = b''.join(b'        movs r%d, #%d\n' % (i % 8, i % 200) for i in range(9000))
 for free in range(220000, 600000, 20000):
-    e = Ed(files={'a.txt': big, 'EdSnippets.txt': SNIPF}, stack=[b'a.txt'],
+    e = Ed(files={'a.s.txt': big, 'EdSnippets.txt': SNIPF}, stack=[b'a.s.txt'],
            free=free)
     e.start()
     gap = e.word(36) - e.word(32)

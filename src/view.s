@@ -40,13 +40,22 @@ layout:
         it ne
         subne r1, r1, r3
         str r1, [r11, #L_YB]
-        subs r1, r1, r0
+        subs r1, r1, r0         @ r1 = the text's height
         ldr r2, [r11, #L_FH]
-        udiv r1, r1, r2
-        cmp r1, #1
+        udiv r3, r1, r2         @ r3 = lines
+        cmp r2, #24             @ Big fonts: lines one pixel closer (no
+        blo lo_rows             @ blank row between glyphs) if that
+        subs r2, #1             @ fits one more line
+        udiv r0, r1, r2
+        cmp r0, r3
+        itt hi
+        movhi r3, r0
+        strhi r2, [r11, #L_FH]
+lo_rows:
+        cmp r3, #1
         it lt
-        movlt r1, #1
-        str r1, [r11, #L_ROWS]
+        movlt r3, #1
+        str r3, [r11, #L_ROWS]
         ldr r5, [r11, #U_LNUM]  @ Gutter: 5 characters for line numbers
         cmp r5, #0
         it ne
@@ -1314,6 +1323,9 @@ mn_abc:
 build_text:
         push {r4, lr}
         mov r4, r0
+        ldr r1, [r11, #U_LANG]  @ (assembly only)
+        cmp r1, #1
+        bne bt_none
         ldr r1, [r11, #U_BDIRTY]
         ldr r2, [r11, #U_BSTAT]
         cmp r2, #0
@@ -1589,6 +1601,12 @@ dmr_box:
         ldr r2, =MENU_CMD
         add r2, r2, r1
         ldrb r0, [r2, r0]
+        push {r0, r1}
+        bl cmd_ok               @ Not for this language: no label
+        mov r1, r0
+        pop {r0, r2}
+        cmp r1, #0
+        beq dmr_end
         cmp r0, #C_EDITMENU
         bne dmr_label
         mov r0, r6
@@ -1636,6 +1654,7 @@ dmr_fits:
         add r1, r1, r5
         pop {r2, r3}
         bl draw_str
+dmr_end:
         movs r0, #0
         str r0, [r11, #D_INK]
         adds r6, #1

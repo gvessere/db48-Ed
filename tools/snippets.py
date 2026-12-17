@@ -23,24 +23,51 @@ CURSOR becomes <>; Ed reads that file from the DATA folder.
 CURSOR = '\x01'
 I = '        '                   # indentation of instructions
 
+DMCP_FIND = '''\
+@ find_dmcp: set U_DMCP and U_SDB, DMCP and its system data for the
+@ calculator the program runs on. CPUID tells: the original DM42 has a
+@ Cortex-M4 (part number 0xC24); the DM42n and the DM32 have a
+@ Cortex-M33, and DMCP at the same addresses.
+        .equ DMCP_DM42N, 0x08000301 @ DMCP on the DM42n and DM32 (Thumb: +1)
+        .equ DMCP_DM42, 0x08000201 @ DMCP on the original DM42
+        .equ SDB_DM42N, 0x20000000 @ DMCP's system data, DM42n and DM32
+        .equ SDB_DM42, 0x10002000 @ on the original DM42
+find_dmcp:
+        ldr r0, =0xE000ED00 @ CPUID, in the System Control Block
+        ldr r0, [r0]
+        ubfx r0, r0, #4, #12 @ Its part number: bits 4 to 15
+        movw r1, #0xC24 @ Cortex-M4: the original DM42
+        cmp r0, r1
+        ldr r0, =DMCP_DM42N @ (ldr = does not change the flags)
+        ldr r1, =SDB_DM42N
+        bne fd_set @ Not an M4: DM42n or DM32
+        ldr r0, =DMCP_DM42
+        ldr r1, =SDB_DM42
+fd_set:
+        str r0, [r11, #U_DMCP]
+        str r1, [r11, #U_SDB]
+        bx lr
+'''
+
 SNIPPETS = [
 # ------------------------------------------------------------ program
-('prog', 'Program: start, work area, quit', '''\
-@ ============================================================================
-@  r11 = work area (never changes), r9 = DB48x's API table (keep it).
-@  Labels are offsets from the start: add U_BASE to get an address.
-@ ============================================================================
+('prog', 'A whole program: start, work area, DMCP, quit', '''\
+@ A program: saves DB48x's registers,
+@ r11 = work area, r9 = API table (keep
+@ both), finds DMCP and the screen;
+@ the cursor is where your code goes.
+@ Labels are offsets from the start: add U_BASE to get an address.
 
 @ DMCP: entry offsets, added to U_DMCP
         .equ LCD_WRITE_LINE, 32 @ Send one line to the LCD
-        .equ LINE_ADDR, 40 @ Address of a screen line
-        .equ FORCED_REFRESH, 52 @ Send the whole screen
-        .equ BUZZER_ON, 244 @ Beeper on: r0 = frequency in mHz
-        .equ BUZZER_OFF, 248 @ Beeper off
+        .equ LCD_LINE_ADDR, 40 @ Address of a screen line
+        .equ LCD_FORCED_REFRESH, 52 @ Send the whole screen
+        .equ START_BUZZER_FREQ, 244 @ Beeper on: r0 = frequency in mHz
+        .equ STOP_BUZZER, 248 @ Beeper off
         .equ KEY_EMPTY, 380 @ 1 if no key is waiting
         .equ KEY_POP, 392 @ Next key event (0: a key came up)
         .equ SYS_DELAY, 516 @ Wait r0 milliseconds
-        .equ CURRENT_MS, 524 @ Milliseconds since power-up
+        .equ SYS_CURRENT_MS, 524 @ Milliseconds since power-up
         .equ SYS_SLEEP, 536 @ Sleep until something happens
         .equ READ_KEY, 592 @ Keys held now: r0 = &k1, r1 = &k2
 
@@ -75,7 +102,7 @@ here:
         bl find_dmcp @ U_DMCP and U_SDB for this calculator
         movs r0, #0 @ Screen line 0
         ldr r3, [r11, #U_DMCP] @ DMCP for this calculator
-        addw r3, r3, #LINE_ADDR @ + the entry: LINE_ADDR
+        addw r3, r3, #LCD_LINE_ADDR @ + the entry: LCD_LINE_ADDR
         blx r3 @ r0 = the address of line 0's pixels
         str r0, [r11, #U_LCD]
 
@@ -89,34 +116,10 @@ quit:
 ''' + '{DMCP_FIND}' + '''
         .ltorg @ The ldr = values above go here
 '''),
-('dmcp.find', 'DMCP for this model (prog has it)', '''\
-@ find_dmcp: set U_DMCP and U_SDB, DMCP and its system data for the
-@ calculator the program runs on. CPUID tells: the original DM42 has a
-@ Cortex-M4 (part number 0xC24); the DM42n and the DM32 have a
-@ Cortex-M33, and DMCP at the same addresses.
-        .equ DMCP_DM42N, 0x08000301 @ DMCP on the DM42n and DM32 (Thumb: +1)
-        .equ DMCP_DM42, 0x08000201 @ DMCP on the original DM42
-        .equ SDB_DM42N, 0x20000000 @ DMCP's system data, DM42n and DM32
-        .equ SDB_DM42, 0x10002000 @ on the original DM42
-find_dmcp:
-        ldr r0, =0xE000ED00 @ CPUID, in the System Control Block
-        ldr r0, [r0]
-        ubfx r0, r0, #4, #12 @ Its part number: bits 4 to 15
-        movw r1, #0xC24 @ Cortex-M4: the original DM42
-        cmp r0, r1
-        ldr r0, =DMCP_DM42N @ (ldr = does not change the flags)
-        ldr r1, =SDB_DM42N
-        bne fd_set @ Not an M4: DM42n or DM32
-        ldr r0, =DMCP_DM42
-        ldr r1, =SDB_DM42
-fd_set:
-        str r0, [r11, #U_DMCP]
-        str r1, [r11, #U_SDB]
-        bx lr
-'''),
-('keys', 'Key codes (.equ K_...)', '''\
-@ Key codes, as KEY_POP gives them (0: a key came up), named after
-@ the DB48X overlay's labels
+('keys', 'Key codes K_..., named as on the overlay', '''\
+@ Key codes, as KEY_POP gives them
+@ (0: a key came up), named after the
+@ DB48X overlay's labels: K_EXIT...
         .equ K_GEAR, 1 @ ⚙ (DM42: Σ+)
         .equ K_INV, 2 @ 1/x
         .equ K_SQRT, 3 @ √x
@@ -161,37 +164,37 @@ fd_set:
         .equ K_F5, 42 @ F5
         .equ K_F6, 43 @ F6
 '''),
-('fn', 'Routine saving r4-r6', '''\
-@ name: what it does
+('fn', 'Routine that calls others, saving r4-r6', '''\
+@ name: what it takes -> what it gives
+@ (calls others: r4-r6 and lr saved,
+@ restored when it returns)
 name:
         push {r4-r6, lr} @ Save what we use, and the return address
         \x01
         pop {r4-r6, pc} @ Restore them and return
 '''),
-('fn.big', 'Routine saving r4-r8, r10, r11', '''\
-@ name: what it does
+('fn.big', 'Routine saving r4-r8, r10, r11, with locals', '''\
+@ name: what it takes -> what it gives
+@ (7 registers and lr saved: sp stays
+@ 8-aligned; 8 bytes of locals at sp)
+@    r4 ...   r5 ...
 @    r4 ...   r5 ...
 name:
         push {r4-r8, r10, r11, lr} @ 8 registers: sp stays 8-aligned
         \x01
         pop {r4-r8, r10, r11, pc} @ (r9, the API table, is never changed)
 '''),
-('fn.leaf', 'Routine that calls nothing', '''\
-@ name: r0 = ... -> r0 = ... (uses r0-r3, r12)
+('fn.leaf', 'Routine that calls nothing (no push)', '''\
+@ name: r0 = ... -> r0 = ...
+@ (calls nothing: no push needed;
+@ r0-r3 and r12 are free to use)
 name:
         \x01
         bx lr @ Return (lr is still ours: nothing called)
 '''),
-('fn.local', 'Routine with 8 bytes on the stack', '''\
-@ name: what it does
-name:
-        push {r4, lr}
-        sub sp, sp, #8 @ [sp]: 8 bytes (keep sp a multiple of 8)
-        \x01
-        add sp, sp, #8 @ Give them back
-        pop {r4, pc}
-'''),
-('loop', 'Count r4 from 0 to r5', '''\
+('loop', 'Count r4 from 0 to r5 - 1', '''\
+@ Loop: r4 = 0, 1, ... r5 - 1 (no turn
+@ at all if r5 <= 0)
         movs r4, #0 @ r4 = 0, 1, ... r5 - 1
 lp_next:
         cmp r4, r5 @ Done?
@@ -202,12 +205,17 @@ lp_next:
 lp_done:
 '''),
 ('loop.down', 'Do it r4 times (r4 > 0)', '''\
+@ Loop r4 times (r4 > 0) counting down:
+@ subs sets the flags that bne tests
 lp_again:
         \x01
         subs r4, #1 @ One less (sets the flags)
         bne lp_again @ Again until 0
 '''),
-('if', 'if r0 == r1 ... else ...', '''\
+('if', 'if r0 == r1 then ... else ...', '''\
+@ if r0 == r1: ... else: ... (other
+@ tests: blt bgt ble bge; unsigned:
+@ blo bhi; beq for the opposite)
         cmp r0, r1 @ r0 == r1?
         bne if_else
         \x01
@@ -215,13 +223,17 @@ lp_again:
 if_else:
 if_done:
 '''),
-('ite', 'Choose without branching', '''\
+('ite', 'Choose without branching (it / ite)', '''\
+@ r2 = the larger of r0 and r1, no
+@ branch: ite runs the next 2, the
+@ first if gt, the second if not
         cmp r0, r1 @ r2 = the larger of r0 and r1
         ite gt @ The next 2 run if gt, then if not
         movgt r2, r0
         movle r2, r1
 '''),
-('clamp', 'r0 kept between 0 and r1', '''\
+('clamp', 'Keep r0 between 0 and r1', '''\
+@ Keep r0 between 0 and r1 (signed)
         cmp r0, #0 @ Below 0: 0
         it lt
         movlt r0, #0
@@ -229,7 +241,10 @@ if_done:
         it gt
         movgt r0, r1
 '''),
-('jump.table', 'Branch on r0 = 0, 1, 2...', '''\
+('jump.table', 'Branch on r0 = 0, 1, 2... (a switch)', '''\
+@ Branch to case r0 = 0, 1, 2; others
+@ go to jt_done. The table holds
+@ offsets: + U_BASE, bit 0 set: Thumb
         cmp r0, #2 @ r0 = 0..2: one of the cases
         bhi jt_done @ (unsigned: negative is above too)
         adr r1, jt_tab @ The table's address
@@ -249,12 +264,18 @@ jt_1:
 jt_2:
 jt_done:
 '''),
-('addr', 'Address of a label (+ U_BASE)', '''\
+('addr', 'Address of a label (offset + U_BASE)', '''\
+@ r0 = the address of a label: ldr =
+@ gives its offset from the start, +
+@ U_BASE where the program is now
         ldr r0, =\x01LABEL @ The label's offset from the start
         ldr r1, [r11, #U_BASE] @ + the address of the start
         add r0, r0, r1 @ = its address
 '''),
-('table', 'Read entry r0 of a table of words', '''\
+('table', 'Read word r0 of a table in the program', '''\
+@ r0 = word r0 of TABLE, a table of
+@ words in the program (put it after
+@ the code, or after a .ltorg)
         ldr r1, =TABLE @ The table's address: its offset
         ldr r2, [r11, #U_BASE] @ + U_BASE
         add r1, r1, r2
@@ -264,40 +285,243 @@ jt_done:
         .align 2 @ Words on a multiple of 4
 TABLE:  .word 1, 2, 3
 '''),
-('text', 'A text in the program', '''\
+('text', 'A text in the program, zero-terminated', '''\
+@ A zero-terminated text in the
+@ program (its address: the addr
+@ snippet); .align after it
 TXT_NAME:       .asciz "\x01"
         .align 2 @ Code or words after it: back to a multiple of 4
 '''),
-('equ', 'A constant', '''\
-        .equ NAME, \x010 @ what it is
-'''),
-('ltorg', 'Literal pool (every 4 KB of code)', '''\
-        .ltorg @ ldr =value literals go here (within 4 KB)
-'''),
 # ---------------------------------------------------------------- DMCP
-('dmcp', 'Call DMCP (needs U_DMCP)', '''\
+('dmcp.all', 'Every DMCP function: .equ offsets, arguments', '''\
+@ Every DMCP function: its offset
+@ from U_DMCP; after it, its arguments
+@ (r0, r1...) and -> r0 if it returns
+@ one. Replaces prog's DMCP .equ lines
+@ (same names). The last 2: DM32 only.
+        .equ MALLOC, 0 @ size -> r0
+        .equ FREE, 4 @ p
+        .equ CALLOC, 8 @ n, size -> r0
+        .equ REALLOC, 12 @ p, size -> r0
+        .equ _WRITE, 16 @ fd, s, len -> r0
+        .equ LCD_CLEAR, 20
+        .equ LCD_POWER_ON, 24
+        .equ LCD_POWER_OFF, 28 @ clear
+        .equ LCD_WRITE_LINE, 32 @ buf
+        .equ BITBLT24, 36 @ x, dx, y, val, blt_op, fill
+        .equ LCD_LINE_ADDR, 40 @ y -> r0
+        .equ LCD_CLEAR_BUF, 44
+        .equ LCD_REFRESH, 48
+        .equ LCD_FORCED_REFRESH, 52
+        .equ LCD_REFRESH_LINES, 56 @ ln, cnt
+        .equ LCD_FILL_RECT, 60 @ x, y, dx, dy, val
+        .equ LCD_DRAW_IMG, 64 @ img, xo, yo, x, y
+        .equ LCD_DRAW_IMG_DIRECT, 68 @ img, xo, yo, x, y
+        .equ LCD_DRAW_IMG_PART, 72 @ img, xo, yo, x, y, dx
+        .equ LCD_FILLLINE, 76 @ ln, val
+        .equ LCD_FILLLINES, 80 @ ln, val, cnt
+        .equ LCD_SET_BUF_CLEARED, 84 @ val
+        .equ LCD_GET_BUF_CLEARED, 88 @ -> r0
+        .equ LCD_WRITENL, 92 @ ds
+        .equ LCD_PREVLN, 96 @ ds
+        .equ LCD_WRITECLR, 100 @ ds
+        .equ LCD_SETLINE, 104 @ ds, ln_nr
+        .equ LCD_SETXY, 108 @ ds, x, y
+        .equ LCD_LINEHEIGHT, 112 @ ds -> r0
+        .equ LCD_BASEHEIGHT, 116 @ ds -> r0
+        .equ LCD_FONTWIDTH, 120 @ ds -> r0
+        .equ LCD_WRITETEXT, 124 @ ds, text
+        .equ LCD_TEXTWIDTH, 128 @ ds, text -> r0
+        .equ LCD_CHARWIDTH, 132 @ ds, c -> r0
+        .equ LCD_TEXTTOWIDTH, 136 @ ds, text, expected_width, plen -> r0
+        .equ LCD_WRITETEXTWIDTH, 140 @ ds, text
+        .equ LCD_TEXTFORWIDTH, 144 @ ds, text, expected_width, plen -> r0
+        .equ LCD_NEXTFONTNR, 148 @ nr -> r0
+        .equ LCD_PREVFONTNR, 152 @ nr -> r0
+        .equ LCD_SWITCHFONT, 156 @ ds, nr
+        .equ LCD_TOGGLEFONTT, 160 @ nr -> r0
+        .equ LCD_DRAW_MENU_BG, 164
+        .equ LCD_DRAW_MENU_KEY, 168 @ n, s, highlight
+        .equ LCD_DRAW_MENU_KEYS, 172 @ keys
+        .equ LCD_PRINT, 176 @ ds, fmt, ...
+        .equ LCD_FOR_CALC, 180 @ what -> r0
+        .equ GET_WDAY_SHORTCUT, 184 @ day -> r0
+        .equ GET_MONTH_SHORTCUT, 188 @ month -> r0
+        .equ JULIAN_DAY, 192 @ d -> r0
+        .equ JULIAN_TO_DATE, 196 @ julian_day, d
+        .equ GET_HW_ID, 200 @ -> r0
+        .equ RTC_READ, 204 @ tm, dt
+        .equ RTC_WRITE, 208 @ tm, dt
+        .equ RTC_READ_CENTURY, 212 @ -> r0
+        .equ RTC_WRITE_CENTURY, 216 @ cent
+        .equ RTC_READ_MIN, 220 @ -> r0
+        .equ RTC_READ_SEC, 224 @ -> r0
+        .equ RTC_WAKEUP_DELAY, 228
+        .equ READ_POWER_VOLTAGE, 232 @ -> r0
+        .equ GET_LOWBAT_STATE, 236 @ -> r0
+        .equ GET_VBAT, 240 @ -> r0
+        .equ START_BUZZER_FREQ, 244 @ freq
+        .equ STOP_BUZZER, 248
+        .equ BEEP_VOLUME_UP, 252
+        .equ BEEP_VOLUME_DOWN, 256
+        .equ GET_BEEP_VOLUME, 260 @ -> r0
+        .equ MARK_REGION, 264 @ id -> r0
+        .equ NO_REGION, 268
+        .equ SET_RESET_MAGIC, 272 @ value
+        .equ IS_RESET_STATE_FILE, 276 @ -> r0
+        .equ GET_RESET_STATE_FILE, 280 @ -> r0
+        .equ SET_RESET_STATE_FILE, 284 @ str
+        .equ USB_POWERED, 288 @ -> r0
+        .equ AUX_BUF_PTR, 292 @ -> r0
+        .equ WRITE_BUF_PTR, 296 @ -> r0
+        .equ PRINT_BYTE, 300 @ b
+        .equ PRINTER_GET_DELAY, 304 @ -> r0
+        .equ PRINTER_SET_DELAY, 308 @ val
+        .equ PRINTER_ADVANCE_BUF, 312 @ what
+        .equ PRINTER_BUSY_FOR, 316 @ what -> r0
+        .equ RTC_CHECK_UNSET, 320
+        .equ RUN_SET_TIME, 324
+        .equ RUN_SET_DATE, 328
+        .equ DISP_DISK_INFO, 332 @ hdr
+        .equ FILE_SELECTION_SCREEN, 336 @ title, base_dir, ext, sel_fn, disp_new, overwrite_check, data -> r0
+        .equ POWER_CHECK_SCREEN, 340 @ -> r0
+        .equ HANDLE_MENU, 344 @ menu_id, action, cur_line -> r0
+        .equ RB_STR, 348 @ val -> r0
+        .equ SEL_STR, 352 @ val -> r0
+        .equ OPT_STR, 356 @ s, txt, val -> r0
+        .equ DATE_STR, 360 @ s, txt -> r0
+        .equ TIME_STR, 364 @ s, txt -> r0
+        .equ READ_FILE_ITEMS, 368 @ file lists (see dmcp.h)
+        .equ SORT_FILE_ITEMS, 372 @ file lists (see dmcp.h)
+        .equ CREATE_SCREENSHOT, 376 @ report_error -> r0
+        .equ KEY_EMPTY, 380 @ -> r0
+        .equ KEY_PUSH, 384 @ k1 -> r0
+        .equ KEY_TAIL, 388 @ -> r0
+        .equ KEY_POP, 392 @ -> r0
+        .equ KEY_POP_LAST, 396 @ -> r0
+        .equ KEY_POP_ALL, 400
+        .equ KEY_TO_NR, 404 @ key -> r0
+        .equ WAIT_FOR_KEY_PRESS, 408
+        .equ RUNNER_GET_KEY, 412 @ repeat -> r0
+        .equ RUNNER_GET_KEY_DELAY, 416 @ repeat, timeout, rep0, rep1, rep1tout -> r0
+        .equ WAIT_FOR_KEY_RELEASE, 420 @ tout
+        .equ RUNNER_KEY_TOUT_VALUE, 424 @ first -> r0
+        .equ RUNNER_KEY_TOUT_INIT, 428 @ slow
+        .equ TOGGLE_SLOW_AUTOREPEAT, 432 @ -> r0
+        .equ IS_SLOW_AUTOREPEAT, 436 @ -> r0
+        .equ RESET_AUTO_OFF, 440
+        .equ IS_AUTO_OFF, 444 @ -> r0
+        .equ IS_MENU_AUTO_OFF, 448 @ -> r0
+        .equ SYS_AUTO_OFF_CNT, 452 @ -> r0
+        .equ PRINT_DMY_DATE, 456 @ s, sz, dt, append, shortmon, sep_arg
+        .equ PRINT_CLK24_TIME, 460 @ t, sz, tm, disp_sec, disp_dow
+        .equ CHECK_CREATE_DIR, 464 @ dir -> r0
+        .equ SET_FAT_LABEL, 468 @ label
+        .equ FILE_EXISTS, 472 @ fn -> r0
+        .equ SYS_DISK_OK, 476 @ -> r0
+        .equ SYS_DISK_WRITE_ENABLE, 480 @ val -> r0
+        .equ SYS_DISK_CHECK_VALID, 484
+        .equ SYS_IS_DISK_WRITE_ENABLE, 488 @ -> r0
+        .equ SYS_CLEAR_WRITE_BUF_USED, 492
+        .equ SYS_WRITE_BUF_USED, 496 @ -> r0
+        .equ SYS_TIMER_DISABLE, 500 @ timer_ix
+        .equ SYS_TIMER_START, 504 @ timer_ix, ms_value
+        .equ SYS_TIMER_ACTIVE, 508 @ timer_ix -> r0
+        .equ SYS_TIMER_TIMEOUT, 512 @ timer_ix -> r0
+        .equ SYS_DELAY, 516 @ ms_delay
+        .equ SYS_TICK_COUNT, 520 @ -> r0
+        .equ SYS_CURRENT_MS, 524 @ -> r0
+        .equ SYS_CRITICAL_START, 528
+        .equ SYS_CRITICAL_END, 532
+        .equ SYS_SLEEP, 536
+        .equ SYS_FREE_MEM, 540 @ -> r0
+        .equ SYS_RESET, 544
+        .equ SYS_LAST_KEY, 548 @ -> r0
+        .equ RUN_HELP, 552
+        .equ DRAW_POWER_OFF_IMAGE, 556 @ allow_errors
+        .equ RESET_OFF_IMAGE_CYCLE, 560
+        .equ F_OPEN, 564 @ fp, path, mode -> r0
+        .equ F_CLOSE, 568 @ fp -> r0
+        .equ F_READ, 572 @ fp, buff, btr, br -> r0
+        .equ F_WRITE, 576 @ fp, buff, btw, bw -> r0
+        .equ F_LSEEK, 580 @ fp, ofs -> r0
+        .equ RUN_HELP_FILE, 584 @ help_file
+        .equ SET_BUZZER, 588 @ pin1val, pin2val
+        .equ READ_KEY, 592 @ k1, k2 -> r0
+        .equ GET_TIM1_TIMER, 596 @ -> r0
+        .equ UPDATE_BMP_FILE_HEADER, 600 @ fp, width, height, bg_color -> r0
+        .equ MAKE_DATE_FILENAME, 604 @ str, dir, ext
+        .equ REVERSE_BYTE, 608 @ x -> r0
+        .equ F_RENAME, 612 @ path_old, path_new -> r0
+        .equ FILE_SIZE, 616 @ fn -> r0
+        .equ START_TIMER2, 620 @ div32
+        .equ START_TIMER3, 624 @ div16
+        .equ STOP_TIMER2, 628
+        .equ STOP_TIMER3, 632
+        .equ SUSPENDED_BG_KEY_READ, 636
+        .equ RESUME_BG_KEY_READ, 640
+        .equ LCD_REFRESH_DMA, 644
+        .equ LCD_REFRESH_WAIT, 648
+        .equ LCD_TEXTTOBOX, 652 @ ds, x, width, text, from_right, align_right
+        .equ ITEM_SEL_INIT, 656 @ st
+        .equ ITEM_SEL_REINIT, 660 @ st
+        .equ ITEM_SEL_HEADER, 664 @ st, update
+        .equ ITEM_SEL_ENGINE, 668 @ st, upd -> r0
+        .equ SYS_FLASHING_INIT, 672 @ writes flash: not for programs
+        .equ SYS_FLASHING_FINISH, 676 @ writes flash: not for programs
+        .equ SYS_FLASH_ERASE_BLOCK, 680 @ writes flash: not for programs
+        .equ SYS_FLASH_WRITE_BLOCK, 684 @ writes flash: not for programs
+        .equ MSG_BOX, 688 @ ds, txt, inv
+        .equ WRITE_BUF_SIZE, 692 @ -> r0
+        .equ GET_RTC_TICKS, 696 @ -> r0
+        .equ RTC_UPDATE_TICKS, 700 @ -> r0
+        .equ RTC_SET_ALARM, 704 @ tm, dt
+        .equ RTC_CANCEL_ALARM, 708
+        .equ RTC_UPDATE_TIME_SEC, 712 @ delta_sec
+        .equ RUN_HELP_FILE_STYLE, 716 @ help_file, user_style_fn
+        .equ PRINT_BUFFER, 720 @ buf, cnt
+        .equ PRINT_IS_READY, 724 @ -> r0
+        .equ RUN_MENU_ITEM_SYS, 728 @ line_id -> r0
+        .equ LCD_FILL_PTRN, 732 @ x, y, dx, dy, ptrn1, ptrn2
+        .equ USB_ACM_ON, 736
+        .equ USB_TURN_OFF, 740
+        .equ USB_IS_ON, 744 @ -> r0
+        .equ ACM_PUTS, 748 @ str
+        .equ SWITCH_USB_POWERED_FREQ, 752 @ -> r0
+        .equ QSPI_USER_WRITE, 756 @ data, size, offset, erase -> r0
+        .equ QSPI_USER_ADDR, 760 @ -> r0
+        .equ QSPI_USER_SIZE, 764 @ -> r0
+        .equ F_UNLINK, 768 @ path -> r0
+        .equ SYS_LAST_SCAN, 772 @ k1, k2 -> r0
+        .equ SYS_LARGEST_FREE_MEM, 776 @ -> r0
+'''),
+('dmcp', 'Call a DMCP function (U_DMCP + offset)', '''\
+@ Call DMCP: U_DMCP + the function's
+@ offset (.equ in prog), e.g.
+@ SYS_DELAY with r0 = ms. r0-r3 in, r0
+@ out; r0-r3 and r12 are lost
         ldr r3, [r11, #U_DMCP] @ DMCP for this calculator
         addw r3, r3, #\x01SYS_DELAY @ + the entry's offset
         blx r3 @ Call it (r0-r3 in, r0 out; r0-r3, r12 lost)
 '''),
-('dmcp.tail', 'Routine that is one DMCP call', '''\
-@ now_ms: -> r0 = milliseconds since power-up
-now_ms:
-        ldr r3, [r11, #U_DMCP] @ DMCP for this calculator
-        addw r3, r3, #CURRENT_MS @ + the entry
-        bx r3 @ Jump: DMCP returns straight to our caller
-'''),
 # ----------------------------------------------------------------- RPL
-('rpl.depth', 'Need N objects on the stack', '''\
+('rpl.depth', 'Need N objects on the RPL stack', '''\
+@ Go to too_few unless the RPL stack
+@ has 2 objects at least
         rpl Depth @ r0 = objects on the RPL stack
         cmp r0, #2 @ At least 2?
         blt \x01too_few
 '''),
-('rpl.pushint', 'Push an integer', '''\
+('rpl.pushint', 'Push an integer on the RPL stack', '''\
+@ Push the integer in r4 on the RPL
+@ stack (r0 = 0 if it worked)
         mov r0, \x01r4 @ The integer
         rpl PushInteger @ r0 = 0 if it worked
 '''),
-('rpl.popint', 'Pop an integer into r0', '''\
+('rpl.popint', 'Pop an integer from the RPL stack', '''\
+@ Pop an integer from the RPL stack
+@ into r0; not_int if it is not one,
+@ or the stack is empty
         sub sp, sp, #8 @ Room for the value
         mov r0, sp @ PopInteger writes it there
         rpl PopInteger @ r0 = 0 if it worked
@@ -306,9 +530,10 @@ now_ms:
         add sp, sp, #8
         bne \x01not_int @ Not an integer, or no object
 '''),
-('rpl.pushtext', 'Push a text (r0 = its address)', '''\
-@ push_cstr: r0 = address of a zero-terminated text: push it on the RPL
-@ stack -> r0 = 0 if it worked (needs cstrlen)
+('rpl.pushtext', 'Push a text on the RPL stack', '''\
+@ push_cstr: r0 = a zero-terminated
+@ text: push it on the RPL stack ->
+@ r0 = 0 if it worked (needs str.len)
 push_cstr:
         push {r4, lr}
         mov r4, r0 @ r4 = the text
@@ -319,9 +544,9 @@ push_cstr:
         pop {r4, pc}
 '''),
 ('rpl.poptext', 'Pop a text into a buffer', '''\
-@ pop_into: r0 = buffer, r1 = room: pop a text into the buffer, at most
-@ r1 bytes and a zero after them -> r0 = 0 if it worked, r1 = its full
-@ length
+@ pop_into: r0 = buffer, r1 = room:
+@ pop a text into it, a zero after ->
+@ r0 = 0 if done, r1 = its full length
 pop_into:
         push {r4, r5, lr}
         sub sp, sp, #12 @ [sp]: room in, length out
@@ -343,21 +568,28 @@ pi_done:
         add sp, sp, #12
         pop {r4, r5, pc}
 '''),
-('rpl.pushreal', 'Push a float (s0)', '''\
+('rpl.pushreal', 'Push a float (s0) as a number', '''\
+@ Push s0 (a float) on the RPL stack
+@ as a decimal number
         sub sp, sp, #8 @ PushFloat takes the float's address
         vstr s0, [sp] @ s0 there
         mov r0, sp
         rpl PushFloat @ r0 = 0 if it worked
         add sp, sp, #8
 '''),
-('rpl.popreal', 'Pop a number into s0 (float)', '''\
+('rpl.popreal', 'Pop a number into s0 (a float)', '''\
+@ Pop a number from the RPL stack
+@ into s0, as a float
         sub sp, sp, #8 @ Room for the float
         mov r0, sp
         rpl PopFloat @ r0 = 0 if it worked
         vldr s0, [sp] @ s0 = the number
         add sp, sp, #8
 '''),
-('rpl.eval', 'Evaluate RPL in the program', '''\
+('rpl.eval', 'Evaluate RPL from the program', '''\
+@ Run RPL from the program: the text
+@ at SRC_NAME (here 1 2 +); its results
+@ stay on the stack; r0 = 0: no error
         ldr r0, =SRC_\x01NAME @ The RPL text below: its offset
         ldr r1, [r11, #U_BASE] @ + U_BASE: its address
         add r0, r0, r1
@@ -368,9 +600,10 @@ SRC_NAME:       .ascii "1 2 +"
 SRC_NAME_END:
         .align 2
 '''),
-('rpl.load', 'Read a variable, default if none', '''\
-@ load_int: r0 = label of RPL that leaves an integer -> r0 = it, or -1
-@ if anything failed (needs cstrlen)
+('rpl.load', 'Read a variable, a default if none', '''\
+@ load_int: r0 = label of RPL giving
+@ an integer (a variable, 0 if none)
+@ -> r0 = it, -1 if anything failed
 load_int:
         push {r4, lr}
         sub sp, sp, #8 @ Room for the integer
@@ -400,8 +633,10 @@ SRC_LOAD:       .asciz "IFERR '\x01Best' RCL THEN DROP 0 END"
         .align 2
 '''),
 ('rpl.store', 'Store a variable when quitting', '''\
-@ Storing moves objects in RPL memory, the running code included: it
-@ is the very last thing, a tail call to Evaluate that returns to DB48x
+@ Quit storing r4 in a variable:
+@ storing moves objects, this code
+@ too, so it is a tail call to
+@ Evaluate, the very last thing done
 store_quit:
         mov r0, \x01r4 @ The value to store
         rpl PushInteger
@@ -419,6 +654,8 @@ SRC_SAVE_END:
         .align 2
 '''),
 ('rpl.error', 'Quit with an error message', '''\
+@ Quit with an error message that
+@ DB48x shows (MSG_ERR's text)
 error_quit:
         ldr r0, =MSG_\x01ERR @ The message: its address
         ldr r1, [r11, #U_BASE]
@@ -431,14 +668,18 @@ MSG_ERR:        .asciz "Bad argument"
         .align 2
 '''),
 ('rpl.exit', 'Stop when EXIT is pressed', '''\
+@ Quit if EXIT was pressed (check it
+@ in long loops)
         rpl Interrupted @ EXIT pressed? (it sets the error)
         cmp r0, #0
         bne \x01quit
 '''),
-('rpl.file', 'Write a buffer to a file in DATA', '''\
-@ write_file: r0 = name (zero-terminated), r1 = bytes, r2 = count: write
-@ them to that file of the DATA folder -> r0 = 0 if it worked. They go
-@ through a text on the RPL stack, dropped afterwards.
+('rpl.writefile', 'Write a buffer to a file in DATA', '''\
+@ write_file: r0 = name, r1 = bytes,
+@ r2 = count: write them to a file in
+@ DATA -> r0 = 0 if it worked
+@ (the bytes go through a text on the
+@ RPL stack, dropped afterwards)
 write_file:
         push {r4-r6, lr}
         mov r4, r0 @ r4 = the name
@@ -467,9 +708,12 @@ wf_done:
 '''),
 # -------------------------------------------------------------- screen
 ('scr.pixel', 'Set a pixel: r0 = x, r1 = y', '''\
-@ pixel: r0 = x, r1 = y, r2 = 1 black, 0 white (needs U_LCD; not sent)
-@ Lines of 52 bytes, x from the right: bit (399 - x) & 7 of byte
-@ (399 - x) / 8; a set bit is white.
+@ pixel: r0 = x, r1 = y, r2 = 1 black,
+@ 0 white. Drawn, not sent: scr.show
+@ or scr.line sends it (needs U_LCD)
+@ (lines of 52 bytes, x from the right:
+@ bit (399 - x) & 7 of byte (399 - x) / 8;
+@ a set bit is white)
 pixel:
         ldr r3, [r11, #U_LCD] @ Line 0
         movs r12, #52
@@ -488,9 +732,10 @@ pixel:
         strb r0, [r3]
         bx lr
 '''),
-('scr.rect', 'Fill a rectangle', '''\
-@ fill_rect: r0 = x, r1 = y, r2 = width, r3 = height, r12 = colour (1
-@ black, 0 white), clipped to the screen (needs U_LCD; not sent)
+('scr.rect', 'Fill a rectangle, black or white', '''\
+@ fill_rect: r0 = x, r1 = y, r2 = w,
+@ r3 = h, r12 = 1 black, 0 white;
+@ clipped to the screen; not sent
 @    r4 x   r5 y   r6 width   r7 last y + 1   r8 colour
 @    r10 the byte   r12 the bit in it   r3 pixels left in the row
 fill_rect:
@@ -555,7 +800,8 @@ fr_done:
         pop {r4-r8, r10, r11, pc}
 '''),
 ('scr.clear', 'Clear the screen (white)', '''\
-@ clear_screen: every pixel white (needs U_LCD; not sent)
+@ clear_screen: every pixel white
+@ (not sent: scr.show sends it)
 clear_screen:
         ldr r0, [r11, #U_LCD] @ r0 = a line
         movs r1, #240 @ r1 = lines left
@@ -571,17 +817,21 @@ cs_byte:
         bne cs_line
         bx lr
 '''),
-('scr.show', 'Send the whole screen', '''\
-@ refresh: send the whole screen to the LCD
+('scr.show', 'Send the whole screen to the LCD', '''\
+@ refresh: send the whole screen to
+@ the LCD, after drawing
 refresh:
         ldr r3, [r11, #U_DMCP]
-        addw r3, r3, #FORCED_REFRESH
+        addw r3, r3, #LCD_FORCED_REFRESH
         bx r3 @ DMCP returns to our caller
 '''),
 ('scr.line', 'Send one line of the screen', '''\
-@ write_line: r0 = screen line: send it to the LCD. LCD_write_line takes
-@ the line's 2-byte header, just before its pixels: byte 0 = 1 (write),
-@ byte 1 = 240 - line. Byte 0 goes back to 0 afterwards.
+@ write_line: r0 = a screen line: send
+@ just it (faster than the whole
+@ screen for a small change)
+@ (its 2-byte header, before the line's
+@ pixels: byte 0 = 1 to write it, byte 1
+@ = 240 - line; byte 0 back to 0 after)
 write_line:
         push {r4, lr}
         ldr r1, [r11, #U_LCD] @ The line's pixels
@@ -601,9 +851,10 @@ write_line:
         pop {r4, pc}
 '''),
 # ---------------------------------------------------------- keys, time
-('key.wait', 'Wait for a key (sleeping)', '''\
-@ wait_key: -> r0 = the next key pressed; sleeps meanwhile. (Without
-@ power.wait the calculator does not switch itself off while waiting.)
+('key.wait', 'Wait for a key, sleeping meanwhile', '''\
+@ wait_key: -> r0 = the next key; it
+@ sleeps meanwhile (power.wait in its
+@ loop: it switches off in time too)
 wait_key:
         push {r4, lr}
 wk_loop:
@@ -627,7 +878,9 @@ wk_pop:
         pop {r4, pc}
 '''),
 ('key.poll', 'A key if one is waiting, else 0', '''\
-@ poll_key: -> r0 = the key pressed if one is waiting, else 0
+@ poll_key: -> r0 = a key pressed if
+@ one is waiting, else 0: no waiting,
+@ for games that keep moving
 poll_key:
         push {r4, lr}
 pk_loop:
@@ -650,6 +903,8 @@ pk_none:
 '''),
 ('key.flush', 'Forget the keys waiting', '''\
 @ flush_keys: forget the keys waiting
+@ (before a question, or after a long
+@ computation)
 flush_keys:
         push {r4, lr}
 fk_loop:
@@ -665,8 +920,10 @@ fk_loop:
 fk_done:
         pop {r4, pc}
 '''),
-('key.held', 'Keys held down now', '''\
-@ keys_held: -> r0 = keys held now (0-2), r1 = the first, r2 = the second
+('key.held', 'Keys held down now (two at once too)', '''\
+@ keys_held: -> r0 = keys held down
+@ now (0-2), r1 and r2 = which: for
+@ held keys and two keys at once
 keys_held:
         push {r4, lr}
         sub sp, sp, #8 @ READ_KEY writes the two keys
@@ -681,6 +938,9 @@ keys_held:
         pop {r4, pc}
 '''),
 ('key.case', 'Act on the key in r0', '''\
+@ Act on the key in r0: a cmp and beq
+@ for each key (codes: the keys
+@ snippet)
         cmp r0, #K_EXIT @ (key codes: the keys snippet)
         beq \x01quit
         cmp r0, #K_ENTER
@@ -690,22 +950,22 @@ keys_held:
         cmp r0, #K_RIGHT
         beq ky_right
 '''),
-('time.ms', 'Milliseconds since power-up', '''\
-        ldr r3, [r11, #U_DMCP] @ r0 = milliseconds since power-up
-        addw r3, r3, #CURRENT_MS
-        blx r3
+('time.ms', 'Milliseconds since power-up (now_ms)', '''\
+@ now_ms: -> r0 = milliseconds since
+@ power-up (one DMCP call: bx, so
+@ DMCP returns straight to our caller)
+now_ms:
+        ldr r3, [r11, #U_DMCP] @ DMCP for this calculator
+        addw r3, r3, #SYS_CURRENT_MS @ + the entry
+        bx r3 @ Jump: DMCP returns straight to our caller
 '''),
-('time.wait', 'Wait r0 milliseconds', '''\
-        movs r0, #\x0150 @ Wait 50 ms
-        ldr r3, [r11, #U_DMCP]
-        addw r3, r3, #SYS_DELAY
-        blx r3
-'''),
-('time.frame', 'Loop at a steady rate', '''\
-@ A loop that runs FRAME_MS apart, whatever each turn takes
+('time.frame', 'Loop at a steady rate (frames)', '''\
+@ A loop whose turns start FRAME_MS
+@ apart, however long each one takes
+@ (it sleeps the time left)
         .equ FRAME_MS, 20
         ldr r3, [r11, #U_DMCP] @ Now
-        addw r3, r3, #CURRENT_MS
+        addw r3, r3, #SYS_CURRENT_MS
         blx r3
         mov r4, r0 @ r4 = when the next turn starts
 fr_loop:
@@ -713,7 +973,7 @@ fr_loop:
         add r4, r4, #FRAME_MS @ The turn after
 fr_wait:
         ldr r3, [r11, #U_DMCP] @ Now
-        addw r3, r3, #CURRENT_MS
+        addw r3, r3, #SYS_CURRENT_MS
         blx r3
         subs r0, r4, r0 @ Time left
         ble fr_loop @ None: go
@@ -723,28 +983,31 @@ fr_wait:
         b fr_loop
 '''),
 ('beep', 'Beep: r0 = Hz, r1 = ms', '''\
-@ beep: r0 = frequency in Hz, r1 = milliseconds
+@ beep: r0 = frequency in Hz, r1 = how
+@ many milliseconds (waits meanwhile)
 beep:
         push {r4, lr}
         mov r4, r1 @ r4 = how long
-        mov r1, #1000 @ BUZZER_ON takes mHz
+        mov r1, #1000 @ START_BUZZER_FREQ takes mHz
         mul r0, r0, r1
         ldr r3, [r11, #U_DMCP] @ On
-        addw r3, r3, #BUZZER_ON
+        addw r3, r3, #START_BUZZER_FREQ
         blx r3
         mov r0, r4 @ Wait
         ldr r3, [r11, #U_DMCP]
         addw r3, r3, #SYS_DELAY
         blx r3
         ldr r3, [r11, #U_DMCP] @ Off
-        addw r3, r3, #BUZZER_OFF
+        addw r3, r3, #STOP_BUZZER
         blx r3
         pop {r4, pc}
 '''),
-('power.wait', 'Sleep until a key, auto-off', '''\
-@ power_wait: sleep until a key comes, and switch off when DMCP's auto-off
-@ time is up, as DB48x does (ON wakes it up). Call it before KEY_POP in
-@ wait_key. Needs U_SDB and the DMCP names below.
+('power.wait', 'Sleep until a key, switch off at auto-off', '''\
+@ power_wait: sleep until a key comes;
+@ off at DMCP's auto-off time, as DB48x
+@ does. Call it in wait_key before
+@ KEY_POP (needs U_SDB)
+@ (with dmcp.all, drop the .equ of DMCP functions below: it has them)
 @    r4 DMCP's system data   r5 its state flags
         .equ LCD_POWER_ON, 24
         .equ LCD_POWER_OFF, 28
@@ -841,7 +1104,7 @@ pw_awake:
         bic r0, r0, #ST_OFF
         str r0, [r4]
         ldr r3, [r11, #U_DMCP] @ and the screen shown again
-        addw r3, r3, #FORCED_REFRESH
+        addw r3, r3, #LCD_FORCED_REFRESH
         blx r3
 pw_done:
         ldr r0, [r4] @ Not suspended
@@ -861,8 +1124,74 @@ pw_timers:
         pop {r4, pc}
 '''),
 # ----------------------------------------------------- texts, numbers
+('rpl.readfile', 'Read a file of DATA into a buffer', '''\
+@ read_file: r0 = name, r1 = buffer,
+@ r2 = room: read a file of DATA into
+@ the buffer -> r0 = 0 if it worked,
+@ r1 = the file's length (all of it)
+read_file:
+        push {r4-r6, lr}
+        sub sp, sp, #8 @ [sp]: room in, size out; [sp, 4]: size
+        mov r4, r0 @ r4 = name
+        mov r5, r1 @ r5 = buffer
+        mov r6, r2 @ r6 = room
+        mov r0, r1 @ A text of room bytes to read into
+        mov r1, r2 @ (its bytes: the buffer, for now)
+        rpl PushText
+        cmp r0, #0
+        bne rf_done
+        str r6, [sp] @ ReadFile: r0 = name, r1 = the text's level,
+        mov r0, r4 @ r2 = from its start, r3 = &room
+        movs r1, #1
+        movs r2, #0
+        mov r3, sp
+        rpl ReadFile
+        mov r4, r0 @ r4 = its result
+        ldr r0, [sp] @ The file's length
+        str r0, [sp, #4]
+        str r6, [sp] @ The text into the buffer (popped)
+        mov r0, r5
+        mov r1, sp
+        rpl PopText
+        mov r0, r4 @ ReadFile's result, the length
+        ldr r1, [sp, #4]
+rf_done:
+        add sp, sp, #8
+        pop {r4-r6, pc}
+'''),
+('str.int', 'Read a decimal number from a text', '''\
+@ get_int: r0 = a text -> r0 = the
+@ decimal number at its start (a minus
+@ allowed), r1 = just after it (r0
+@ there if no digit: nothing read)
+get_int:
+        movs r2, #0 @ r2 = the number so far
+        movs r12, #0 @ r12 = 1 if negative
+        ldrb r3, [r0]
+        cmp r3, #0x2D @ A minus first?
+        itt eq
+        moveq r12, #1
+        addeq r0, #1
+gi_digit:
+        ldrb r3, [r0]
+        subs r3, #0x30 @ A digit: 0 to 9
+        cmp r3, #9
+        bhi gi_end
+        movs r1, #10
+        mla r2, r2, r1, r3 @ number * 10 + the digit
+        adds r0, #1
+        b gi_digit
+gi_end:
+        mov r1, r0 @ r1 = after it
+        cmp r12, #0
+        ite ne
+        rsbne r0, r2, #0
+        moveq r0, r2
+        bx lr
+'''),
 ('str.len', 'Length of a zero-terminated text', '''\
-@ cstrlen: r0 = address of a zero-terminated text -> r0 = its length
+@ cstrlen: r0 = a zero-terminated
+@ text -> r0 = its length
 cstrlen:
         mov r1, r0 @ r1 walks along it
 csl_loop:
@@ -874,7 +1203,9 @@ csl_loop:
         bx lr
 '''),
 ('str.eq', 'Are two texts the same?', '''\
-@ same_text: r0, r1 = two zero-terminated texts -> r0 = 1 if equal
+@ same_text: r0, r1 = two
+@ zero-terminated texts -> r0 = 1 if
+@ they are equal, else 0
 same_text:
         ldrb r2, [r0], #1 @ A byte of each
         ldrb r3, [r1], #1
@@ -889,8 +1220,9 @@ stx_diff:
         bx lr
 '''),
 ('str.copy', 'Copy a text, -> its end', '''\
-@ put_str: r0 = where to write, r1 = a zero-terminated text -> r0 = the
-@ end of what was written (the zero there), to add more after it
+@ put_str: r0 = where to write, r1 = a
+@ zero-terminated text -> r0 = the
+@ end of it there, to add more
 put_str:
         ldrb r2, [r1], #1 @ A byte
         strb r2, [r0], #1 @ copied
@@ -900,8 +1232,9 @@ put_str:
         bx lr
 '''),
 ('str.num', 'Write a number in decimal', '''\
-@ put_num: r0 = where to write, r1 = number (signed) -> r0 = the end (a
-@ zero written there)
+@ put_num: r0 = where to write, r1 = a
+@ number (signed) -> r0 = the end, a
+@ zero there (str.int reads one)
 put_num:
         cmp r1, #0 @ Negative: a minus, then the opposite
         bge pn_pos
@@ -933,7 +1266,9 @@ pn_done:
         bx lr
 '''),
 ('mem.copy', 'Copy r2 bytes from r1 to r0', '''\
-@ memcopy: r0 = destination, r1 = source, r2 = bytes (forward)
+@ memcopy: r0 = destination, r1 =
+@ source, r2 = bytes (forward: fine
+@ when the destination is lower)
 memcopy:
         cmp r2, #0 @ Nothing to copy
         beq mc_done
@@ -946,7 +1281,8 @@ mc_done:
         bx lr
 '''),
 ('mem.fill', 'Fill r2 bytes at r0 with r1', '''\
-@ memfill: r0 = address, r1 = byte, r2 = bytes
+@ memfill: r0 = address, r1 = a byte,
+@ r2 = how many
 memfill:
         cmp r2, #0 @ Nothing to fill
         beq mf_done
@@ -957,23 +1293,30 @@ mf_loop:
 mf_done:
         bx lr
 '''),
-('math.mod', 'r0 / r1 and the remainder', '''\
+('math.mod', 'Divide: r0 / r1 and the remainder', '''\
+@ r2 = r0 / r1, r3 = the remainder
+@ (unsigned; sdiv for signed)
         udiv r2, r0, r1 @ r2 = r0 / r1 (sdiv if signed)
         mls r3, r2, r1, r0 @ r3 = r0 - r2 * r1, the remainder
 '''),
 ('math.abs', 'r0 = |r0|', '''\
+@ r0 = |r0| (signed)
         cmp r0, #0 @ Negative?
         it lt
         rsblt r0, r0, #0 @ Then 0 - r0
 '''),
 ('math.fixed', 'Multiply 16.16 fixed point', '''\
+@ r0 = r0 * r1 in 16.16 fixed point
+@ (16 bits of fraction): the 64-bit
+@ product, its middle 32 bits kept
         smull r0, r1, r0, r1 @ r1:r0 = r0 * r1, 64 bits (32.32)
         lsr r0, r0, #16 @ The middle 32 bits: 16.16
         orr r0, r0, r1, lsl #16
 '''),
 ('rand', 'Random number 0..r0-1', '''\
-@ random: r0 = n -> r0 = 0..n-1 (xorshift32, needs U_SEED; seed it with
-@ the time once: any value but 0)
+@ random: r0 = n -> r0 = 0..n-1
+@ (xorshift32, needs U_SEED: seed it
+@ once, with the time say; not 0)
 random:
         ldr r1, [r11, #U_SEED]
         cmp r1, #0 @ 0 would stay 0
@@ -989,6 +1332,8 @@ random:
         bx lr
 '''),
 ('fp.int', 'Integer <-> float', '''\
+@ Integer to float (s0), and back
+@ (rounding toward 0)
         vmov s0, r0 @ s0 = r0 as a float:
         vcvt.f32.s32 s0, s0 @ the bits moved, then converted
         \x01
@@ -997,10 +1342,10 @@ random:
 '''),
 ]
 
-# prog has find_dmcp, the same as the dmcp.find snippet
+# prog has find_dmcp
 _P = [k for k, e in enumerate(SNIPPETS) if e[0] == 'prog'][0]
 SNIPPETS[_P] = SNIPPETS[_P][:2] + (SNIPPETS[_P][2].replace(
-    '{DMCP_FIND}', [t for n, _, t in SNIPPETS if n == 'dmcp.find'][0]),)
+    '{DMCP_FIND}', DMCP_FIND),)
 
 HEADER = """\
 @ EdSnippets.txt: the snippets Ed lists (SHIFT ⚙ in NAV mode, or the
@@ -1045,7 +1390,12 @@ def entries():
     assert len(names) == len(set(names)), 'two snippets with one name'
     for name, desc, text in SNIPPETS:
         assert len(name) <= 13, name
-        assert len(desc) <= 36, (name, desc)
+        assert len(desc) <= 60, (name, desc)
+        head = text.split('\n')[:4]  # the list's preview: what it does
+        assert head[0].startswith('@ '), name
+        assert '<>' not in text, name   # (the file's cursor mark)
+        assert all(len(h) <= 39 for h in head
+                   if h.startswith('@ ') and not h.startswith('@    ')), name
         assert text.count(CURSOR) <= 1, name
     return sorted(((n, d, align(t)) for n, d, t in SNIPPETS),
                   key=lambda e: e[0])

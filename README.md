@@ -354,21 +354,25 @@ with SHIFT. With 0 rows the F keys still work.
 ### The busy icon
 
 While RPL runs (a build, a load, a garbage collection), DB48x draws its
-busy icon, a moving ▶ (● while collecting), at the top right, over Ed's
-status bar. With Hide busy icon on (the default), Ed runs `1 FREEZE` when
-it starts: DB48x leaves a frozen header alone, icon included. DB48x
-lifts the freeze at its next command line (ENTER or EXIT); Ed clears the
-screen when it quits, so until then the top line stays blank instead of
-showing DB48x's header. Turned on in the settings, it takes effect at
-once; turned off, at the next start.
+busy icon, a moving ▶ (● while collecting), at the top right, over
+Ed's status bar. With Hide busy icon on (the default), Ed runs `1 FREEZE`
+when it starts: DB48x leaves a frozen header alone, icon included. When
+Ed quits, and before a program it runs, `0 FREEZE` lifts the freeze and
+has DB48x redraw its whole screen: header, stack and menus as they were.
+`0 FREEZE` doing that is a DB48X extension, in DB48x from December 17 on;
+an older one leaves the header frozen (blank, and parts of its screen not
+redrawn) until its next command line: turn Hide busy icon off there.
+Turned on in the settings, it takes effect at once; turned off, at the
+next start.
 
-### DB48x's menu after Ed
+### DB48x's screen after Ed
 
-DB48x redraws its menu only when it changes, so after Ed had drawn over
-it the menu area stayed blank. When Ed quits, it now sets one DB48x
-setting to the value it already has (`'BusyIndicatorRefresh' RCL
-BusyIndicatorRefresh`), which makes DB48x redraw the current menu, on
-the page it was on.
+DB48x redraws only what it knows changed, and Ed drew over all of it.
+When Ed quits, `0 FREEZE` makes DB48x redraw everything: header, stack,
+and its menu on the page it was on, with its own number of menu rows. On
+a DB48x older than December 17, Ed also sets one setting to the value it
+already has (`'BusyIndicatorRefresh' RCL BusyIndicatorRefresh`), which
+redraws at least the menu.
 
 ### Keys pressed while RPL runs
 
@@ -417,7 +421,8 @@ their values. ◀ ▶ choose one, ENTER, 6 or + give it the next value, 4 or
 
 | Setting | Values (the default in bold) |
 |---|---|
-| Text font | four sizes: 8 x 16, 10 x 20, 12 x 24, **14 x 28** (SIN steps through them and their heavier forms) |
+| Language | text, ARM assembly, C, Rust: found for each text, see [Languages](#languages) (kept in EdState for the text being edited) |
+| Text font | four sizes: 8 x 16, 10 x 20, 12 x 24, **14 x 28** (SIN steps through them and their heavier forms). In the two big ones, lines sit one pixel closer when that fits one more line: five lines of 14 x 28 with three menu rows |
 | List font | the help screen, catalog, labels, settings, snippets and Open list: 8 x 16, **10 x 20**, 12 x 24, 14 x 28 |
 | Menu and bar size | **large**, medium (as SHIFT SHIFT SIN) |
 | Heavier text | **off**, on (as SHIFT SHIFT COS) |
@@ -434,6 +439,37 @@ their values. ◀ ▶ choose one, ENTER, 6 or + give it the next value, 4 or
 | Indent new lines | off, **on**: a new line starts with the indentation of the one before |
 | Hide busy icon | off, **on**: DB48x does not draw its busy icon (top right) over the status bar while Ed builds or loads; see below |
 | Show slide speed | **off**, on: after each slide, the help line says how many frames it took in how many ms (not kept in EdState) |
+
+### Languages
+
+Ed is a general text editor; assembly is one of its languages. Each text
+gets a language when it opens:
+
+- the one it had, if it is the text you were editing last time (EdState
+  keeps it);
+- else from a second extension in a file name, since files in DATA end in
+  `.txt`: `prog.s.txt` or `prog.asm.txt` for ARM assembly, `main.c.txt`
+  or `defs.h.txt` for C, `lib.rs.txt` for Rust (any case);
+- else from the text: an RPL program (`«` first), or lines starting with
+  an instruction or directive from the catalog (two among the first 40
+  lines, or one in a text of one or two lines), is ARM assembly;
+- else text.
+
+Settings' first row, Language, changes it for the text being edited.
+
+| | Text | ARM assembly (and RPL) | C, Rust |
+|---|---|---|---|
+| Editing, Find, Replace, Edit menu, undo, fonts | yes | yes | yes |
+| Build, Run, build as you type, the error and build result in the status bar | | yes | |
+| Catalog, the instruction syntax on the help line, Labels, Go def | | yes | |
+| Snippets | | yes | |
+| Comment | | `@ ` | `// ` |
+
+The menu keys of commands a language doesn't have show no label, and
+pressing them says `Not for this language (Settings: Language)`. C and
+Rust have no helpers of their own yet: they edit as text, with Comment
+using `//`. The plan is to give them their own catalog, help and
+snippets in `EdData.bin`.
 
 ### Position bar
 
@@ -500,14 +536,21 @@ Next switches to that name.
 SHIFT ⚙ in NAV mode (or SHIFT SHIFT F3) lists ready-made pieces of
 code, to type less on the calculator's keyboard. Type to filter by name,
 ENTER inserts the one selected at the start of the cursor's line, with
-the cursor where you are meant to type (one undo takes it out). The
-first lines of the selected one show under the list. A label of the
+the cursor where you are meant to type (one undo takes it out).
+
+Each snippet starts with a few comment lines saying what it does, what
+it takes and gives, and what it needs; the selected one's first four
+lines show under the list. F5 and F6 scroll that preview up and down
+(held, they repeat), to read the whole snippet before inserting it. A
+row too wide for the screen scrolls sideways once selected, after a
+pause, so its whole description can be read. A label of the
 snippet that the text already has gets the next number, and so do its
 uses in the snippet: a second `loop` brings `lp_next2` and `lp_done2`, a
 third `lp_next3`; `jt_0` becomes the next free `jt_` number. So the same
 snippet can go in several times.
 
-The snippets file (34 KB) is read into the gap of the text buffer, or
+A snippet can be up to 15 KB (a bigger one is refused with a message,
+never cut). The snippets file (46 KB) is read into the gap of the text buffer, or
 into the unused end of the undo log when that is bigger: Ed gives a
 quarter of its spare memory to the gap and the rest to the undo log, so
 big texts, whose gap is small, still have room for it. With too little
@@ -517,17 +560,18 @@ memory for either, a message says so.
 |---|---|
 | `prog` | A whole program: DMCP and work area constants, start (work area, CPUID: which calculator, DMCP and its data, the screen), quit |
 | `keys` | `.equ` for every key code, named as the overlay labels them (`K_ENTER`, `K_LEFT`...) |
-| `fn`, `fn.big`, `fn.leaf`, `fn.local` | Routines: `push {r4-r6, lr}` ... `pop {r4-r6, pc}`, saving r4-r8, r10, r11, calling nothing, with 8 bytes on the stack |
+| `fn`, `fn.big`, `fn.leaf` | Routines: saving r4-r6, saving r4-r8, r10, r11 with 8 bytes of locals, calling nothing |
 | `loop`, `loop.down`, `if`, `ite`, `clamp`, `jump.table` | Control flow |
-| `addr`, `table`, `text`, `equ`, `ltorg` | Labels are offsets: an address, a table entry, data |
-| `dmcp.find` | Which calculator: CPUID's part number tells the original DM42 (Cortex-M4) from the DM42n and DM32 (Cortex-M33, same DMCP addresses), and sets `U_DMCP` and `U_SDB` (`prog` has it) |
-| `dmcp`, `dmcp.tail` | Calling DMCP for this calculator |
+| `addr`, `table`, `text` | Labels are offsets: an address, a table entry, a text (directives such as `.equ` and `.ltorg` are in the catalog) |
+| `dmcp` | Calling DMCP for this calculator (`prog` finds it: CPUID tells the original DM42 from the DM42n and DM32) |
+| `dmcp.all` | Every DMCP function, 195 `.equ` with their offsets, arguments and results, the names of the SDK in capitals (`SYS_DELAY`, `LCD_LINE_ADDR`...): the same names as `prog`'s, which it replaces |
 | `rpl.depth`, `rpl.pushint`, `rpl.popint`, `rpl.pushtext`, `rpl.poptext`, `rpl.pushreal`, `rpl.popreal` | The RPL stack |
-| `rpl.eval`, `rpl.load`, `rpl.store`, `rpl.error`, `rpl.exit`, `rpl.file` | Running RPL, a variable read with a default, stored when quitting (a tail call: storing moves the code), an error message, EXIT pressed, writing a file to DATA |
+| `rpl.eval`, `rpl.load`, `rpl.store`, `rpl.error`, `rpl.exit` | Running RPL, a variable read with a default, stored when quitting (a tail call: storing moves the code), an error message, EXIT pressed |
+| `rpl.readfile`, `rpl.writefile` | Reading a file of DATA into a buffer, writing a buffer to one |
 | `scr.pixel`, `scr.rect`, `scr.clear`, `scr.show`, `scr.line` | The screen |
 | `key.wait`, `key.poll`, `key.flush`, `key.held`, `key.case` | Keys |
-| `time.ms`, `time.wait`, `time.frame`, `beep`, `power.wait` | Time, sound, and sleeping with auto power-off as DB48x does |
-| `str.len`, `str.eq`, `str.copy`, `str.num`, `mem.copy`, `mem.fill` | Texts and memory |
+| `time.ms`, `time.frame`, `beep`, `power.wait` | Time (`now_ms`), a steady loop, sound, and sleeping with auto power-off as DB48x does |
+| `str.len`, `str.eq`, `str.copy`, `str.num`, `str.int`, `mem.copy`, `mem.fill` | Texts (writing and reading decimal numbers) and memory |
 | `math.mod`, `math.abs`, `math.fixed`, `rand`, `fp.int` | Numbers |
 
 They come from what the games ([db48-games](https://github.com/gvessere/db48-games),
@@ -536,8 +580,12 @@ repeat, and follow their conventions, set up by `prog`: r11 is the work
 area and r9 DB48x's API table (keep both), `U_BASE` the address of offset
 0 (labels are offsets from the start: add it for an address), `U_DMCP`
 and `U_SDB` DMCP and its system data on the calculator the program runs
-on, `U_LCD` screen line 0. A routine's first comment line says what it
-takes and gives, and what else it needs; each step is commented.
+on, `U_LCD` screen line 0. Each step is commented.
+
+The rpl calls themselves (`rpl Depth`, `rpl ReadFile`...) need no
+snippet: the catalog lists all of them (its rpl kind, F4), with what
+each takes and gives, and the help line shows a call's syntax as you
+type it.
 
 They are in `EdSnippets.txt`, in the DATA folder, which Ed reads only
 while the list is up, so they cost no memory otherwise (it needs room to

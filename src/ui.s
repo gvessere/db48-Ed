@@ -420,10 +420,21 @@ lc_done:
 @ on the cursor's line (after a label), the API name after rpl, -1
 @    r4 position   r5 buffer
 lookup_line:
+        ldr r0, [r11, #U_LANG]  @ (assembly only)
+        cmp r0, #1
+        itt ne
+        mvnne r0, #0
+        bxne lr
+        push {r4, lr}
+        bl cursor
+        bl lookup_at
+        pop {r4, pc}
+
+@ lookup_at: the same for the line at r0
+lookup_at:
         push {r4-r6, lr}
         sub sp, sp, #24
         mov r5, sp
-        bl cursor
         bl line_start
         bl skip_blank
         mov r4, r0
@@ -701,9 +712,8 @@ sch_done:
 
 @ no_busy: if U_NOBUSY, freeze DB48x's header (1 FREEZE): it draws its
 @ busy icon there while RPL runs (builds, loads, garbage collection),
-@ over Ed's status bar, unless the header is frozen. DB48x lifts that at
-@ its next command line (ENTER or EXIT); Ed clears the screen when it
-@ quits, so until then the top line stays blank.
+@ over Ed's status bar, unless the header is frozen. The exit command
+@ lifts it when Ed quits or runs a program (0 FREEZE, see exit_command).
 no_busy:
         ldr r0, [r11, #U_NOBUSY]
         cmp r0, #0
@@ -806,6 +816,8 @@ list_run:
         str r0, [r11, #U_LTOP]
         str r0, [r11, #U_SHIFT]
         str r0, [r11, #U_HELD]
+        str r0, [r11, #U_PVTOP]
+        str r0, [r11, #U_MARQI]
         ldr r8, [r11, #U_BDIRTY] @ No auto build while the list is up:
         str r0, [r11, #U_BDIRTY] @ wait_key only repeats the arrows
         ldr r5, [r11, #U_MODE]  @ (typing in the filter uses EDIT maps)
@@ -813,10 +825,17 @@ lr_build:
         bl list_items
 lr_draw:
         bl list_draw
+        bl marq_start           @ The selected row too wide: it scrolls
 lr_key:
         bl wait_key
         cmp r0, #0
+        bne lr_got
+        ldr r0, [r11, #U_MARQAT]
+        cmp r0, #0
         beq lr_key
+        bl marq_tick
+        b lr_key
+lr_got:
         mov r4, r0
         ldr r0, [r11, #U_REPN]  @ A held arrow repeating
         cmp r0, #0
@@ -874,6 +893,14 @@ lr_klist:
         beq lr_down
         cmp r4, #K_BSP
         beq lr_bksp
+        ldr r0, [r11, #U_LKIND] @ Snippets: F5 F6 scroll the preview
+        cmp r0, #4
+        bne lr_kcat
+        cmp r4, #K_F1 + 4
+        beq lr_pvup
+        cmp r4, #K_F1 + 5
+        beq lr_pvdown
+lr_kcat:
         cmp r4, #K_F1           @ F1..F5 in the catalog: kinds
         blt lr_type
         cmp r4, #K_F1 + 4
@@ -903,7 +930,25 @@ lr_down:
         it lt
         movlt r0, #0
 lr_moved:
+        ldr r1, [r11, #U_LSEL]  @ Another one: its preview from the top
+        cmp r0, r1
+        itt ne
+        movne r1, #0
+        strne r1, [r11, #U_PVTOP]
         str r0, [r11, #U_LSEL]
+        str r4, [r11, #U_HELD]  @ Held, the key repeats
+        b lr_draw
+lr_pvup:
+        ldr r0, [r11, #U_PVTOP] @ (ld_snip keeps it in range)
+        subs r0, #1
+        it lt
+        movlt r0, #0
+        b lr_pv
+lr_pvdown:
+        ldr r0, [r11, #U_PVTOP]
+        adds r0, #1
+lr_pv:
+        str r0, [r11, #U_PVTOP]
         str r4, [r11, #U_HELD]  @ Held, the key repeats
         b lr_draw
 lr_pgup:
@@ -957,6 +1002,7 @@ lr_char:
         strb r0, [r2, r1]
 lr_reset:
         movs r0, #0
+        str r0, [r11, #U_PVTOP]
         str r0, [r11, #U_LSEL]
         str r0, [r11, #U_LTOP]
         b lr_build
@@ -982,6 +1028,7 @@ lr_done:
         bl ui_metrics           @ The bars' font back
         str r5, [r11, #U_MODE]
         movs r0, #0
+        str r0, [r11, #U_MARQAT]
         str r0, [r11, #U_HELD]
         str r0, [r11, #U_REPN]
         ldr r0, [r11, #U_BDIRTY] @ (ENTER may have changed the text)
@@ -1545,6 +1592,11 @@ ld_tflt:
         bl sb_lbl
         pop {r1}
         bl sb_num
+        ldr r1, [r11, #U_LKIND] @ Snippets: the preview's keys
+        cmp r1, #4
+        bne ld_tdraw
+        ldr r1, =STR_PVKEYS
+        bl sb_lbl
 ld_tdraw:
         movs r0, #2
         movs r1, #1
@@ -1661,6 +1713,36 @@ ld_snip:
         bl snip_parts
         mov r4, r2              @ r4 = the text, r10 = its end
         mov r10, r3
+        movs r7, #0             @ Its lines: PVTOP at most lines - CAT_DET
+        mov r0, r4
+ld_scount:
+        cmp r0, r10
+        bhs ld_sclamp
+        mov r1, r10
+        bl to_eol
+        adds r0, #1
+        adds r7, #1
+        b ld_scount
+ld_sclamp:
+        subs r7, #CAT_DET
+        it lt
+        movlt r7, #0
+        ldr r0, [r11, #U_PVTOP]
+        cmp r0, r7
+        it gt
+        movgt r0, r7
+        str r0, [r11, #U_PVTOP]
+        mov r7, r0
+ld_sskip:
+        cmp r7, #0              @ Skip the lines scrolled off
+        beq ld_sshow
+        mov r0, r4
+        mov r1, r10
+        bl to_eol
+        adds r4, r0, #1
+        subs r7, #1
+        b ld_sskip
+ld_sshow:
         movs r7, #CAT_DET       @ r7 = lines left
 ld_sline:
         cmp r4, r10
@@ -1757,7 +1839,7 @@ snip_name:
         mov r4, r1              @ r4 = the end of the line
         adds r0, #3
         addw r1, r11, #U_TMP
-        movs r3, #60
+        movs r3, #150
 sn_copy:
         cmp r0, r4
         bhs sn_done
@@ -1781,15 +1863,15 @@ snip_insert:
         push {r4-r8, lr}
         bl snip_parts
         mov r0, r2              @ Its labels that the text has already:
-        mov r1, r3              @ renamed, from S_LIST to S_LIST + SN_OUT
+        mov r1, r3              @ renamed, at S_LIST + SN_TXT
         bl snip_rename
+        cmp r1, #0              @ Too big for that: say so, insert nothing
+        bne si_big
         mov r5, r0              @ (r0 = end of the renamed text)
         ldr r4, [r11, #U_SCR]
-        movw r12, #S_LIST
+        movw r12, #S_LIST + SN_TXT
         add r4, r4, r12
-        ldr r8, [r11, #U_SCR]   @ The copy without <> goes after it
-        movw r12, #S_LIST + SN_OUT
-        add r8, r8, r12
+        mov r8, r4              @ Without <>, in place (never longer)
         movs r6, #0
         mvn r7, #0
 si_copy:
@@ -1813,8 +1895,11 @@ si_copy:
 si_put:
         strb r0, [r8, r6]
         adds r6, #1
-        cmp r6, #SN_MAX         @ (at most SN_MAX bytes)
-        blo si_copy
+        b si_copy
+si_big:
+        ldr r0, =STR_SNIPBIG
+        bl set_msg
+        pop {r4-r8, pc}
 si_ins:
         bl cursor
         bl line_start
@@ -1836,12 +1921,13 @@ si_done:
 @  lp_next becomes lp_next2 (then 3...), jt_0 jt_1 (or the next free).
 @  Every use of the name in the snippet changes with it.
 @ ----------------------------------------------------------------------------
-@  (S_LIST then holds the renamed text, at most SN_MAX bytes; at SN_TAB
-@  the labels, SN_N entries of 40 bytes: name, length, new length, new
-@  name at SN_NEW; at SN_OUT the text to insert. See head.s.)
+@  (S_LIST then holds at SN_TAB the labels, SN_N entries of 40 bytes:
+@  name, length, new length, new name at SN_NEW; at SN_TXT the renamed
+@  text, at most SN_MAX bytes. See head.s.)
 
 @ snip_rename: r0 = snippet text, r1 = its end -> r0 = the end of its
-@ copy, at S_LIST, with labels renamed
+@ copy, at S_LIST + SN_TXT, with labels renamed; r1 = 1 if it did not
+@ fit (cut)
 @    r4 text   r5 end   r6 table   r7 labels   r8 out   r10 entry
 snip_rename:
         push {r4-r8, r10, r11, lr}
@@ -1914,9 +2000,10 @@ sr_enext:
         b sr_each
 sr_copy:
         ldr r8, [r11, #U_SCR]   @ Copy, the names changed
-        movw r12, #S_LIST
+        movw r12, #S_LIST + SN_TXT
         add r8, r8, r12
-        add r12, r8, #SN_MAX - 32
+        movw r12, #SN_MAX - 32
+        add r12, r8, r12
         push {r12}              @ [sp] = where the copy must stop
         movs r10, #0            @ r10 = 1 if the last character was of a
 src_loop:                       @ name
@@ -1975,6 +2062,10 @@ src_char:
 src_done:
         add sp, sp, #4
         mov r0, r8
+        movs r1, #0             @ All of it copied?
+        cmp r4, r5
+        it lo
+        movlo r1, #1
         pop {r4-r8, r10, r11, pc}
 
 @ snip_match: r0 = start of a name, r1 = end of the text, r2 = table,
@@ -2288,40 +2379,158 @@ lw_set:
         bl draw_str
         pop {r4-r6, pc}
 lw_snip:
-        sub r0, r4, r1          @ Snippet: its name, the description at
-        lsr r0, r0, #3          @ column 14
-        bl snip_name
-        addw r4, r11, #U_TMP
-lws_name:
-        ldrb r0, [r4]
-        cmp r0, #0
-        beq lws_draw
-        cmp r0, #' '
-        beq lws_end
-        adds r4, #1
-        b lws_name
-lws_end:
-        movs r0, #0             @ The name alone first
-        strb r0, [r4], #1
-lws_sp:
-        ldrb r0, [r4]
-        cmp r0, #' '
-        bne lws_draw
-        adds r4, #1
-        b lws_sp
-lws_draw:
+        sub r0, r4, r1          @ Snippet: its row (scrolled if selected)
+        lsr r6, r0, #3
+        mov r0, r6
+        bl snip_row
+        movs r2, #0             @ (scrolled: only the row it is for)
+        ldr r1, [r11, #U_MARQI]
+        subs r1, #1
+        cmp r1, r6
+        it eq
+        ldreq r2, [r11, #U_MARQ]
+        cmp r2, r0
+        it hi
+        movhi r2, r0
         movs r0, #2
         mov r1, r5
-        addw r2, r11, #U_TMP
+        addw r12, r11, #U_DEC1
+        add r2, r2, r12
         bl draw_str
-        ldr r0, [r11, #D_FW]
-        movs r1, #14
-        mul r0, r0, r1
-        adds r0, #2
+        pop {r4-r6, pc}
+
+@ snip_row: r0 = item -> its row in U_DEC1 (the name, the description
+@ from column 14), r0 = its length
+snip_row:
+        push {r4, lr}
+        bl snip_name            @ "name  description" in U_TMP
+        addw r0, r11, #U_TMP
+        addw r1, r11, #U_DEC1
+        movs r4, #14            @ r4 = columns to column 14
+srw_name:
+        ldrb r2, [r0]
+        cmp r2, #0
+        beq srw_end
+        cmp r2, #' '
+        beq srw_pad
+        strb r2, [r1], #1
+        adds r0, #1
+        subs r4, #1
+        b srw_name
+srw_pad:
+        movs r2, #' '           @ Spaces to column 14 (one at least)
+        strb r2, [r1], #1
+        subs r4, #1
+        bgt srw_pad
+srw_sp:
+        ldrb r2, [r0]
+        cmp r2, #' '
+        it eq
+        addeq r0, #1
+        beq srw_sp
+srw_desc:
+        ldrb r2, [r0], #1
+        strb r2, [r1], #1
+        cmp r2, #0
+        bne srw_desc
+        subs r1, #1
+srw_end:
+        movs r2, #0
+        strb r2, [r1]
+        addw r0, r11, #U_DEC1
+        sub r0, r1, r0
+        pop {r4, pc}
+
+@ marq_start: in Snippets, the selected row from its start; if it is
+@ wider than the screen, it scrolls (U_MARQN characters, after a pause)
+marq_start:
+        push {r4, lr}
+        ldr r0, [r11, #U_LKIND]
+        cmp r0, #4
+        bne mqs_off
+        ldr r0, [r11, #U_LN]
+        cmp r0, #0
+        beq mqs_off
+        ldr r0, [r11, #U_LSEL]  @ The same row (the preview scrolled, say):
+        ldr r1, [r11, #U_MARQI] @ it goes on
+        subs r1, #1
+        cmp r0, r1
+        bne mqs_new
+        ldr r1, [r11, #U_MARQAT]
+        cmp r1, #0
+        bne mqs_done
+mqs_new:
+        adds r1, r0, #1
+        str r1, [r11, #U_MARQI]
+        movs r1, #0
+        str r1, [r11, #U_MARQ]
+        str r1, [r11, #U_MARQAT]
+        bl snip_row
+        mov r4, r0
+        bl ui_font              @ Characters that fit (the list font)
+        movw r0, #398
+        ldr r1, [r11, #D_FW]
+        udiv r0, r0, r1
+        subs r4, r4, r0
+        ble mqs_done
+        str r4, [r11, #U_MARQN]
+        bl now_ms
+        add r0, r0, #MARQ_PAUSE
+        str r0, [r11, #U_MARQAT]
+mqs_done:
+        pop {r4, pc}
+mqs_off:
+        movs r0, #0
+        str r0, [r11, #U_MARQAT]
+        str r0, [r11, #U_MARQI]
+        pop {r4, pc}
+
+@ marq_tick: the next step of the selected row's scrolling, drawn: a
+@ character more, or after a pause at the end, back to its start
+marq_tick:
+        push {r4-r6, lr}
+        ldr r4, [r11, #U_MARQ]
+        ldr r0, [r11, #U_MARQN]
+        movw r5, #MARQ_STEP
+        cmp r4, r0
+        ite hs
+        movhs r4, #0
+        addlo r4, #1
+        cmp r4, r0              @ At either end: a pause
+        it hs
+        movwhs r5, #MARQ_PAUSE
+        cmp r4, #0
+        it eq
+        movweq r5, #MARQ_PAUSE
+        str r4, [r11, #U_MARQ]
+        bl now_ms
+        add r0, r0, r5
+        str r0, [r11, #U_MARQAT]
+        bl ui_font
+        ldr r6, [r11, #U_UIH]   @ The row: y = 1 + height * (1 + row)
+        ldr r0, [r11, #U_LSEL]
+        ldr r1, [r11, #U_LTOP]
+        sub r0, r0, r1
+        adds r0, #1
+        mul r5, r0, r6
+        movs r0, #0             @ White, the text, inverted
         mov r1, r5
-        mov r2, r4
-        movs r3, #35
-        bl draw_strn
+        movw r2, #400
+        mov r3, r6
+        movs r12, #0
+        bl rect
+        ldr r0, [r11, #U_LSEL]
+        adds r1, r5, #1
+        bl list_row
+        movs r0, #0
+        mov r1, r5
+        movw r2, #400
+        mov r3, r6
+        movs r12, #2
+        bl rect
+        mov r0, r5
+        add r1, r5, r6
+        bl send_rows
         pop {r4-r6, pc}
 lw_open:
         ldr r0, [r4]

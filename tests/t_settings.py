@@ -16,8 +16,8 @@ U_SMOOTH, U_REPD, U_REPR, U_BDLY, U_PAIR, U_INDENT = \
 U_DTOPLN = 1284
 SETTINGS = [K['SHIFT'], K['SHIFT'], K['SIGMA']]
 # Rows of the Settings list
-FONT, LISTF, UISZ, HEAVY, MENUS, COLW, LNUM, HELPL, SMOOTH, REPD, REPR, \
-    AUTOB, BDLY, PAIR, INDENT, NOBUSY, SLSHOW = range(17)
+LANG, FONT, LISTF, UISZ, HEAVY, MENUS, COLW, LNUM, HELPL, SMOOTH, REPD, \
+    REPR, AUTOB, BDLY, PAIR, INDENT, NOBUSY, SLSHOW = range(18)
 fails = []
 
 
@@ -44,8 +44,9 @@ check('defaults', [e.word(a) for a in (U_SMOOTH, U_REPD, U_REPR, U_BDLY,
                                          U_PAIR, U_INDENT)]
       == [2, 1, 2, 1, 1, 1])
 e.run(SETTINGS)
-check('settings open', e.word(U_LKIND) == 5 and e.word(U_LN) == 17,
+check('settings open', e.word(U_LKIND) == 5 and e.word(U_LN) == 18,
       (e.word(U_LKIND), e.word(U_LN)))
+e.run([K['DOWN']])                  # (the first row: Language)
 font = e.word(U_FONT)
 check('default font: the biggest', font == 3 and e.word(U_HEAVY) == 0)
 e.run([K['ENTER']])
@@ -229,13 +230,22 @@ for cols, name in ((0, 'two columns'), (4, 'one column')):
 # then leaves its header, where the busy icon goes, alone); kept in EdState
 e = fresh()
 check('hide busy icon: on, FREEZE at the start', e.word(1744) == 1
-      and any('FREEZE' in str(x) for x in e.rlog), e.rlog[:6])
+      and any('1 FREEZE' in str(x) for x in e.rlog), e.rlog[:6])
 setting(e, NOBUSY, [K['ENTER']])
 e.run([K['EXIT']], idle_ms=2000)
 e2 = Ed(files=e.files, rvars=e.rvars, stack=[b''])
 e2.start()
 check('hide busy icon: off kept, no FREEZE', e2.word(1744) == 0
-      and not any('FREEZE' in str(x) for x in e2.rlog))
+      and not any('1 FREEZE' in str(x) for x in e2.rlog))
+
+# Quitting gives DB48x its screen back: the exit command (the last RPL,
+# a tail call) has 0 FREEZE, before the 0 that ends the Ed loop
+e = fresh()
+e.run([K['EXIT']], idle_ms=1000)
+last = e.rlog[-1][0].decode() if isinstance(e.rlog[-1][0], bytes) \
+    else str(e.rlog[-1][0])
+check('quit: 0 FREEZE in the exit command, then 0', e.rlog[-1][1]
+      and last.rstrip().endswith('0 FREEZE 0'), last)
 
 # The speeds: lines scrolled while an arrow is held 2 s
 moved = []

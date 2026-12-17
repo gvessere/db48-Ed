@@ -206,16 +206,16 @@ sheet([r.shots[k] for k in ('snips', 'snip1', 'snip2')], OUT + '/s19_snippets.pn
 
 # 20. Settings on the real runtime: change some, quit, they come back
 r = run(['wait:1500', S, S, K['SIGMA'], 'wait:300', 'shot:set',
-         K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], ENTER,
+         K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], ENTER,
          K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], ENTER,
          EXIT, 'wait:300', 'shot:after', EXIT, 'wait:1000'],
         ['"s.txt" Ed', 'DEPTH', "'EdState' RCL"], {'s.txt': 'nop\n'})
 # Menu rows 1 -> 3; smooth scrolling medium -> fast: the last line of
 # EdState is 1 + (3 | 380 ms << 2 | 45 ms << 4 | 0.9 s << 7 | pairs << 9
-# | indent << 10) = 1704
+# | indent << 10 | (assembly + 1) << 15) = 67240
 lines = r.out.replace('\\n', '\n')
 check('settings: no error, kept in EdState', 'rror' not in r.out
-      and '1704' in lines and '\n3\n' in lines, r.out[-300:])
+      and '67240' in lines and '\n3\n' in lines, r.out[-300:])
 sheet([r.shots['set'], r.shots['after']], OUT + '/s20_settings.png')
 
 # 21. Leaving Ed refreshes DB48x's menu (Ed drew over it): the same
@@ -264,6 +264,16 @@ flags = int(st[-1]) - 1 if st else 0     # EdState's last number
 check('clipboard kept between runs: pasted as a line', r.files.get('b.txt')
       == 'line one\nx\n' and '"line one\n' in r.out.replace('\\n', '\n')
       and flags >> 14 & 1, (r.files.get('b.txt'), r.out[-300:]))
+
+# 25. Languages on the real runtime: a variable holding assembly, one
+# holding plain text; EdState keeps the language + 1 in bits 15-17
+for var, text, want in (('MyCode', 'start:\n  movs r0, #1\n  bx lr\n', 1),
+                        ('Notes', 'buy milk\n', 0)):
+    r = run(['wait:1500', EXIT, 'wait:1000'],
+            [f'"{text}" \'{var}\' STO', f'"{var}" Ed', "'EdState' RCL"], {})
+    st = [l for l in r.out.strip().split('\n') if l.strip('"').isdigit()]
+    got = ((int(st[-1]) - 1) >> 15) - 1 if st else None
+    check(f'language of {var}: {want}', got == want, r.out[-200:])
 
 print('FAILED:', fails if fails else 'none')
 sys.exit(1 if fails else 0)

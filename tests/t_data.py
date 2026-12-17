@@ -22,6 +22,10 @@ def check(name, ok, info=''):
 
 
 DATA = open(DATA_BIN, 'rb').read()
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))), 'tools'))
+import catalog                      # noqa: E402
+CAT_N = len(catalog.entries())
 SRC = b'start:\n  movs r0, #1\n  bx lr\n'
 
 
@@ -81,7 +85,7 @@ check('no message', e.word(U_MSG) == 0, message(e))
 hn = help_count(e)
 check('the help', hn > 50, hn)
 e.run([K['SIGMA']])
-check('the catalog: all 230', e.word(U_LKIND) == 0 and e.word(U_LN) == 230,
+check('the catalog: all of it', e.word(U_LKIND) == 0 and e.word(U_LN) == CAT_N,
       (e.word(U_LKIND), e.word(U_LN)))
 e.run([K['EXIT']])
 

@@ -724,31 +724,49 @@ dup_done:
 
 @ cmd_comment: "@ " in front of the line (after its indentation), or
 @ take it away if it is there
+@ (the line's comment mark: "@" in assembly and RPL, "//" in C and Rust)
 cmd_comment:
         push {r4-r6, lr}
+        movs r5, #0x40          @ r5 = the mark's character (@, or /), r6
+                                @ its length
+        movs r6, #1
+        ldr r0, [r11, #U_LANG]
+        cmp r0, #2
+        itt hs
+        movhs r5, #0x2F
+        movhs r6, #2
         bl cursor
         bl line_start
         bl skip_blank
         mov r4, r0
         bl chr
-        cmp r0, #0x40
+        cmp r0, r5
         bne cm_add
-        adds r0, r4, #1         @ Remove "@" and one space after it
+        cmp r6, #1
+        beq cm_del
+        adds r0, r4, #1
         bl chr
-        movs r1, #1
+        cmp r0, r5
+        bne cm_add
+cm_del:
+        adds r0, r4, r6         @ Remove the mark and one space after it
+        bl chr
+        mov r1, r6
         cmp r0, #' '
         it eq
-        moveq r1, #2
+        addeq r1, #1
         mov r0, r4
         bl delete
         pop {r4-r6, pc}
 cm_add:
         sub sp, sp, #8
-        movw r0, #0x2040        @ "@ "
-        strh r0, [sp]
+        strb r5, [sp]           @ The mark and a space
+        strb r5, [sp, #1]
+        movs r0, #' '
+        strb r0, [sp, r6]
         mov r0, r4
         mov r1, sp
-        movs r2, #2
+        adds r2, r6, #1
         bl insert
         add sp, sp, #8
         pop {r4-r6, pc}

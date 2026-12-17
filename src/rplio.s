@@ -255,6 +255,8 @@ ra_state:
         str r0, [r11, #U_TOP]   @ time's is the previous one (in U_PREV)
         mov r0, r4
         bl ra_options
+        movs r0, #0             @ (its language: found again)
+        str r0, [r11, #U_LANGST]
         b ra_done
 ra_same:
         addw r0, r11, #U_NAME   @ None given: last time's
@@ -334,6 +336,11 @@ ra_options:
         strlo r2, [r11, #U_LISTF]
         ubfx r2, r1, #14, #1
         str r2, [r11, #U_CLINE]
+        ubfx r2, r1, #15, #3
+        cmp r2, #4
+        it hi
+        movhi r2, #0
+        str r2, [r11, #U_LANGST]
 rao_done:
         mov r0, r4
         pop {r4, pc}
@@ -624,6 +631,7 @@ ot_read:
         bl data_load            @ EdData.bin (fonts, catalog, help)
         bl no_crlf              @ PC line ends: CR LF -> LF
         bl text_kind            @ RPL?
+        bl lang_find            @ Which language
         ldr r0, [r11, #U_CX]    @ The cursor where it was
         bl move_gap
         ldr r0, [r11, #U_TOP]
@@ -848,6 +856,121 @@ fs_next:
 fs_found:
         mov r0, r12
         pop {r4-r8, pc}
+
+@ ----------------------------------------------------------------------------
+@  lang_find: U_LANG for the text loaded. Kept in EdState for the same
+@  text (U_LANGST); else a second extension in a file name (x.s.txt,
+@  x.asm.txt: assembly; x.c.txt, x.h.txt: C; x.rs.txt: Rust); else
+@  assembly for RPL, or when lines of the first 40 start with an
+@  instruction or directive of the catalog (2, or 1 in a text of 2 lines
+@  at most); else text.
+@    r4 position   r5 lines   r6 hits   r7 lines not blank
+@ ----------------------------------------------------------------------------
+lang_find:
+        push {r4-r8, lr}
+        ldr r0, [r11, #U_LANGST]
+        subs r0, #1
+        bge lf_set
+        bl lang_ext
+        cmp r0, #0
+        bge lf_set
+        movs r0, #1
+        ldr r1, [r11, #U_RPL]
+        cmp r1, #0
+        bne lf_set
+        movs r4, #0
+        movs r5, #40
+        movs r6, #0
+        movs r7, #0
+lf_line:
+        mov r0, r4
+        bl skip_blank
+        bl chr
+        cmp r0, #10
+        beq lf_next
+        cmp r0, #0
+        beq lf_next
+        adds r7, #1
+        mov r0, r4
+        bl lookup_at
+        cmp r0, #0
+        it ge
+        addge r6, #1
+lf_next:
+        mov r0, r4
+        bl next_line
+        mov r4, r0
+        cmp r1, #0
+        beq lf_count
+        subs r5, #1
+        bne lf_line
+lf_count:
+        movs r0, #1
+        cmp r6, #2
+        bhs lf_set
+        cmp r6, #1
+        bne lf_text
+        cmp r7, #2
+        bls lf_set
+lf_text:
+        movs r0, #0
+lf_set:
+        str r0, [r11, #U_LANG]
+        pop {r4-r8, pc}
+
+@ lang_ext: -> r0 = the language of U_NAME's second extension, -1 if none
+@    r4 name   r5 last dot   r6 the dot before
+lang_ext:
+        push {r4-r6, lr}
+        addw r4, r11, #U_NAME
+        movs r5, #0
+        movs r6, #0
+        mov r0, r4
+lx_scan:
+        ldrb r1, [r0]
+        cmp r1, #0
+        beq lx_end
+        cmp r1, #'.'
+        itt eq
+        moveq r6, r5
+        moveq r5, r0
+        adds r0, #1
+        b lx_scan
+lx_end:
+        mvn r0, #0
+        cmp r6, #0
+        beq lx_done
+        adr r4, lx_tab          @ Each: language, the extension, 0
+lx_try:
+        ldrb r0, [r4], #1
+        cmp r0, #0xFF
+        beq lx_none
+        adds r1, r6, #1         @ Same letters, any case, up to the dot?
+lx_cmp:
+        ldrb r2, [r4], #1
+        ldrb r3, [r1], #1
+        cmp r2, #0
+        beq lx_end2
+        orr r3, r3, #0x20
+        cmp r2, r3
+        beq lx_cmp
+lx_skip:
+        ldrb r2, [r4], #1       @ No: the rest of this one
+        cmp r2, #0
+        bne lx_skip
+        b lx_try
+lx_end2:
+        cmp r3, #'.'
+        bne lx_try
+        pop {r4-r6, pc}
+lx_none:
+        mvn r0, #0
+lx_done:
+        pop {r4-r6, pc}
+lx_tab:
+        .byte 1, 's', 0, 1, 'a', 's', 'm', 0, 2, 'c', 0, 2, 'h', 0
+        .byte 3, 'r', 's', 0, 0xFF
+        .align 1
 
 @ text_kind: U_RPL = 1 if the text starts with « (after spaces)
 text_kind:
@@ -1404,6 +1527,7 @@ open_here:
         str r0, [r11, #U_DIRTY]
         str r0, [r11, #U_HILEN]
         str r0, [r11, #U_CLEN]
+        str r0, [r11, #U_LANGST] @ (its language: found)
         mvn r0, #0
         str r0, [r11, #U_GOAL]
         bl open_text
@@ -1723,6 +1847,12 @@ st_prev:
         orr r1, r1, r2, lsl #12
         ldr r2, [r11, #U_CLINE] @ (EdClip holds whole lines)
         orr r1, r1, r2, lsl #14
+        ldr r2, [r11, #U_LANG]  @ The language + 1, for this text only (0
+        adds r2, #1             @ when another one is opened next)
+        cmp r5, #0
+        it ne
+        movne r2, #0
+        orr r1, r1, r2, lsl #15
         adds r1, #1
         bl sb_num
         bl st_nl
@@ -1789,6 +1919,11 @@ ec_d0:
         ldr r1, =SRC_DROPSP
         bl sb_lbl
 ec_flag:
+        cmp r4, #2              @ Not starting again: DB48x's screen back
+        beq ec_again            @ (header unfrozen, all of it redrawn)
+        ldr r1, =SRC_UNFREEZE
+        bl sb_lbl
+ec_again:
         cmp r4, #3
         beq ec_run
         cmp r4, #2

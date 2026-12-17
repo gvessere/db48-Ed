@@ -86,8 +86,9 @@ DEPS = {'rpl.pushtext': ['str.len'], 'rpl.load': ['str.len'],
 for name, text in sorted(SNIP.items()):
     if name in ('prog', 'keys'):
         continue
-    if name == 'dmcp.find':         # prog has it: the same text
-        check(name, text in SNIP['prog'])
+    if name == 'dmcp.all':          # instead of prog's DMCP names
+        code, err, _ = assemble(text + 'start:\n        bx lr\n')
+        check(name, code is not None, err)
         continue
     deps = [SNIP[d] for d in DEPS.get(name, [])]
     if is_routine(text):
@@ -105,6 +106,15 @@ for name, text in sorted(SNIP.items()):
     g = gnu_as(full)                # (GNU as pads the end with a nop)
     same = g[:len(code)] == code and g[len(code):] in (b'', b'\0\xbf')
     check(name, same, 'GNU as gives other bytes')
+
+# ---------------------------------- DMCP names: as dmcp.all has them
+ALL = dict(re.findall(r'\.equ (\w+), (\d+)', SNIP['dmcp.all']))
+DMCPN = set(ALL)
+odd = [(n, v) for t in SNIP.values() for n, v in
+       re.findall(r'\.equ (\w+), (\d+)', t)
+       if n in DMCPN and ALL[n] != v]
+check('DMCP names: the same offsets as dmcp.all', not odd, odd)
+check('dmcp.all: 193 functions at least', len(ALL) >= 193, len(ALL))
 
 # ------------------------------------------------------------ it runs
 BODY = '''

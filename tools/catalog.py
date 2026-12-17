@@ -212,7 +212,7 @@ DIRECTIVES = [
 ]
 
 API = [
-('Version', 'ldr r0, [r9, #0]', 'Word 0 of the API table: the API version (1).'),
+('Version', 'ldr r0, [r9, #0]', 'Word 0 of the API table: the API version (3: ReadFile... 2, SelectNewFile 3).'),
 ('Depth', 'rpl Depth -> r0', 'Number of objects on the RPL stack.'),
 ('PushInteger', 'r0 = int32 ; rpl PushInteger', 'Push a signed integer. r0 = 0 if done, 1 on error.'),
 ('PopInteger', 'r0 = &int32 ; rpl PopInteger', 'Pop level 1 as a signed 32-bit integer into [r0].'),
@@ -226,6 +226,11 @@ API = [
 ('Evaluate', 'r0 = src, r1 = len ; rpl Evaluate', 'Parse and run RPL source, e.g. "DUP *". 0 if no error. STO/PURGE move the code: only as a tail call.'),
 ('Error', 'r0 = message ; rpl Error', 'Set the error message (zero-terminated). Then return non-zero.'),
 ('Interrupted', 'rpl Interrupted', 'r0 = 1 if EXIT was pressed (and sets the error).'),
+('ReadFile', 'r0=name r1=lvl r2=off r3=&len', 'Read a DATA file into the text at stack level r1, from byte r2: [r3] = room in, file size out. API 2.'),
+('WriteFile', 'r0=name r1=lvl r2=off r3=len', 'Write r3 bytes of the text at level r1, from byte r2, to a DATA file. API 2.'),
+('Assemble', 'r0=lvl r1=off r2=len r3=err', 'Assemble source in the text at level r0. r3 = 64-byte buffer: check only, error there; 0: push the code. API 2.'),
+('SelectFile', 'r0=title r1=dir r2=ext r3=name', 'The file screen: name (64 bytes) = the file chosen, 0 if done. dir e.g. "/data", ext ".txt". API 2.'),
+('SelectNewFile', 'r0=title r1=dir r2=ext r3=name', 'As SelectFile, with an entry to name a new file (ext added if none). API 3.'),
 ]
 
 NOTES = [

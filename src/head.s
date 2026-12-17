@@ -249,7 +249,16 @@
         .equ U_DOFF, 1804       @ and where in the scratch
         .equ U_DLEN, 1808       @ (bytes read)
         .equ U_CLIPST, 1812     @ 1: the clipboard pushed, for EdClip
-        .equ WORK, 1816
+        .equ U_LANG, 1816       @ Language: 0 text, 1 ARM (and RPL), 2 C,
+        .equ U_LANGST, 1820     @ 3 Rust; from EdState: + 1 (0: find out)
+        .equ U_MARQ, 1824       @ The selected list row scrolled: characters
+        .equ U_MARQN, 1828      @ hidden on its left, at most this many,
+        .equ U_MARQAT, 1832     @ next step at this ms (0: not scrolling)
+        .equ U_MARQI, 1836      @ the item it is for, + 1
+        .equ U_PVTOP, 1840      @ Snippets: preview lines scrolled (F5 F6)
+        .equ MARQ_PAUSE, 1200   @ ms still at either end
+        .equ MARQ_STEP, 160     @ ms a character
+        .equ WORK, 1848
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,
         .equ ACC_MS2, 360000    @ 26x after 3 s), 64x from 4.8 s
@@ -265,10 +274,10 @@
         .equ S_POOL, S_LIST + LISTN * 4 @ Open list: the variable names
         .equ POOLN, LISTN * 4   @ (the list's second half: its items
                                 @ use the first)
-        .equ SN_MAX, 7168       @ Snippets, in S_LIST (ui.s): the text
-        .equ SN_TAB, 7168       @ renamed, its labels, the text to insert
-        .equ SN_N, 24
-        .equ SN_OUT, 8192
+        .equ SN_TAB, 0          @ Snippets, in S_LIST (ui.s): its labels,
+        .equ SN_N, 24           @ then the text renamed, made the text to
+        .equ SN_TXT, 1024       @ insert in place
+        .equ SN_MAX, LISTN * 8 - SN_TXT
         .equ SN_NEW, 12
         .equ S_UNDO, S_LIST + LISTN * 8 @ Undo log: U_UNDOSZ bytes, as
                                 @ much as memory allows (the history

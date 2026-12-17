@@ -114,12 +114,18 @@ wkr_fast:
 wk_normal:
         movs r0, #0
         str r0, [r11, #U_REPN]
+        ldr r0, [r11, #U_MARQAT] @ A list row scrolling: 0 at its next step
+        cmp r0, #0
+        bne wk_mpoll
         ldr r0, [r11, #U_BDIRTY] @ Build pending? Then wait with a timeout
         cmp r0, #0
         beq wk_sleep
         ldr r0, [r11, #U_AUTOB]
         cmp r0, #0
         beq wk_sleep
+        ldr r0, [r11, #U_LANG]  @ (assembly only)
+        cmp r0, #1
+        bne wk_sleep
 wk_poll:
         bl key_ready
         cmp r0, #0
@@ -140,6 +146,17 @@ wk_poll:
 wk_build:
         movs r0, #0
         pop {r4-r6, pc}
+wk_mpoll:
+        bl key_ready
+        cmp r0, #0
+        bne wk_pop
+        bl now_ms
+        ldr r1, [r11, #U_MARQAT]
+        subs r0, r0, r1
+        bpl wk_build
+        movs r0, #20
+        bl idle_ms
+        b wk_mpoll
 wk_sleep:
         ldr r0, [r11, #U_SLIDING] @ Sliding: steps until a key comes
         cmp r0, #0
@@ -620,6 +637,14 @@ dp_type:
         bl type_char
         b dp_rep
 dp_cmd:
+        mov r0, r4              @ Not for this language: say so
+        bl cmd_ok
+        cmp r0, #0
+        bne dp_lok
+        ldr r0, =STR_NOTLANG
+        bl set_msg
+        b dp_last
+dp_lok:
         movs r6, #1             @ r6 = times: held line or page up /
         ldr r0, [r11, #U_REPN]  @ down, U_SPEEDX (more than 1 for ◀ ▶)
         cmp r0, #0
@@ -661,6 +686,23 @@ dp_held:
 dp_last:
         str r4, [r11, #U_LASTCMD]
         pop {r4-r6, pc}
+
+@ cmd_ok: r0 = command or character -> r0 = 1 if it works in U_LANG
+cmd_ok:
+        cmp r0, #C_FIRST
+        blo cko_yes
+        sub r0, r0, #C_FIRST
+        ldr r12, [r11, #U_BASE]
+        ldr r1, =CMD_LANG
+        add r1, r1, r12
+        ldrb r1, [r1, r0]
+        ldr r2, [r11, #U_LANG]
+        lsr r1, r1, r2
+        and r0, r1, #1
+        bx lr
+cko_yes:
+        movs r0, #1
+        bx lr
 dp_none:
         cmp r5, #K_SHIFT        @ SHIFT keeps the last command; in EDIT,
         bne dp_nlast            @ held, it toggles CAPS (see above)

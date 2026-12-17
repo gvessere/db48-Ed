@@ -28,7 +28,9 @@ SOURCES = ['consts.s', 'head.s', 'buffer.s', 'draw.s', 'view.s', 'keys.s',
 
 # DB48x redraws its menu only when told it changed, so after Ed drew over
 # it, it stayed blank. Setting any setting refreshes the current menu on
-# its page; this one is given the value it has.
+# its page; this one is given the value it has. (Ed's exit command also
+# ends with 0 FREEZE, which on a DB48x from December 17 on redraws
+# everything: see exit_command in rplio.s.)
 REMENU = "'BusyIndicatorRefresh' RCL BusyIndicatorRefresh"
 
 # The RPL loop that runs EdCore (see head.s)
