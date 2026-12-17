@@ -63,7 +63,7 @@ layout:
         add r0, r6, r5          @ (wanted + gutter) * width + GAP
         mul r0, r0, r4
         adds r0, #GAP
-        movw r1, #400 + GAP
+        movw r1, #TEXTW + GAP
         udiv r7, r1, r0
         cmp r7, #1
         it lt
@@ -76,7 +76,7 @@ lo_cols:
         subs r0, r7, #1         @ Column pixels: (400 - gaps) / columns
         movs r1, #GAP
         mul r0, r0, r1
-        rsb r0, r0, #400
+        rsb r0, r0, #TEXTW
         udiv r0, r0, r7
         str r0, [r11, #L_CPX]
         udiv r0, r0, r4         @ and characters
@@ -378,6 +378,10 @@ slide_step:
         ldr r2, [r11, #L_FH]
         mul r1, r1, r2
         mul r1, r1, r3
+        ldr r2, [r11, #U_SPEEDX] @ (faster while up/down is held)
+        cmp r2, #1
+        it hi
+        mulhi r1, r1, r2
         ldr r2, [r11, #U_SACC]
         add r1, r1, r2
         movw r2, #1000
@@ -437,10 +441,14 @@ sls_in:
         bl rows_in
         movs r0, #0
         str r0, [r11, #U_SLIDING]
+        movs r0, #1
+        str r0, [r11, #U_SPEEDX]
 sls_cur:
         sub r0, r10, r6         @ The cursor, where its line is now
         bl cursor_on
 sls_send:
+        ldr r0, [r11, #U_VPIX]  @ The position bar, as the text is now
+        bl sbar_draw
         ldr r0, [r11, #L_Y0]    @ Send the text area
         add r1, r0, r4
         bl send_rows
@@ -479,13 +487,16 @@ text_row:
         mla r0, r0, r2, r1
         bx lr
 
-@ copy50: r0 = to, r1 = from: 50 bytes (a row's pixels)
+@ copy50: r0 = to, r1 = from: 50 bytes (a row's pixels), by words
+@ (unaligned word access works on the Cortex-M, as the undo log uses)
 copy50:
-        movs r2, #50
+        ldrh r3, [r1, #48]
+        strh r3, [r0, #48]
+        movs r2, #48
 c50_loop:
-        subs r2, #1
-        ldrb r3, [r1, r2]
-        strb r3, [r0, r2]
+        subs r2, #4
+        ldr r3, [r1, r2]
+        str r3, [r0, r2]
         bne c50_loop
         bx lr
 
@@ -545,28 +556,41 @@ rs_loop:
         bl text_row
         movs r1, #52
         mla r1, r6, r1, r4
-        movs r2, #50
-rs_byte:
-        subs r2, #1
-        ldrb r3, [r0, r2]
-        ldrb r12, [r1, r2]
-        strb r12, [r0, r2]
-        strb r3, [r1, r2]
-        bne rs_byte
+        ldrh r3, [r0, #48]      @ By words (unaligned is fine)
+        ldrh r12, [r1, #48]
+        strh r12, [r0, #48]
+        strh r3, [r1, #48]
+        movs r2, #48
+rs_word:
+        subs r2, #4
+        ldr r3, [r0, r2]
+        ldr r12, [r1, r2]
+        str r12, [r0, r2]
+        str r3, [r1, r2]
+        bne rs_word
+rs_next:
         adds r6, #1
         b rs_loop
 rs_done:
         pop {r4-r6, pc}
 
-@ copy50h: r0 = to, r1 = from: 50 bytes, both on even addresses (rows
-@ of the screen buffer)
+@ copy50h: as copy50, for rows of the screen: when 2 bytes past a word
+@ (they are), a halfword then 12 words by blocks
 copy50h:
-        movs r2, #50
-c50h_loop:
-        subs r2, #2
-        ldrh r3, [r1, r2]
-        strh r3, [r0, r2]
-        bne c50h_loop
+        orr r2, r0, r1
+        and r2, r2, #3
+        cmp r2, #2
+        bne copy50
+        push {r4, r5}
+        ldrh r2, [r1], #2
+        strh r2, [r0], #2
+        ldmia r1!, {r2-r5}
+        stmia r0!, {r2-r5}
+        ldmia r1!, {r2-r5}
+        stmia r0!, {r2-r5}
+        ldmia r1!, {r2-r5}
+        stmia r0!, {r2-r5}
+        pop {r4, r5}
         bx lr
 
 @ shift_up: r0 = n: the text area's rows (r4 of them, in slide_step) move up
@@ -649,6 +673,11 @@ render_draw:
         bl scroll_view
         bl clear_screen
         bl draw_text
+        ldr r0, [r11, #L_FH]
+        ldr r1, [r11, #U_TOPLN]
+        subs r1, #1
+        mul r0, r0, r1
+        bl sbar_draw
         bl draw_status
         bl draw_help
         bl draw_menus
@@ -656,18 +685,118 @@ render_draw:
 
 @ cursor_info: line and column of the cursor
 cursor_info:
-        push {r4, lr}
+        push {r4, r5, lr}
         bl cursor
         mov r4, r0
         bl col_of
         str r0, [r11, #U_CURCOL]
+        ldr r5, [r11, #U_LCPOS] @ The line: counted from the last place
+        cmp r5, #0              @ counted (the cache), not from the top
+        beq ci_top
+        subs r5, #1
+        cmp r4, r5
+        blo ci_back
+        mov r0, r5
+        mov r1, r4
+        mvn r2, #0
+        bl count_nl
+        ldr r1, [r11, #U_LCLN]
+        add r0, r0, r1
+        b ci_line
+ci_back:
+        mov r0, r4
+        mov r1, r5
+        mvn r2, #0
+        bl count_nl
+        ldr r1, [r11, #U_LCLN]
+        sub r0, r1, r0
+        b ci_line
+ci_top:
         movs r0, #0
         mov r1, r4
         mvn r2, #0
         bl count_nl
+ci_line:
+        str r0, [r11, #U_LCLN]
+        adds r1, r4, #1
+        str r1, [r11, #U_LCPOS]
         adds r0, #1
         str r0, [r11, #U_CURLN]
-        pop {r4, pc}
+        ldr r0, [r11, #U_NLINES] @ Lines in the text: counted once, then
+        cmp r0, #0              @ kept up to date by the changes
+        bne ci_done
+        bl text_len
+        mov r1, r0
+        mov r0, r4
+        mvn r2, #0
+        bl count_nl
+        ldr r1, [r11, #U_CURLN]
+        add r0, r0, r1
+        str r0, [r11, #U_NLINES]
+ci_done:
+        pop {r4, r5, pc}
+
+@ ----------------------------------------------------------------------------
+@  sbar_draw: r0 = the pixel row of the text at the top: right of the text,
+@  a line the height of the text area with a dot where the view is in the
+@  text (none when it all shows)
+@    r4 top pixel   r5 area height   r6 text pixels left to show   r7 y
+@ ----------------------------------------------------------------------------
+sbar_draw:
+        push {r4-r8, lr}
+        mov r4, r0
+        ldr r0, [r11, #L_ROWS]
+        ldr r1, [r11, #L_FH]
+        mul r5, r0, r1
+        ldr r0, [r11, #U_NLINES] @ Text pixels beyond one view: none, no
+        ldr r1, [r11, #L_FH]    @ bar (r7 = -100: no dot either)
+        mul r6, r0, r1
+        ldr r0, [r11, #L_NCOL]
+        mul r0, r0, r5
+        subs r6, r6, r0
+        mvn r7, #99
+        mov r8, #0x3F           @ r8 = the row's bits: blank (mov: the
+        ble sb_rows             @ flags are the subtraction's)
+        mov r8, #0x3B           @ the line (x = TEXTW + 3)
+        cmp r4, r6              @ The dot: top / (beyond) of the height
+        it hi                   @ less the dot's
+        movhi r4, r6
+        subs r0, r5, #5
+        mul r0, r0, r4
+        udiv r7, r0, r6         @ r7 = its first row, in the text area
+sb_rows:
+@ Pixel x of a row is bit (399 - x): the bar's 6 pixels are the low 6
+@ bits of its first byte (0 black). Written a byte per row: a frame of a
+@ slide redraws it.
+        ldr r0, [r11, #L_Y0]
+        ldr r1, [r11, #U_LCD]
+        movs r2, #52
+        mla r1, r0, r2, r1      @ r1 = the first row's pixels
+        movs r2, #0             @ r2 = row
+sb_row:
+        cmp r2, r5
+        bge sbr_done
+        mov r3, r8
+        sub r0, r2, r7          @ In the dot: narrow on its first and
+        cmp r0, #4              @ last rows, wide between
+        bhi sb_put
+        movs r3, #0x20
+        cmp r0, #0
+        it eq
+        moveq r3, #0x31
+        cmp r0, #4
+        it eq
+        moveq r3, #0x31
+sb_put:
+        ldrb r0, [r1]
+        and r0, r0, #0xC0
+        orr r0, r0, r3
+        strb r0, [r1]
+        adds r1, #52
+        adds r2, #1
+        b sb_row
+sbr_done:
+        pop {r4-r8, pc}
 
 @ ----------------------------------------------------------------------------
 @  scroll_view: move U_TOP so that the cursor shows. With one column the
@@ -731,7 +860,18 @@ sv_jump:
 sv_set:
         str r0, [r11, #U_TOP]
 sv_done:
-        ldr r0, [r11, #U_TOP]   @ Line number of the top
+        bl cursor               @ Line number of the top: the cursor's
+        mov r1, r0              @ (cursor_info) less the lines between,
+        ldr r0, [r11, #U_TOP]   @ not counted from the start
+        cmp r0, r1
+        bhi sv_fromtop
+        mvn r2, #0
+        bl count_nl
+        ldr r1, [r11, #U_CURLN]
+        sub r0, r1, r0
+        str r0, [r11, #U_TOPLN]
+        pop {r4-r8, pc}
+sv_fromtop:
         mov r1, r0
         movs r0, #0
         mvn r2, #0
@@ -748,6 +888,14 @@ sv_done:
 draw_text:
         push {r4-r8, r10, r11, lr}
         sub sp, sp, #20
+        bl sel_get              @ Inverted: the selection, else the text
+        bne dt_hl               @ found
+        ldr r0, [r11, #U_GS]
+        ldr r1, [r11, #U_HILEN]
+        add r1, r1, r0
+dt_hl:
+        str r0, [r11, #U_HLO]
+        str r1, [r11, #U_HHI]
         ldr r0, [r11, #U_FONT]
         bl set_font
         movs r0, #0
@@ -997,13 +1145,11 @@ dl_glyph:
         mla r0, r0, r1, r6
         mov r1, r7
         bl draw_glyph
-        ldr r0, [r11, #U_HILEN] @ Part of the text found: inverted
-        cmp r0, #0
-        beq dl_next1
-        ldr r1, [r11, #U_GS]
-        subs r1, r4, r1
+        ldr r0, [r11, #U_HLO]   @ Selected or found: inverted
+        cmp r4, r0
         blo dl_next1
-        cmp r1, r0
+        ldr r0, [r11, #U_HHI]
+        cmp r4, r0
         bhs dl_next1
         subs r0, r5, r8
         ldr r2, [r11, #L_FW]
@@ -1040,6 +1186,24 @@ dl_rest:
         adds r4, #1
         b dl_rest
 dl_eol:
+        ldr r0, [r11, #U_HLO]   @ A selected newline: one cell inverted
+        cmp r4, r0
+        blo dl_eol2
+        ldr r0, [r11, #U_HHI]
+        cmp r4, r0
+        bhs dl_eol2
+        subs r0, r5, r8
+        blt dl_eol2
+        ldr r1, [r11, #L_CCH]
+        cmp r0, r1
+        bge dl_eol2
+        ldr r2, [r11, #L_FW]
+        mla r0, r0, r2, r6
+        mov r1, r7
+        ldr r3, [r11, #L_FH]
+        movs r12, #2
+        bl rect
+dl_eol2:
         adds r0, r4, #1
         movs r1, #1
         b dl_ret
@@ -1070,6 +1234,12 @@ draw_status:
         addw r4, r11, #U_TMP
         mov r0, r4
         bl mode_name            @ NAV, abc, ABC, 123
+        ldr r1, [r11, #U_MARK]  @ SEL while selecting
+        cmp r1, #0
+        beq ds_nosel
+        ldr r1, =STR_SEL
+        bl sb_lbl
+ds_nosel:
         ldr r1, [r11, #U_SHIFT]
         cmp r1, #0
         beq ds_noshift
@@ -1322,6 +1492,41 @@ dm_row:
 dm_done:
         pop {r4-r6, pc}
 
+@ key_corner: r0 = key (0-5), r1 = its y, r2 = 1 black, 0 framed: its
+@ top right corner cut (a menu behind it), the cut edged when framed
+        .equ KCORNER, 9
+key_corner:
+        push {r4-r7, lr}
+        mov r4, r1
+        adds r0, #1             @ Its last x, as drawn
+        movw r3, #400
+        mul r0, r0, r3
+        movs r3, #6
+        udiv r0, r0, r3
+        subs r5, r0, #2
+        mov r6, r2
+        movs r7, #0
+kcr_row:
+        add r0, r4, r7          @ Row k: from the diagonal to the edge
+        sub r1, r5, #KCORNER - 1
+        add r1, r1, r7
+        mov r2, r5
+        movs r3, #0
+        bl hspan
+        cmp r6, #0
+        bne kcr_next
+        add r0, r4, r7          @ Framed: the diagonal drawn
+        sub r1, r5, #KCORNER - 1
+        add r1, r1, r7
+        mov r2, r1
+        movs r3, #1
+        bl hspan
+kcr_next:
+        adds r7, #1
+        cmp r7, #KCORNER
+        blt kcr_row
+        pop {r4-r7, pc}
+
 @ draw_menu_row: r0 = row (shift), r1 = y
 @    r4 row   r5 y   r6 key   r7 x   r8 black (1) or framed (0)
 draw_menu_row:
@@ -1374,9 +1579,29 @@ dmr_key:
         movs r12, #1
 dmr_box:
         bl rect
+        ldr r0, [r11, #U_MSET]  @ A key that opens a menu: a corner cut
+        add r0, r0, r0, lsl #1
+        add r0, r0, r4
+        movs r1, #6
+        mul r0, r0, r1
+        add r0, r0, r6
+        ldr r1, [r11, #U_BASE]
+        ldr r2, =MENU_CMD
+        add r2, r2, r1
+        ldrb r0, [r2, r0]
+        cmp r0, #C_EDITMENU
+        bne dmr_label
+        mov r0, r6
+        mov r1, r5
+        mov r2, r8
+        bl key_corner
+dmr_label:
         str r8, [r11, #D_INK]   @ White text on black, black on white
-        movs r0, #6             @ The label, centred
-        mul r0, r0, r4
+        ldr r0, [r11, #U_MSET]  @ The label, centred (rows 3-5: the Edit
+        add r0, r0, r0, lsl #1  @ menu)
+        add r0, r0, r4
+        movs r1, #6
+        mul r0, r0, r1
         add r0, r0, r6
         movs r1, #12
         mul r0, r0, r1

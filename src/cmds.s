@@ -365,6 +365,10 @@ type_two:
 @ of a line (only spaces before the cursor), back to the previous
 @ multiple of 8.
 cmd_bksp:
+        push {lr}             @ A selection: delete it
+        bl sel_get
+        pop {lr}
+        bne cmd_delsel
         push {r4-r6, lr}
         bl cursor
         mov r4, r0
@@ -401,6 +405,10 @@ bk_done:
         pop {r4-r6, pc}
 
 cmd_del:
+        push {lr}             @ A selection: delete it
+        bl sel_get
+        pop {lr}
+        bne cmd_delsel
         push {r4, lr}
         bl cursor
         mov r4, r0
@@ -579,12 +587,24 @@ ca_big:
 
 cmd_cutline:
         push {r4-r6, lr}
+        bl sel_get              @ A selection: it, else the line
+        beq cut_line
+        mov r4, r0
+        mov r5, r1
+        bl clip_sel
+        cmp r0, #0
+        beq cut_done
+        b cut_del
+cut_line:
         bl this_line
         mov r4, r0
         mov r5, r1
         bl clip_add
         cmp r0, #0
         beq cut_done
+        movs r0, #1
+        str r0, [r11, #U_CLINE]
+cut_del:
         mov r0, r4
         sub r1, r5, r4
         bl delete
@@ -597,12 +617,25 @@ cut_done:
 @ again adds the next line)
 cmd_copyline:
         push {r4-r6, lr}
+        bl sel_get              @ A selection: it, else the line
+        beq cpy_line
+        bl clip_sel
+        cmp r0, #0
+        beq cpy_done
+        movs r0, #0
+        str r0, [r11, #U_MARK]
+        ldr r0, =STR_COPIED
+        bl set_msg
+        pop {r4-r6, pc}
+cpy_line:
         bl this_line
         mov r4, r0
         mov r5, r1
         bl clip_add
         cmp r0, #0
         beq cpy_done
+        movs r0, #1
+        str r0, [r11, #U_CLINE]
         bl cursor
         bl next_line
         bl vmove
@@ -617,8 +650,24 @@ cmd_paste:
         ldr r4, [r11, #U_CLEN]
         cmp r4, #0
         beq ps_done
+        bl sel_get              @ Over a selection: in its place (one
+        beq ps_nosel            @ undo)
+        bl grp_begin
+        bl cmd_delsel
         bl cursor
-        bl line_start
+        ldr r1, [r11, #U_SCR]
+        movw r12, #S_CLIP
+        add r1, r1, r12
+        mov r2, r4
+        bl insert
+        bl grp_end
+        pop {r4, pc}
+ps_nosel:
+        bl cursor               @ Lines: at the start of the cursor's
+        ldr r1, [r11, #U_CLINE] @ line; else at the cursor
+        cmp r1, #0
+        it ne
+        blne line_start
         ldr r1, [r11, #U_SCR]
         movw r12, #S_CLIP
         add r1, r1, r12
@@ -1388,4 +1437,310 @@ ge_none:
         ldr r0, =STR_NOERR
         bl set_msg
         pop {r4, pc}
+        .ltorg
+
+@ ----------------------------------------------------------------------------
+@  Selection: from U_MARK - 1 to the cursor. The Edit menu.
+@ ----------------------------------------------------------------------------
+@ sel_get: -> r0 = start, r1 = end of the selection, flags: eq if there
+@ is none (r0 = r1 = 0)
+sel_get:
+        push {r4, lr}
+        ldr r4, [r11, #U_MARK]
+        cmp r4, #0
+        beq sg_none
+        subs r4, #1
+        bl cursor
+        mov r1, r4
+        cmp r0, r1
+        bls sg_ok
+        mov r1, r0
+        mov r0, r4
+sg_ok:
+        cmp r0, r1
+        pop {r4, pc}
+sg_none:
+        movs r0, #0
+        movs r1, #0
+        cmp r0, r1
+        pop {r4, pc}
+
+@ mark_at: r0 = position: the selection's other end
+mark_at:
+        adds r0, #1
+        str r0, [r11, #U_MARK]
+        bx lr
+
+@ grp_begin, grp_end: the changes between them are undone as one
+grp_begin:
+        movs r0, #1
+        str r0, [r11, #U_UGRP]
+        bx lr
+grp_end:
+        movs r0, #0
+        str r0, [r11, #U_UGRP]
+        bx lr
+
+@ clip_sel: r0 = start, r1 = end: the clipboard holds that text (not
+@ whole lines) -> r0 = 1 done, 0 too big
+clip_sel:
+        push {r4, lr}
+        movs r2, #0             @ (start again: not after the last copy)
+        str r2, [r11, #U_LASTCMD]
+        bl clip_add
+        cmp r0, #0
+        beq cs_done
+        movs r1, #0
+        str r1, [r11, #U_CLINE]
+cs_done:
+        pop {r4, pc}
+
+@ cmd_select: the selection starts at the cursor (again: none)
+cmd_select:
+        ldr r0, [r11, #U_MARK]
+        cmp r0, #0
+        beq sel_start
+        movs r0, #0
+        str r0, [r11, #U_MARK]
+        bx lr
+sel_start:
+        push {r4, lr}
+        bl cursor
+        bl mark_at
+        ldr r0, =STR_SELMSG
+        bl set_msg
+        pop {r4, pc}
+
+@ cmd_selline: the cursor's line selected; again, the next one too
+cmd_selline:
+        push {r4, lr}
+        ldr r0, [r11, #U_MARK]
+        cmp r0, #0
+        bne sll_more
+        bl this_line
+        mov r4, r1
+        bl mark_at
+        mov r0, r4
+        bl go
+        pop {r4, pc}
+sll_more:
+        bl cursor
+        bl next_line
+        bl go
+        pop {r4, pc}
+
+@ cmd_selword: the name at the cursor selected
+cmd_selword:
+        push {r4, lr}
+        bl cursor
+        bl word_at
+        cmp r0, r1
+        beq slw_done
+        mov r4, r1
+        bl mark_at
+        mov r0, r4
+        bl go
+slw_done:
+        pop {r4, pc}
+
+@ cmd_selall: all the text selected
+cmd_selall:
+        push {r4, lr}
+        movs r0, #0
+        bl mark_at
+        bl text_len
+        bl go
+        pop {r4, pc}
+
+@ cmd_delsel: the selection deleted
+cmd_delsel:
+        push {r4, lr}
+        bl sel_get
+        beq dls_none
+        sub r1, r1, r0
+        bl delete
+        pop {r4, pc}
+dls_none:
+        ldr r0, =STR_NOSEL
+        bl set_msg
+        pop {r4, pc}
+
+@ sel_lines: -> r0 = start, r1 = end of the selection's whole lines (the
+@ cursor's line if none; a selection ending at a line's start leaves
+@ that line out)
+sel_lines:
+        push {r4, r5, lr}
+        bl sel_get
+        beq sln_one
+        mov r4, r0
+        mov r5, r1
+        cmp r5, r4
+        beq sln_end
+        subs r0, r5, #1
+        bl chr
+        cmp r0, #10
+        beq sln_start
+sln_end:
+        mov r0, r5
+        bl next_line
+        mov r5, r0
+sln_start:
+        mov r0, r4
+        bl line_start
+        mov r1, r5
+        pop {r4, r5, pc}
+sln_one:
+        bl this_line
+        pop {r4, r5, pc}
+
+@ cmd_upper, cmd_lower: the selection (or the name at the cursor) in
+@ capitals, in small letters; cmd_indent, cmd_outdent: its lines (or
+@ the cursor's) 8 spaces right, up to 8 left. One undo each; the text
+@ changed stays selected.
+cmd_upper:
+        movs r0, #0
+        b xform
+cmd_lower:
+        movs r0, #1
+        b xform
+cmd_indent:
+        movs r0, #2
+        b xform
+cmd_outdent:
+        movs r0, #3
+        b xform
+
+        .equ XFMAX, LISTN * 8 - 16
+
+@ xform: r0 = 0 upper, 1 lower, 2 indent, 3 outdent
+@    r4 start   r5 end   r6 new text (S_LIST)   r7 its length
+@    r8 kind    r10 position   [sp] 1 at a line's start
+xform:
+        push {r4-r8, r10, lr}
+        sub sp, sp, #8
+        mov r8, r0
+        cmp r8, #2
+        bhs xf_lines
+        bl sel_get
+        bne xf_go
+        bl cursor               @ No selection: the name at the cursor
+        bl word_at
+        cmp r0, r1
+        beq xf_done
+        b xf_go
+xf_lines:
+        bl sel_lines
+xf_go:
+        mov r4, r0
+        mov r5, r1
+        ldr r6, [r11, #U_SCR]
+        movw r12, #S_LIST
+        add r6, r6, r12
+        movs r7, #0
+        mov r10, r4
+        movs r0, #1
+        str r0, [sp]
+xf_loop:
+        cmp r10, r5
+        bhs xf_put
+        movw r0, #XFMAX
+        cmp r7, r0
+        bhs xf_big
+        ldr r0, [sp]            @ A line's start, for indent / outdent
+        cmp r0, #0
+        beq xf_char
+        movs r0, #0
+        str r0, [sp]
+        cmp r8, #2
+        blo xf_char
+        bne xf_out
+        mov r0, r10             @ Indent: 8 spaces (not on empty lines)
+        bl chr
+        cmp r0, #10
+        beq xf_char
+        movs r0, #' '
+        movs r1, #8
+xf_sp:
+        strb r0, [r6, r7]
+        adds r7, #1
+        subs r1, #1
+        bne xf_sp
+        b xf_char
+xf_out:
+        movs r1, #0             @ Outdent: up to 8 spaces, or a tab
+xf_osp:
+        cmp r10, r5
+        bhs xf_put
+        push {r1}
+        mov r0, r10
+        bl chr
+        pop {r1}
+        cmp r0, #9
+        bne xf_onotab
+        cmp r1, #0
+        bne xf_char
+        adds r10, #1
+        b xf_char
+xf_onotab:
+        cmp r0, #' '
+        bne xf_char
+        cmp r1, #8
+        bhs xf_char
+        adds r1, #1
+        adds r10, #1
+        b xf_osp
+xf_char:
+        cmp r10, r5
+        bhs xf_put
+        mov r0, r10
+        bl chr
+        adds r10, #1
+        cmp r8, #1
+        bhi xf_store
+        sub r1, r0, #'a'        @ Upper: a-z; lower: A-Z
+        cmp r8, #0
+        it ne
+        subne r1, r0, #'A'
+        cmp r1, #26
+        bhs xf_store
+        eor r0, r0, #32
+xf_store:
+        strb r0, [r6, r7]
+        adds r7, #1
+        cmp r0, #10
+        bne xf_loop
+        movs r0, #1
+        str r0, [sp]
+        b xf_loop
+xf_put:
+        bl grp_begin            @ The text in its place, as one change
+        mov r0, r4
+        sub r1, r5, r4
+        bl delete
+        mov r0, r4
+        mov r1, r6
+        mov r2, r7
+        bl insert
+        bl grp_end
+        mov r0, r4              @ It stays selected
+        bl mark_at
+        add r0, r4, r7
+        bl go
+xf_done:
+        add sp, sp, #8
+        pop {r4-r8, r10, pc}
+xf_big:
+        ldr r0, =STR_SELBIG
+        bl set_msg
+        b xf_done
+
+@ cmd_editmenu, cmd_menuback: the Edit menu, the main menus
+cmd_editmenu:
+        movs r0, #1
+        str r0, [r11, #U_MSET]
+        bx lr
+cmd_menuback:
+        movs r0, #0
+        str r0, [r11, #U_MSET]
+        bx lr
         .ltorg

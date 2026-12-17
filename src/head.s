@@ -231,7 +231,30 @@
         .equ U_DEC1, 1360       @ Packed texts unpacked: syntax, a help
         .equ U_DEC2, 1552       @ line; description (192 bytes each)
         .equ U_NOBUSY, 1744     @ 1: DB48x's busy icon hidden (1 FREEZE)
-        .equ WORK, 1752
+        .equ U_LISTF, 1748      @ Font of the lists (help, catalog...)
+        .equ U_NLINES, 1752     @ Lines in the text (render)
+        .equ U_SPEEDX, 1756     @ Held up/down: lines a repeat moves, and
+                                @ the slide's speed times this
+        .equ U_HT0, 1760        @ When the held key began repeating
+        .equ U_MARK, 1764       @ Selection: its other end + 1 (0: none)
+        .equ U_UGRP, 1768       @ Undo group: 0 none, 1 open, 2 joining
+        .equ U_MSET, 1772       @ Menus: 0 main, 1 the Edit menu
+        .equ U_CLINE, 1776      @ 1: the clipboard holds whole lines
+        .equ U_HLO, 1780        @ Drawn inverted: from here (selection or
+        .equ U_HHI, 1784        @ text found) to before there
+        .equ U_AUTOOPEN, 1788   @ 1: show the Open list at once
+        .equ U_LCPOS, 1792      @ Line count cache: a position + 1 (0:
+        .equ U_LCLN, 1796       @ none) and the newlines before it
+        .equ U_DATA, 1800       @ EdData.bin loaded: its address (0: none)
+        .equ U_DOFF, 1804       @ and where in the scratch
+        .equ U_DLEN, 1808       @ (bytes read)
+        .equ U_CLIPST, 1812     @ 1: the clipboard pushed, for EdClip
+        .equ WORK, 1816
+        .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
+        .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,
+        .equ ACC_MS2, 360000    @ 26x after 3 s), 64x from 4.8 s
+        .equ SBW, 6             @ Right of the text: the position bar
+        .equ TEXTW, 400 - SBW
 
 @ The scratch text, from U_SCR
         .equ S_SIG, 0           @ 16 bytes: signature (see relocate)
@@ -313,6 +336,7 @@ model_set:
         str r0, [r11, #U_PAIR]
         str r0, [r11, #U_INDENT]
         str r0, [r11, #U_NOBUSY]
+        str r0, [r11, #U_LISTF] @ Terminus 20
         str r0, [r11, #U_REPD]  @ 380 ms
         str r0, [r11, #U_BDLY]  @ 0.9 s
         movs r0, #2
@@ -341,11 +365,19 @@ st_api:
         ldr r0, [r11, #U_EXIT]  @ (no name given, none typed)
         cmp r0, #0
         bne main_exit
+        bl clip_load            @ The clipboard of last time (EdClip)
         bl flush_keys
 
 @ The main loop: draw, wait for a key (or build when they stop), act
 main_loop:
         bl render
+        ldr r0, [r11, #U_AUTOOPEN] @ The first start: the Open list
+        cmp r0, #0
+        beq main_wait
+        movs r0, #0
+        str r0, [r11, #U_AUTOOPEN]
+        bl cmd_openlist
+        b main_post
 main_wait:
         bl wait_key             @ r0 = key, 0 if it is time to build
         cmp r0, #0
@@ -366,6 +398,7 @@ main_key:
         str r0, [r11, #U_HILEN]
         mov r0, r4
         bl dispatch
+main_post:
         ldr r0, [r11, #U_ABORT]
         cmp r0, #0
         bne main_abort

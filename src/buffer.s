@@ -505,6 +505,12 @@ ins_raw:
         mov r1, r5
         mov r2, r6
         bl memcopy
+        mov r0, r5              @ Newlines added: the counts kept
+        mov r1, r6
+        bl nl_bytes
+        mov r1, r0
+        ldr r0, [r11, #U_GS]
+        bl nl_changed
         ldr r0, [r11, #U_GS]
         add r0, r0, r6
         str r0, [r11, #U_GS]
@@ -525,8 +531,62 @@ del_raw:
         cmp r0, r1
         it hi
         movhi r0, r1
+        push {r0}
+        ldr r1, [r11, #U_GE]    @ Newlines taken out: the counts kept
+        sub r1, r0, r1
+        ldr r0, [r11, #U_BUF]
+        ldr r2, [r11, #U_GE]
+        add r0, r0, r2
+        bl nl_bytes
+        rsb r1, r0, #0
+        ldr r0, [r11, #U_GS]
+        bl nl_changed
+        pop {r0}
         str r0, [r11, #U_GE]
         pop {r4, pc}
+
+@ nl_bytes: r0 = bytes, r1 = count -> r0 = newlines among them
+nl_bytes:
+        movs r2, #0
+nlb_loop:
+        subs r1, #1
+        bmi nlb_done
+        ldrb r3, [r0], #1
+        cmp r3, #10
+        it eq
+        addeq r2, #1
+        b nlb_loop
+nlb_done:
+        mov r0, r2
+        bx lr
+
+@ nl_changed: r0 = where the text changed, r1 = newlines added (or taken
+@ out, negative): the line counts follow (the cache of the cursor's
+@ line holds only if the change is at or after it)
+nl_changed:
+        ldr r2, [r11, #U_NLINES]
+        cmp r2, #0
+        beq nlc_cache
+        add r2, r2, r1
+        str r2, [r11, #U_NLINES]
+nlc_cache:
+        ldr r2, [r11, #U_LCPOS]
+        cmp r2, #0
+        beq nlc_done
+        subs r2, #1
+        cmp r0, r2
+        bhs nlc_done
+        movs r2, #0
+        str r2, [r11, #U_LCPOS]
+nlc_done:
+        bx lr
+
+@ nl_reset: a new text: the line counts start again (r12 only)
+nl_reset:
+        movs r12, #0
+        str r12, [r11, #U_NLINES]
+        str r12, [r11, #U_LCPOS]
+        bx lr
 
 @ insert: r0 = pos, r1 = bytes, r2 = count -> r0 = 1 done, 0 no room
 @ (cursor after the inserted text)
@@ -590,6 +650,8 @@ edited:
         push {r4-r6, lr}
         mov r4, r0
         mov r5, r1
+        movs r0, #0             @ No selection after a change
+        str r0, [r11, #U_MARK]
         movs r0, #1
         str r0, [r11, #U_DIRTY]
         str r0, [r11, #U_BDIRTY]
@@ -654,6 +716,19 @@ undo_log:
         mov r5, r1
         mov r6, r2
         mov r7, r3
+        ldr r0, [r11, #U_UGRP]  @ In a group: its first record new, the
+        cmp r0, #1              @ others marked joined (kind + 0x80)
+        bne ul_g2
+        movs r0, #2
+        str r0, [r11, #U_UGRP]
+        movs r0, #0
+        str r0, [r11, #U_UMERGE]
+        b ul_nogrp
+ul_g2:
+        cmp r0, #2
+        it eq
+        orreq r4, r4, #0x80
+ul_nogrp:
         ldr r8, [r11, #U_SCR]
         movw r12, #S_UNDO     @ r8 = the log
         add r8, r8, r12
@@ -824,6 +899,7 @@ cmd_undo:
         ldr r0, [r11, #U_UPOS]
         cmp r0, #0
         beq cu_none
+cu_again:
         ldr r4, [r11, #U_SCR]
         movw r12, #S_UNDO
         add r4, r4, r12
@@ -834,6 +910,8 @@ cmd_undo:
         str r0, [r11, #U_UPOS]
         add r4, r4, r0
         ldrb r5, [r4]           @ kind
+        and r8, r5, #0x80       @ (joined to the one before)
+        and r5, r5, #0x7F
         ldr r6, [r4, #1]        @ position
         ldrh r7, [r4, #5]       @ n
         cmp r5, #1
@@ -857,6 +935,12 @@ cu_end:
         bl edited
         movs r0, #0
         str r0, [r11, #U_UMERGE]
+        cmp r8, #0              @ Joined: the one before too
+        beq cu_out
+        ldr r0, [r11, #U_UPOS]
+        cmp r0, #0
+        bne cu_again
+cu_out:
         pop {r4-r8, pc}
 cu_none:
         bl msg_noundo
@@ -869,11 +953,13 @@ cmd_redo:
         ldr r1, [r11, #U_ULEN]
         cmp r0, r1
         bhs cr_none
+cr_again:
         ldr r4, [r11, #U_SCR]
         movw r12, #S_UNDO
         add r4, r4, r12
         add r4, r4, r0
         ldrb r5, [r4]
+        and r5, r5, #0x7F
         ldr r6, [r4, #1]
         ldrh r7, [r4, #5]
         add r0, r0, r7
@@ -898,6 +984,17 @@ cr_end:
         bl edited
         movs r0, #0
         str r0, [r11, #U_UMERGE]
+        ldr r0, [r11, #U_UPOS]  @ The next one joined to it: it too
+        ldr r1, [r11, #U_ULEN]
+        cmp r0, r1
+        bhs cr_out
+        ldr r4, [r11, #U_SCR]
+        movw r12, #S_UNDO
+        add r4, r4, r12
+        ldrb r1, [r4, r0]
+        tst r1, #0x80
+        bne cr_again
+cr_out:
         pop {r4-r8, pc}
 cr_none:
         bl msg_noredo

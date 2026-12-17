@@ -72,8 +72,42 @@ wk_hclock:
         bl idle_ms
         b wk_held
 wk_repeat:
+        bl now_ms               @ The speed of held up/down: 1 at first,
+        ldr r1, [r11, #U_REPN]  @ then 1 + (t / ACC_MS)^2 (t: ms it has
+        cmp r1, #0              @ repeated), at most ACC_MAX
+        bne wkr_on
+        str r0, [r11, #U_HT0]
+        movs r1, #1
+        str r1, [r11, #U_REPN]
+        str r1, [r11, #U_SPEEDX]
+        mov r0, r4
+        pop {r4-r6, pc}
+wkr_on:
+        adds r1, #1
+        str r1, [r11, #U_REPN]
+        cmp r4, #K_LEFT         @ Only the arrows ◀ ▶ speed up (8 and 2
+        beq wkr_fast            @ keep an even pace)
+        cmp r4, #K_RIGHT
+        beq wkr_fast
         movs r0, #1
-        str r0, [r11, #U_REPN]
+        str r0, [r11, #U_SPEEDX]
+        mov r0, r4
+        pop {r4-r6, pc}
+wkr_fast:
+        ldr r1, [r11, #U_HT0]
+        subs r0, r0, r1
+        movw r1, #ACC_TMAX
+        cmp r0, r1
+        it hi
+        movhi r0, r1
+        mul r0, r0, r0
+        ldr r1, =ACC_MS2
+        udiv r0, r0, r1
+        adds r0, #1
+        cmp r0, #ACC_MAX
+        it hi
+        movhi r0, #ACC_MAX
+        str r0, [r11, #U_SPEEDX]
         mov r0, r4
         pop {r4-r6, pc}
 
@@ -447,8 +481,11 @@ kc_key:
         blt kc_map
         cmp r4, #K_F6
         bgt kc_none
+        ldr r1, [r11, #U_MSET]  @ (rows 3-5: the Edit menu)
+        add r1, r1, r1, lsl #1
+        add r1, r1, r5
         movs r0, #6
-        mul r0, r0, r5
+        mul r0, r0, r1
         add r0, r0, r4
         subs r0, #K_F1
         ldr r1, =MENU_CMD
@@ -515,6 +552,17 @@ kc_none:
 dispatch:
         push {r4-r6, lr}
         mov r5, r0
+        cmp r5, #K_EXIT         @ EXIT with a selection: no selection
+        bne dp_notexit
+        ldr r0, [r11, #U_MARK]
+        cmp r0, #0
+        beq dp_notexit
+        ldr r0, [r11, #U_SHIFT]
+        cmp r0, #0
+        bne dp_notexit
+        str r0, [r11, #U_MARK]
+        pop {r4-r6, pc}
+dp_notexit:
         ldr r0, [r11, #U_REPN]  @ A key held in EDIT: SHIFT toggles CAPS,
         cmp r0, #0              @ a letter becomes its other case
         beq dp_key
@@ -559,10 +607,29 @@ dp_this:
         beq dp_none
         cmp r4, #C_FIRST
         bhs dp_cmd
-        mov r0, r4              @ A character
+        bl sel_get              @ A character (over the selection: in its
+        beq dp_type             @ place, one undo)
+        bl grp_begin
+        bl cmd_delsel
+        mov r0, r4
+        bl type_char
+        bl grp_end
+        b dp_rep
+dp_type:
+        mov r0, r4
         bl type_char
         b dp_rep
 dp_cmd:
+        movs r6, #1             @ r6 = times: held line or page up /
+        ldr r0, [r11, #U_REPN]  @ down, U_SPEEDX (more than 1 for ◀ ▶)
+        cmp r0, #0
+        beq dp_run
+        cmp r4, #C_UP
+        blo dp_run
+        cmp r4, #C_PGDN
+        it ls
+        ldrls r6, [r11, #U_SPEEDX]
+dp_run:
         sub r1, r4, #C_FIRST
         ldr r12, [r11, #U_BASE]
         ldr r2, =CMD_TAB
@@ -571,6 +638,8 @@ dp_cmd:
         add r2, r2, r12
         orr r2, r2, #1
         blx r2
+        subs r6, #1
+        bgt dp_run
 dp_rep:
         ldr r0, [r11, #U_REPN]  @ Repeating already: the key stays held
         cmp r0, #0

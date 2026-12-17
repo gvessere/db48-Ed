@@ -162,6 +162,12 @@ rl_found:
         ldr r12, [r11, #U_BUFOFF]
         add r0, r5, r12
         str r0, [r11, #U_BUF]
+        ldr r0, [r11, #U_DATA]  @ EdData.bin moved with it
+        cmp r0, #0
+        beq rl_done
+        ldr r12, [r11, #U_DOFF]
+        add r0, r5, r12
+        str r0, [r11, #U_DATA]
         b rl_done
 rl_lost:
         movs r0, #0             @ Lost: nothing more can be done
@@ -321,6 +327,13 @@ ra_options:
         ubfx r2, r1, #11, #1
         eor r2, r2, #1
         str r2, [r11, #U_NOBUSY]
+        ubfx r2, r1, #12, #2    @ List font (kept ^ 1: 0, the default, is
+        eor r2, r2, #1          @ Terminus 20)
+        cmp r2, #NFONTS
+        it lo
+        strlo r2, [r11, #U_LISTF]
+        ubfx r2, r1, #14, #1
+        str r2, [r11, #U_CLINE]
 rao_done:
         mov r0, r4
         pop {r4, pc}
@@ -396,24 +409,15 @@ se_no:
 @ ----------------------------------------------------------------------------
 open_text:
         push {r4-r8, lr}
-        addw r0, r11, #U_NAME   @ No name: the file screen (a new file
-        ldrb r0, [r0]           @ too), then on EXIT a name to type (a
-        cmp r0, #0              @ variable)
+        addw r0, r11, #U_NAME   @ No name (the first time): the variable
+        ldrb r0, [r0]           @ Untitled, and the Open list at once
+        cmp r0, #0              @ (EXIT there: Untitled, Open at hand)
         bne ot_named
-        bl pick_file
-        cmp r0, #0
-        beq ot_ask
         addw r0, r11, #U_NAME
-        addw r1, r11, #U_PROMPT
-        bl sb_str
-        b ot_named
-ot_ask:
-        bl ask_name
-        cmp r0, #0
-        bne ot_named
-        movs r0, #4             @ None: leave
-        str r0, [r11, #U_EXIT]
-        b ot_quiet
+        ldr r1, =STR_UNTITLED
+        bl sb_lbl
+        movs r0, #1
+        str r0, [r11, #U_AUTOOPEN]
 ot_named:
         bl name_kind            @ File (.txt) or variable?
         cmp r0, #0
@@ -513,6 +517,8 @@ ot_free:
         subs r5, r5, r0
         movw r0, #S_UNDO
         subs r5, r5, r0
+        movw r0, #D_SIZE        @ (EdData.bin goes at the scratch's end)
+        subs r5, r5, r0
         subs r5, r5, r4         @ r5 = room after the text
         lsr r1, r4, #1          @ What building needs
         add r1, r1, #16384
@@ -541,6 +547,8 @@ ot_share:
         subs r0, r0, r1
         subs r0, r0, r4
         subs r0, r0, r7
+        movw r1, #D_SIZE
+        subs r0, r0, r1
         cmp r8, r0
         it gt
         movgt r8, r0
@@ -553,8 +561,10 @@ ot_size:
         movw r0, #S_UNDO
         add r0, r0, r8
         str r0, [r11, #U_BUFOFF]
-        add r5, r0, r4          @ Scratch size
+        add r5, r0, r4          @ Scratch size, EdData.bin at its end
         add r5, r5, r7
+        movw r0, #D_SIZE
+        add r5, r5, r0
         ldr r0, [r11, #U_BASE]  @ Push it, copied from our own code
         mov r1, r5              @ (RAM: memory after it is at least that
         rpl PushText            @ big), to find it by its first bytes
@@ -570,13 +580,17 @@ ot_size:
         ldr r12, [r11, #U_BUFOFF]
         add r0, r0, r12
         str r0, [r11, #U_BUF]
-        ldr r0, [r11, #U_BUFOFF]
+        movw r0, #D_SIZE
         sub r0, r5, r0
+        str r0, [r11, #U_DOFF]
+        ldr r1, [r11, #U_BUFOFF]
+        sub r0, r0, r1
         str r0, [r11, #U_CAP]
         sub r1, r0, r4          @ The text at the end of the buffer
         str r1, [r11, #U_GE]
         movs r0, #0
         str r0, [r11, #U_GS]
+        bl nl_reset
         ldr r0, [r11, #U_LOADF]
         cmp r0, #0
         beq ot_pop
@@ -607,6 +621,7 @@ ot_pop:
         cmp r0, #0
         bne ot_lost
 ot_read:
+        bl data_load            @ EdData.bin (fonts, catalog, help)
         bl no_crlf              @ PC line ends: CR LF -> LF
         bl text_kind            @ RPL?
         ldr r0, [r11, #U_CX]    @ The cursor where it was
@@ -640,6 +655,92 @@ ot_cmdname:
         ldr r0, =STR_CMDNAME
         bl abort_msg
         pop {r4-r8, pc}
+
+@ ----------------------------------------------------------------------------
+@  data_load: EdData.bin (DATA folder) read into the scratch's end and
+@  checked: its CRC-32 must be the one this Ed was built with (the file
+@  comes from the same build). Read once more if not; without it, Ed goes
+@  on with its first font, no catalog, help line or help screen.
+@    r4 tries left   r5 result, then the data
+@ ----------------------------------------------------------------------------
+data_load:
+        push {r4, r5, r6, lr}
+        movs r4, #2
+dlo_try:
+        movw r0, #D_SIZE
+        str r0, [r11, #U_DLEN]
+        ldr r0, =STR_DATAF
+        ldr r1, [r11, #U_BASE]
+        add r0, r0, r1
+        movs r1, #1             @ (the scratch is level 1)
+        ldr r2, [r11, #U_DOFF]
+        addw r3, r11, #U_DLEN
+        rpl ReadFile
+        mov r5, r0
+        bl relocate
+        cmp r5, #0
+        bne dlo_missing
+        ldr r0, [r11, #U_DLEN]
+        movw r1, #D_SIZE
+        cmp r0, r1
+        bne dlo_bad
+        ldr r5, [r11, #U_SCR]
+        ldr r0, [r11, #U_DOFF]
+        add r5, r5, r0
+        ldr r0, [r5]            @ "EdD1"
+        ldr r1, =0x31446445
+        cmp r0, r1
+        bne dlo_bad
+        add r0, r5, #8          @ The CRC of what follows the header: the
+        movw r1, #D_SIZE - 8    @ header's and ours
+        bl crc32
+        ldr r1, [r5, #4]
+        cmp r0, r1
+        bne dlo_bad
+        ldr r1, =D_CRC
+        cmp r0, r1
+        bne dlo_bad
+        str r5, [r11, #U_DATA]
+        bl ui_metrics           @ (the bars' fonts are in it)
+        pop {r4, r5, r6, pc}
+dlo_bad:
+        subs r4, #1
+        bne dlo_try
+        ldr r0, =STR_BADDATA
+        b dlo_none
+dlo_missing:
+        ldr r0, =SRC_CLRERR
+        bl eval_lbl
+        ldr r0, =STR_NODATA
+dlo_none:
+        bl set_msg
+        movs r0, #0
+        str r0, [r11, #U_DATA]
+        bl ui_metrics
+        pop {r4, r5, r6, pc}
+
+@ crc32: r0 = bytes, r1 = count -> r0 = their CRC-32 (as zlib's)
+crc32:
+        push {r4, lr}
+        ldr r4, =0xEDB88320
+        mvn r2, #0
+crc_byte:
+        subs r1, #1
+        bmi crc_end
+        ldrb r3, [r0], #1
+        eor r2, r2, r3
+        movs r12, #8
+crc_bit:
+        lsrs r2, r2, #1
+        it cs
+        eorcs r2, r2, r4
+        subs r12, #1
+        bne crc_bit
+        b crc_byte
+crc_end:
+        mvn r0, r2
+        pop {r4, pc}
+        .ltorg
 
 @ var_name_ok: r0 = a name (valid characters, < 32 bytes) -> r0 = 1 if
 @ RPL takes it as a variable name, not a command (bar is BarPlot)
@@ -1189,15 +1290,14 @@ rn_done:
         pop {r4, pc}
 
 @ ----------------------------------------------------------------------------
-@  Open another file: save this one, leave, come back with the new one
+@  Open another file: save this one, leave, come back with the new one.
+@  Ed's Open list first; its first entry brings the system's file screen
 @ ----------------------------------------------------------------------------
+@ (cmd_openlist: the same, at the first start)
 cmd_open:
+cmd_openlist:
         push {r4, lr}
-        bl pick_file            @ The file screen first (a new file too)
-        mov r4, r0
-        bl refresh              @ (it drew over the text)
-        cmp r4, #0
-        bne op_new
+op_list:
         movs r0, #0             @ EXIT there: the Open list: files, the
                                 @ previous one, the variables holding a
         strb r0, [r11, #U_PROMPT] @ text; the name chosen or typed comes
@@ -1292,6 +1392,7 @@ open_here:
         movs r0, #0
         str r0, [r11, #U_SCR]
         str r0, [r11, #U_GS]    @ (no cursor to restore: from the top)
+        bl nl_reset             @ (a new text: line counts again)
         str r0, [r11, #U_TOP]
         str r0, [r11, #U_HN]
         str r0, [r11, #U_HPOS]
@@ -1441,6 +1542,8 @@ qu_stay:
 @ ----------------------------------------------------------------------------
 prepare_exit:
         push {r4, lr}
+        movs r0, #0
+        str r0, [r11, #U_CLIPST]
         ldr r0, [r11, #U_EXIT]
         cmp r0, #4
         beq pe_yes              @ Leaving without storing anything
@@ -1457,13 +1560,15 @@ prepare_exit:
         bne pe_nomem
         ldr r0, [r11, #U_ISVAR] @ The variable
         cmp r0, #0
-        beq pe_yes
+        beq pe_clip
         ldr r0, [r11, #U_DIRTY]
         cmp r0, #0
-        beq pe_yes
+        beq pe_clip
         bl push_all
         cmp r0, #0
         bne pe_nomem2
+pe_clip:
+        bl clip_push
 pe_yes:
         movs r0, #1
         pop {r4, pc}
@@ -1475,6 +1580,68 @@ pe_nomem:
         bl set_msg
         movs r0, #0
         str r0, [r11, #U_EXIT]
+        pop {r4, pc}
+
+@ clip_push: the clipboard pushed for EdClip if not empty and there is
+@ room (it is copied first: pushing may move the scratch); U_CLIPST = 1
+@ if pushed. Without room it is just not kept.
+clip_push:
+        push {r4, lr}
+        sub sp, sp, #CLIPSZ
+        ldr r4, [r11, #U_CLEN]
+        cmp r4, #0
+        beq cp_done
+        mov r0, sp
+        ldr r1, [r11, #U_SCR]
+        movw r12, #S_CLIP
+        add r1, r1, r12
+        mov r2, r4
+        bl memcopy
+        mov r0, sp
+        mov r1, r4
+        bl push_text
+        cmp r0, #0
+        bne cp_err
+        movs r0, #1
+        str r0, [r11, #U_CLIPST]
+        b cp_done
+cp_err:
+        ldr r0, =SRC_CLRERR
+        bl eval_lbl
+cp_done:
+        add sp, sp, #CLIPSZ
+        pop {r4, pc}
+
+@ clip_load: the clipboard from EdClip (a text up to CLIPSZ bytes;
+@ none, or longer: empty)
+clip_load:
+        push {r4, lr}
+        ldr r0, [r11, #U_SCR]
+        cmp r0, #0
+        beq clp_done
+        ldr r0, =SRC_CLIP
+        bl eval_lbl
+        cmp r0, #0
+        bne clp_err
+        ldr r0, [r11, #U_SCR]   @ (it may have moved)
+        movw r12, #S_CLIP
+        add r0, r0, r12
+        movw r1, #CLIPSZ
+        bl pop_text
+        cmp r0, #0
+        bne clp_err
+        movw r2, #CLIPSZ
+        cmp r1, r2
+        it hi
+        movhi r1, #0
+        str r1, [r11, #U_CLEN]
+clp_done:
+        pop {r4, pc}
+clp_err:
+        ldr r0, =SRC_CLRERR
+        bl eval_lbl
+        movs r0, #0
+        str r0, [r11, #U_CLEN]
         pop {r4, pc}
 
 @ state_text: EdState in U_TMP: name, cursor, top, font, menus, column
@@ -1551,6 +1718,11 @@ st_prev:
         ldr r2, [r11, #U_NOBUSY] @ (kept inverted: 0, the default, is on)
         eor r2, r2, #1
         orr r1, r1, r2, lsl #11
+        ldr r2, [r11, #U_LISTF] @ (kept ^ 1 too)
+        eor r2, r2, #1
+        orr r1, r1, r2, lsl #12
+        ldr r2, [r11, #U_CLINE] @ (EdClip holds whole lines)
+        orr r1, r1, r2, lsl #14
         adds r1, #1
         bl sb_num
         bl st_nl
@@ -1583,6 +1755,12 @@ exit_command:
         ldr r1, [r11, #U_SCR]
         cmp r1, #0
         beq ec_drops
+        ldr r1, [r11, #U_CLIPST] @ 'EdClip' STO (on top)
+        cmp r1, #0
+        beq ec_var
+        ldr r1, =SRC_STOCLIP
+        bl sb_lbl
+ec_var:
         ldr r1, [r11, #U_ISVAR] @ 'Name' STO
         cmp r1, #0
         beq ec_state

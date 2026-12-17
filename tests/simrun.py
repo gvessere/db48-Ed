@@ -20,6 +20,7 @@ SIM = os.environ.get('DB50X_SIM', os.path.join(os.path.dirname(__file__), '..', 
 HOME = os.path.expanduser('~/.local/share/DB48X/DB48X')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ED = os.path.join(ROOT, 'dist', 'Ed.48s')
+DATA_BIN = os.path.join(ROOT, 'dist', 'EdData.bin')
 SHOTS = '/tmp/simshots'
 
 
@@ -71,9 +72,13 @@ def run(keys, commands, files=None, keep_files=False, state=None,
     if not keep_files:
         shutil.rmtree(data, ignore_errors=True)
     os.makedirs(data, exist_ok=True)
-    for n, t in (files or {}).items():
-        open(os.path.join(data, n), 'wb').write(
-            t.encode() if isinstance(t, str) else t)
+    files = dict(files or {})
+    if 'EdData.bin' not in files:     # as installed (None: not there)
+        files['EdData.bin'] = open(DATA_BIN, 'rb').read()
+    for n, t in files.items():
+        if t is not None:
+            open(os.path.join(data, n), 'wb').write(
+                t.encode() if isinstance(t, str) else t)
     shutil.rmtree(SHOTS, ignore_errors=True)
     os.makedirs(SHOTS)
     kf = '/tmp/simkeys'
@@ -99,6 +104,8 @@ def run(keys, commands, files=None, keep_files=False, state=None,
         r.shots[f[:-4]] = Image.open(os.path.join(SHOTS, f)).convert('L')
     r.files = {}
     for f in os.listdir(data):
+        if f == 'EdData.bin':
+            continue
         r.files[f] = open(os.path.join(data, f), 'rb').read().decode(
             'utf-8', 'replace')
     return r

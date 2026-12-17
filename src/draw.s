@@ -18,7 +18,11 @@ set_font:
         str r0, [r11, #D_FW]
         str r2, [r11, #D_GH]
         str r3, [r11, #D_GLY]
-        ldr r12, [r11, #U_BASE] @ and the bytes of a glyph row: 1 or 2
+        ldr r12, [r11, #U_DATA] @ and the bytes of a glyph row: 1 or 2
+        cmp r12, #0             @ (the first font without EdData.bin)
+        it eq
+        moveq r4, #0
+        ldr r12, [r11, #U_BASE]
         ldr r1, =FONTS
         add r1, r1, r12
         add r0, r4, r4, lsl #1
@@ -28,6 +32,10 @@ set_font:
         pop {r4, pc}
 
 font_info:
+        ldr r12, [r11, #U_DATA] @ Fonts past the first are in EdData.bin:
+        cmp r12, #0             @ without it, the first
+        it eq
+        moveq r0, #0
         ldr r12, [r11, #U_BASE]
         ldr r3, =FONTS
         add r3, r3, r12
@@ -36,7 +44,11 @@ font_info:
         ldrh r0, [r3]
         ldrh r1, [r3, #2]
         ldrh r2, [r3, #4]
-        ldr r3, [r3, #8]        @ (offset of the glyphs)
+        ldr r3, [r3, #8]        @ (offset of the glyphs: in our code, or
+        tst r3, #0x80000000     @ with the top bit in EdData.bin)
+        itt ne
+        bicne r3, r3, #0x80000000
+        ldrne r12, [r11, #U_DATA]
         add r3, r3, r12
         bx lr
 
@@ -46,6 +58,16 @@ ui_font:
         ldr r0, [r11, #U_UIF]
         bl set_font
         ldr r0, [r11, #U_UIH]
+        pop {r4, pc}
+
+@ list_metrics: while a list is up, its rows and bars use U_LISTF
+list_metrics:
+        push {r4, lr}
+        ldr r0, [r11, #U_LISTF]
+        str r0, [r11, #U_UIF]
+        bl font_info
+        adds r1, #2
+        str r1, [r11, #U_UIH]
         pop {r4, pc}
 
 @ menu_font: the menu font as drawing font -> r0 = row height of menus

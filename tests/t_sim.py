@@ -1,6 +1,7 @@
 """Scenarios on the real DB48x simulator (see simrun.py)"""
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
+from simrun import DATA_BIN  # noqa: E402
 from simrun import *
 SAMPLE = open(os.path.join(os.path.dirname(__file__), 'sample.txt')).read()
 OUT = os.path.join(os.path.dirname(__file__), 'out')
@@ -96,9 +97,9 @@ for mem in (200, 300):
     check(f'memory {mem}K: no crash', 'crash' not in r.err and 'rror' not in r.out, r.out + r.err[-500:])
     r.shots.get('m') and r.shots['m'].save(OUT + f'/s12_mem{mem}.png')
 
-# 13. Edit a variable opened from the prompt (EXIT on the file screen),
-# open another variable from inside (the first is stored on the way),
-# edit, quit saving
+# 13. Edit a variable chosen in the Open list shown at the first start
+# (typed: the list narrows to it), open another variable from inside
+# (the first is stored on the way), edit, quit saving
 keys=(['wait:1500'] + keys_for_text('foo') + [ENTER, 'wait:300', ENTER] + keys_for_text('n') +
       [EXIT, K['RCL'], 'wait:300'] + keys_for_text('baz') + [ENTER, 'wait:300', ENTER] + keys_for_text('m') +
       [EXIT, EXIT, ENTER, 'wait:100'])
@@ -140,36 +141,40 @@ check('EXIT during a build: saved, clean', not bad, f'bad {bad}')
 # 17. A big file with little memory: ReadFile, WriteFile and Assemble work
 # on Ed's buffer, so a file needs about its size, not twice. 145 KB opens,
 # builds and saves with about 228 KB free (it needed 341 KB to open).
-# (The limit moves with Ed's own size: 325 KB is enough since the texts
-# and small fonts are packed.)
+# (The limit moves with Ed's own size, which is in memory twice while it
+# runs: 335 KB since the Edit menu and the selection.)
 big, i = '', 0
 while len(big) < 145 * 1024:
     big += SAMPLE.replace('start', f'start{i}').replace('loop', f'loop{i}') \
                  .replace('step', f'step{i}').replace('COUNT', f'COUNT{i}')
     i += 1
 r = run(['wait:4000', 'shot:big', ENTER] + keys_for_text('@') + [EXIT, K['STO'], 'wait:500', EXIT, 'wait:2000'],
-        ['"big.txt" Ed', 'DEPTH'], {'big.txt': big}, memory=330, trace=True)
+        ['"big.txt" Ed', 'DEPTH'], {'big.txt': big}, memory=335, trace=True)
 built = any('API 16' in l and l.endswith('-> 0') for l in r.err.split('\n'))
 check('big file, little memory: opens, builds, saves',
       built and r.files.get('big.txt') == '@' + big and r.out.strip().split('\n')[-1] == '0',
       r.out[-300:])
 
-# 18. Open: the system's file selection screen first (with a new file),
-# and on EXIT there the list of variables holding a text, filtered as
-# typed. select:F answers the next file selection screen in the
-# simulator (F empty: EXIT). A number variable is not listed.
+# 18. Open: Ed's list first (variables holding a text, filtered as
+# typed); its first entry brings the system's file selection screen
+# (with a new file). select:F answers the next file selection screen in
+# the simulator (F empty: EXIT). A number variable is not listed.
 RCL = K['RCL']
 setup = ['"nop" \'Prog\' STO', '"mov r0, r1" \'Loop\' STO', "3 'Count' STO"]
 files = {'a.txt': 'nop\n', 'b.txt': '@ file b\nnop\n'}
 cases = {
-    'list':     (['select:', RCL, 'wait:300', 'shot:list', EXIT], 'a.txt'),
-    'variable': (['select:', RCL, 'wait:300'] + keys_for_text('l') + [ENTER],
+    'list':     ([RCL, 'wait:300', 'shot:list', EXIT], 'a.txt'),
+    'variable': ([RCL, 'wait:300'] + keys_for_text('l') + [ENTER],
                  'Loop'),
-    'file':     (['select:b.txt', RCL, 'wait:300'], 'b.txt'),
-    'new file': (['select:newf', RCL, 'wait:300'], 'newf.txt'),
-    'new':      (['select:', RCL, 'wait:300'] + keys_for_text('newt.txt')
+    'file':     (['select:b.txt', RCL, 'wait:300', ENTER, 'wait:300'],
+                 'b.txt'),
+    'new file': (['select:newf', RCL, 'wait:300', ENTER, 'wait:300'],
+                 'newf.txt'),
+    'new':      ([RCL, 'wait:300'] + keys_for_text('newt.txt')
                  + [ENTER], 'newt.txt'),
-    'cancel':   (['select:', RCL, 'wait:300', EXIT], 'a.txt'),
+    'cancel':   ([RCL, 'wait:300', EXIT], 'a.txt'),
+    'file screen, EXIT': (['select:', RCL, 'wait:300', ENTER, 'wait:300',
+                           EXIT], 'a.txt'),
 }
 for name, (keys, want) in cases.items():
     r = run(['wait:1500'] + keys + ['wait:1500', EXIT, 'wait:1500'],
@@ -201,7 +206,7 @@ sheet([r.shots[k] for k in ('snips', 'snip1', 'snip2')], OUT + '/s19_snippets.pn
 
 # 20. Settings on the real runtime: change some, quit, they come back
 r = run(['wait:1500', S, S, K['SIGMA'], 'wait:300', 'shot:set',
-         K['DOWN'], K['DOWN'], K['DOWN'], ENTER,
+         K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], ENTER,
          K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], ENTER,
          EXIT, 'wait:300', 'shot:after', EXIT, 'wait:1000'],
         ['"s.txt" Ed', 'DEPTH', "'EdState' RCL"], {'s.txt': 'nop\n'})
@@ -221,12 +226,44 @@ for pre, want in ((['MathMenu'], 'MathMenu'), ([], '0')):
     check(f'menu refreshed on exit ({want})',
           r.out.strip().split('\n')[-2:] == [want, '1'], r.out[-200:])
 
-# 22. Started with no name and no EdState: the file selection screen
-# (a new file named there), not a name to type
-r = run(['select:first', 'wait:1500', K['STO'], 'wait:500', EXIT,
-         'wait:1000'], ['Ed', 'DEPTH', "'EdState' RCL"], {})
-check('no name: the file screen, a new file', 'first.txt' in r.files
+# 22. Started with no name and no EdState: Untitled, and Ed's Open list
+# at once. Its first entry, the file screen: a new file named there.
+r = run(['select:first', 'wait:1500', ENTER, 'wait:500', K['STO'],
+         'wait:500', EXIT, 'wait:1000'], ['Ed', 'DEPTH', "'EdState' RCL"], {})
+check('first start: the Open list, then a new file', 'first.txt' in r.files
       and '"first.txt\n' in r.out, (sorted(r.files), r.out[-200:]))
+# EXIT on that list: Untitled, with Open (VAR) at hand
+r = run(['wait:1500', EXIT, 'wait:300', 'select:b.txt', K['RCL'],
+         'wait:300', ENTER, 'wait:500', EXIT, 'wait:1000'], ['Ed', 'DEPTH', "'EdState' RCL"],
+        {'b.txt': 'nop\n'})
+check('first start, EXIT: Untitled, then Open works',
+      r.out.startswith('0\n0\n"b.txt\n') and '\nUntitled\n' in r.out,
+      r.out[-200:])
+
+# 23. EdData.bin missing or damaged in DATA: Ed goes on (8x16 font, no
+# help or catalog), saves as usual
+for name, data in (('missing', None),
+                   ('damaged', open(DATA_BIN, 'rb').read()[:9000])):
+    r = run(['wait:1500', 'shot:' + name, S, K['TAN'], 'wait:300', EXIT,
+             K['SIGMA'], 'wait:300', EXIT, K['STO'], 'wait:500', EXIT,
+             'wait:1000'], ['"d.txt" Ed', 'DEPTH'],
+            {'d.txt': 'nop\n', 'EdData.bin': data})
+    check(f'EdData.bin {name}: Ed runs, saves', 'rror' not in r.out
+          and r.out.strip().split('\n')[-1] == '0'
+          and r.files.get('d.txt') == 'nop\n', r.out[-200:])
+    sheet([r.shots[name]], OUT + f'/s23_data_{name}.png')
+
+# 24. The clipboard is kept in EdClip: copied in one run (a whole line),
+# pasted in the next, on another file, as a line
+r = run(['wait:1500', 14, 'wait:300', EXIT, 'wait:1500', 16, 'wait:300',
+         K['STO'], 'wait:500', EXIT, 'wait:1000'],
+        ['"a.txt" Ed', '"b.txt" Ed', 'DEPTH', "'EdClip' RCL",
+         "'EdState' RCL"], {'a.txt': 'line one\nline two\n', 'b.txt': 'x\n'})
+st = [l for l in r.out.strip().split('\n') if l.strip('"').isdigit()]
+flags = int(st[-1]) - 1 if st else 0     # EdState's last number
+check('clipboard kept between runs: pasted as a line', r.files.get('b.txt')
+      == 'line one\nx\n' and '"line one\n' in r.out.replace('\\n', '\n')
+      and flags >> 14 & 1, (r.files.get('b.txt'), r.out[-300:]))
 
 print('FAILED:', fails if fails else 'none')
 sys.exit(1 if fails else 0)

@@ -73,3 +73,80 @@ e.run([S])
 e.hold(K['LEFT'], 1500)
 assert text[:e.cursor()].count(b'\n') < line - 3, e.cursor()
 print('held SHIFT ▶ / ◀: on down / up:', line, 'lines: ok')
+
+# The position bar, right of the text: a line, and a dot where the view
+# is (top at the start, bottom at the end); none when it all shows
+def text_rows(e):
+    y0 = e.word(196)                      # L_Y0, L_ROWS * L_FH
+    return range(y0, y0 + e.word(200) * e.word(192))
+
+
+def dot_y(e):
+    px = e.image().load()
+    ys = [y for y in text_rows(e) if px[395, y] == 0]
+    return (sum(ys) // len(ys)) if ys else None
+
+
+def bar_rows(e):
+    px = e.image().load()
+    return sum(1 for y in text_rows(e) if px[397, y] == 0)
+
+
+text = b''.join(b'line %d\n' % i for i in range(300))
+e = Ed(files={'k.txt': text}, stack=[b'k.txt']); e.start()
+top = dot_y(e)
+assert top is not None and bar_rows(e) > 100, (top, bar_rows(e))
+e.run([K['ENTER'], S, S, K['INV']], idle_ms=2000)     # EDIT, the end
+bottom = dot_y(e)
+assert bottom is not None and bottom > top + 100, (top, bottom)
+e.run([S, S, K['SIGMA']], idle_ms=2000)              # the start again
+assert dot_y(e) == top, (dot_y(e), top)
+e = Ed(files={'k.txt': b'short\n'}, stack=[b'k.txt']); e.start()
+assert dot_y(e) is None and bar_rows(e) == 0, 'no bar when it all shows'
+print('position bar: dot at', top, 'then', bottom, ': ok')
+
+# Held ▶ (page down in NAV) goes faster and faster: in 4 s, much more
+# than 4 times the lines of the first second (smooth scrolling and not)
+text = b''.join(b'line %d\n' % i for i in range(6000))
+
+
+def held_lines(ms, smooth):
+    e = Ed(files={'k.txt': text}, stack=[b'k.txt']); e.start()
+    if not smooth:
+        e.mu.mem_write(e.r11() + 1252, (0).to_bytes(4, 'little'))
+    e.hold(K['RIGHT'], ms)
+    return text[:e.cursor()].count(b'\n')
+
+
+for smooth in (True, False):
+    one, four = held_lines(1000, smooth), held_lines(4000, smooth)
+    assert four > 8 * one, (smooth, one, four)
+    print('held ▶, smooth' if smooth else 'held ▶, not smooth', ':', one,
+          'lines in 1 s,', four, 'in 4 s: ok')
+
+# The line counts are kept up to date, not recounted: after typing,
+# deleting, cutting, pasting, undo and redo, the cursor's line, the
+# top's and the total are still right
+import random
+rnd = random.Random(7)
+text = b''.join(b'l%d\n' % i for i in range(400))
+e = Ed(files={'k.txt': text}, stack=[b'k.txt'], free=2000000); e.start()
+ops = ([K['K2']] * 5 + [K['K8']] * 3 + [K['RIGHT'], K['LEFT']]
+       + [K['CHS'], K['EEX'], K['XEQY'], K['DIV'], K['MUL']])
+bad = []
+for step in range(120):
+    k = rnd.choice(ops + ['type', 'nl'])
+    if k == 'type':
+        e.run([K['ENTER']]); e.type('ab'); e.run([K['EXIT']])
+    elif k == 'nl':
+        e.run([K['ENTER'], K['ENTER'], K['EXIT']])     # a new line
+    else:
+        e.run([k])
+    t = e.text()
+    cur = t[:e.cursor()].count('\n') + 1
+    top = t[:e.word(40)].count('\n') + 1
+    if (e.word(1752), e.word(224), e.word(232)) != (t.count('\n') + 1, cur, top):
+        bad.append((step, k, e.word(1752), t.count('\n') + 1, e.word(224),
+                    cur, e.word(232), top))
+assert not bad, bad[:3]
+print('line counts kept up to date through 120 edits and moves: ok')

@@ -111,7 +111,8 @@ pr_end:
         pop {r4-r8, pc}
 
 @ ----------------------------------------------------------------------------
-@  The catalog: CAT_N entries in CAT_TAB, sorted by name in lower case
+@  The catalog (EdData.bin): CAT_N entries in its CATT section, sorted by
+@  name in lower case
 @ ----------------------------------------------------------------------------
 @ cat_text: r0 = entry -> r0 = name, r1 = syntax, r2 = description
 cat_text:
@@ -134,24 +135,32 @@ cat_text:
 @ cat_name: r0 = entry -> r0 = its name (the syntax and description,
 @ packed, follow it)
 cat_name:
-        ldr r12, [r11, #U_BASE]
-        ldr r1, =CAT_TAB
+        ldr r12, [r11, #U_DATA] @ (the catalog is in EdData.bin)
+        movw r1, #D_CATT
         add r1, r1, r12
         ldrh r0, [r1, r0, lsl #2]
-        ldr r1, =CAT_STR
+        movw r1, #D_CATS
         add r1, r1, r12
         add r0, r0, r1
         bx lr
 
+@ cat_count: -> r0 = entries in the catalog (0 without EdData.bin)
+cat_count:
+        ldr r0, [r11, #U_DATA]
+        cmp r0, #0
+        it ne
+        movwne r0, #CAT_N
+        bx lr
+
 @ unpack: r0 = packed text (zero-terminated), r1 = where to write it ->
-@ r0 = the zero written at its end. A byte c with a pair in BPE_TAB
+@ r0 = the zero written at its end. A byte c with a pair in the BPE section
 @ stands for its two bytes, each maybe a pair again (a stack of them).
 unpack:
         push {r4-r6, lr}
         mov r4, r0
         mov r5, r1
-        ldr r6, =BPE_TAB
-        ldr r2, [r11, #U_BASE]
+        movw r6, #D_BPE
+        ldr r2, [r11, #U_DATA]
         add r6, r6, r2
         mov r12, sp             @ (the stack's bottom)
 up_next:
@@ -188,8 +197,8 @@ ct_next:                        @ r0 = text -> r0 = after its zero
 @ cat_kind: r0 = entry -> r0 = category (0 instruction, 1 directive,
 @ 2 rpl API, 3 note)
 cat_kind:
-        ldr r12, [r11, #U_BASE]
-        ldr r1, =CAT_TAB
+        ldr r12, [r11, #U_DATA]
+        movw r1, #D_CATT
         add r1, r1, r12
         add r1, r1, r0, lsl #2
         ldrb r0, [r1, #2]
@@ -223,8 +232,9 @@ cc_done:
 cat_find:
         push {r4-r8, lr}
         mov r4, r0
+        bl cat_count
+        mov r6, r0
         movs r5, #0
-        movw r6, #CAT_N
 cf_loop:
         cmp r5, r6
         bge cf_none
@@ -489,7 +499,7 @@ CONDS:  .ascii "eqnecsccmiplvsvchilsgeltgtlealhslo"
 @ ============================================================================
 @  The items are 8-byte entries at S_LIST in the scratch: for the catalog
 @  its entry number, for the labels their position and line, for the
-@  help the line's offset in HELP_TXT, for Open the offset of a variable's
+@  help the line's offset in the HELP section, for Open the offset of a variable's
 @  name at S_POOL (-1: files in DATA, -2: back to the previous one).
 @  U_LFLT filters the catalog, the labels and Open: only names starting
 @  with it (ignoring case).
@@ -724,9 +734,22 @@ csn_done:
 @    r4 room   r5 result
 snip_load:
         push {r4-r6, lr}
-        ldr r0, [r11, #U_GE]
-        ldr r1, [r11, #U_GS]
-        sub r4, r0, r1
+        ldr r0, [r11, #U_GE]    @ Room: the gap, or the undo log's unused
+        ldr r1, [r11, #U_GS]    @ end if bigger (big texts leave a small
+        sub r4, r0, r1          @ gap; nothing is logged while the list
+        ldr r0, [r11, #U_UNDOSZ] @ is up, and the snippet is built in
+        ldr r2, [r11, #U_ULEN]  @ S_LIST before it is inserted)
+        sub r0, r0, r2
+        cmp r0, r4
+        bls sld_gap
+        mov r4, r0
+        ldr r1, [r11, #U_SCR]   @ (as an offset from the buffer, as the
+        ldr r0, [r11, #U_BUF]   @ gap's)
+        sub r1, r1, r0
+        movw r0, #S_UNDO
+        add r1, r1, r0
+        add r1, r1, r2
+sld_gap:
         str r4, [r11, #U_TLEN]
         str r1, [r11, #U_SNIPO]
         ldr r0, =STR_SNIPF
@@ -734,7 +757,7 @@ snip_load:
         add r0, r0, r1
         movs r1, #1
         ldr r2, [r11, #U_BUFOFF]
-        ldr r3, [r11, #U_GS]
+        ldr r3, [r11, #U_SNIPO]
         add r2, r2, r3
         addw r3, r11, #U_TLEN
         rpl ReadFile
@@ -956,6 +979,7 @@ lr_enter:
 lr_item:
         bl list_enter
 lr_done:
+        bl ui_metrics           @ The bars' font back
         str r5, [r11, #U_MODE]
         movs r0, #0
         str r0, [r11, #U_HELD]
@@ -1187,7 +1211,7 @@ list_items:
         beq li_set
         movs r6, #0             @ Catalog: r6 = entry
 li_cat:
-        movw r0, #CAT_N
+        bl cat_count
         cmp r6, r0
         bge li_end
         ldr r0, [r11, #U_LCAT]  @ Of the kind chosen (F2-F5)?
@@ -1211,8 +1235,10 @@ li_catn:
         adds r6, #1
         b li_cat
 li_help:
-        ldr r6, [r11, #U_BASE]  @ Help: each line of HELP_TXT
-        ldr r0, =HELP_TXT
+        ldr r6, [r11, #U_DATA]  @ Help: each line of its text (EdData.bin;
+        cmp r6, #0              @ none without it)
+        beq li_end
+        movw r0, #D_HELP
         add r6, r6, r0
 li_hline:
         ldrb r0, [r6]           @ Two empty lines end it
@@ -1222,7 +1248,9 @@ li_hline:
         cmp r0, #0
         beq li_end
 li_hadd:
-        str r6, [r4], #8
+        ldr r0, [r11, #U_DATA]  @ (kept as an offset: the data is in the
+        sub r0, r6, r0          @ scratch, which may move)
+        str r0, [r4], #8
         adds r5, #1
 li_hskip:
         ldrb r0, [r6], #1
@@ -1447,6 +1475,7 @@ po_yes:
 list_draw:
         push {r4-r8, r10, r11, lr}
         sub sp, sp, #4
+        bl list_metrics         @ (again each time: Settings may change it)
         bl clear_screen
         bl ui_font
         movs r0, #0             @ Title bar
@@ -2234,6 +2263,8 @@ list_row:
         pop {r4-r6, pc}
 lw_help:
         ldr r0, [r4]            @ (packed: unpacked first)
+        ldr r1, [r11, #U_DATA]
+        add r0, r0, r1
         addw r1, r11, #U_DEC1
         bl unpack
         movs r0, #2

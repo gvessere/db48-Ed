@@ -8,6 +8,7 @@ Fonts: six bold bitmap fonts from the bitmap-fonts collection (tools/fonts/,
 see SOURCE.md): Tamzen 5x9, Ctrld 10 and 13, Terminus 16, 20 and 24.
 """
 import json
+import zlib
 import os
 import sys
 
@@ -21,7 +22,7 @@ import catalog        # noqa: E402
 # everything else. The program maps the UTF-8 of EXTRA to 95 on
 # (glyph_utf8, EXTRA_CP in data.s). « » × ÷ come from the fonts; the
 # DB48X overlay's key symbols (√ ◀ ▶ ⚙ ←) are drawn by draw_symbol.
-EXTRA = ['\xab', '\xbb', '\xd7', '\xf7', '\u221a', '\u25c0', '\u25b6',
+EXTRA = ['\xab', '\xbb', '\xd7', '\xf7', '\u221a', '\u25c0', '\u25b6', '\u2191',
          '\u2699', '\u2190']
 CHARS = [chr(c) for c in range(32, 127)] + EXTRA
 NGLYPH = len(CHARS) + 1          # + the box
@@ -55,6 +56,15 @@ def draw_symbol(ch, w, h, ref):
             px(k, y0 + k)
             px(k + 1, y0 - k)
             px(k + 1, y0 + k)
+    elif ch == '\u2191':                         # ↑: shaft and head
+        x0 = (w - 2) // 2
+        for y in range(top, bot + 1):
+            px(x0, y)
+        for k in range(1, max(2, min((w - 1) // 2, ch_h // 2) + 1)):
+            px(x0 - k, top + k)
+            px(x0 + k, top + k)
+            px(x0 - k, top + k + 1)
+            px(x0 + k, top + k + 1)
     elif ch == '\u221a':                         # √: three strokes
         def line(x0, y0, x1, y1):
             n = max(abs(x1 - x0), abs(y1 - y0), 1)
@@ -141,10 +151,12 @@ COMMANDS = [
     'fontup', 'menus', 'cols', 'linenum', 'autobuild', 'help',
     'helpline', 'laquo', 'raquo', 'dupline', 'comment', 'replace', 'uifont', 'heavy',
     'findword', 'snippets', 'settings',
+    'select', 'selline', 'selword', 'selall', 'delsel', 'upper', 'lower',
+    'indent', 'outdent', 'editmenu', 'menuback',
 ]
 C = {n: 0x80 + i for i, n in enumerate(COMMANDS)}
 REPEAT = {'left', 'right', 'up', 'down', 'pgup', 'pgdn', 'wleft', 'wright',
-          'bksp', 'del', 'undo', 'redo'}
+          'bksp', 'del', 'undo', 'redo', 'selline', 'indent', 'outdent'}
 
 # Key codes (DMCP)
 # The keys as the DB48X overlay labels them (on the screen: y^x for yˣ,
@@ -220,6 +232,8 @@ def settings(fonts):
     return [
         ('Text font', 'U_FONT',
          [(i, f'{w} x {cell}') for i, (w, cell, _, _) in enumerate(fonts)], 0),
+        ('List font', 'U_LISTF',
+         [(i, f'{w} x {cell}') for i, (w, cell, _, _) in enumerate(fonts)], 0),
         ('Menu and bar size', 'U_UISZ', [(0, 'large'), (1, 'medium')], 1),
         ('Heavier text', 'U_HEAVY', OFFON, 0),
         ('Menu rows', 'U_MENUS', [(1, '1'), (3, '3'), (0, 'none')], 0),
@@ -252,11 +266,18 @@ BDLY_MS = [500, 900, 1500, 3000]            # Build as you type: idle time
 # Menus: three rows of six, row 0 without shift
 MENUS = [
     [('Build', 'build'), ('Catalog', 'catalog'), ('Go def', 'gotodef'),
-     ('Back', 'back'), ('Find', 'find'), ('Next', 'findnext')],
+     ('Back', 'back'), ('Fwd', 'fwd'), ('Next', 'findnext')],
     [('Save', 'save'), ('Open', 'open'), ('Labels', 'labels'),
-     ('Fwd', 'fwd'), ('Undo', 'undo'), ('Line', 'gotoline')],
+     ('Undo', 'undo'), ('Edit', 'editmenu'), ('Line', 'gotoline')],
     [('Run', 'run'), ('Settings', 'settings'), ('Snippets', 'snippets'),
-     ('Comment', 'comment'), ('Replace', 'replace'), ('Help', 'help')],
+     ('Redo', 'redo'), ('', None), ('Help', 'help')],
+    # The Edit menu (Edit, SHIFT F5): its last key goes back
+    [('Select', 'select'), ('Copy', 'copyline'), ('Cut', 'cutline'),
+     ('Paste', 'paste'), ('Find', 'find'), ('\u2191', 'menuback')],
+    [('Line', 'selline'), ('Word', 'selword'), ('All', 'selall'),
+     ('Delete', 'delsel'), ('Replace', 'replace'), ('Dup', 'dupline')],
+    [('Upper', 'upper'), ('Lower', 'lower'), ('Indent', 'indent'),
+     ('Outdent', 'outdent'), ('Comment', 'comment'), ('Undo', 'undo')],
 ]
 
 DESCR = {
@@ -271,7 +292,8 @@ DESCR = {
     'quit': 'quit', 'catalog': 'catalog', 'labels': 'labels',
     'gotodef': 'go to label', 'back': 'back', 'fwd': 'forward',
     'find': 'find', 'findnext': 'next (name at cursor)', 'gotoline': 'go to line',
-    'gotoerr': 'go to error', 'cutline': 'cut line', 'copyline': 'copy line',
+    'gotoerr': 'go to error', 'cutline': 'cut sel/line',
+    'copyline': 'copy sel/line',
     'paste': 'paste', 'undo': 'undo', 'redo': 'redo',
     'fontup': 'font: next, bold', 'menus': 'menus 3/1/0',
     'cols': 'column width', 'linenum': 'line numbers',
@@ -279,7 +301,12 @@ DESCR = {
     'laquo': '\xab', 'raquo': '\xbb', 'dupline': 'duplicate line',
     'comment': 'comment line', 'replace': 'find+replace', 'uifont': 'menu size', 'heavy': 'heavier text',
     'findword': 'find name at cursor', 'snippets': 'snippets',
-    'settings': 'settings',
+    'settings': 'settings', 'select': 'select from here',
+    'selline': 'select line', 'selword': 'select word',
+    'selall': 'select all', 'delsel': 'delete selection',
+    'upper': 'to upper case', 'lower': 'to lower case',
+    'indent': 'indent', 'outdent': 'outdent', 'editmenu': 'Edit menu',
+    'menuback': 'menus back',
 }
 
 
@@ -341,6 +368,8 @@ def help_lines():
         lines.append('  ' + '   '.join(row[i:i + 3]))
     lines += ['', 'MENUS (F1-F6, SHIFT, SHIFT SHIFT):']
     for r, row in enumerate(MENUS):
+        if r == 3:
+            lines += ['', 'EDIT MENU (Edit: SHIFT F5; \u2191 back):']
         lines.append('  ' + ' | '.join(l for l, _ in row))
     return lines
 
@@ -413,6 +442,30 @@ def text_block(label, strings, per_line=1):
     return s
 
 
+HDR = 8                             # EdData.bin's header: magic, CRC
+
+
+def data_file(sections):
+    """EdData.bin: "EdD1", the CRC-32 of what follows it; the number of
+    sections and 0 (halfwords); for each, its name (4 bytes), offset and
+    length (words); then the sections, each on 4 bytes. Ed checks the
+    CRC against its own (the file and Ed come from the same build).
+    -> the file, {name: offset}"""
+    table = 4 + 12 * len(sections)
+    pos = HDR + table
+    offsets, body, entries = {}, b'', b''
+    for name, b in sections:
+        pos += -pos % 4
+        offsets[name] = pos
+        entries += name.encode() + pos.to_bytes(4, 'little') + \
+            len(b).to_bytes(4, 'little')
+        pad = pos - HDR - table - len(body)
+        body += b'\0' * pad + b
+        pos += len(b)
+    rest = len(sections).to_bytes(2, 'little') + b'\0\0' + entries + body
+    return b'EdD1' + zlib.crc32(rest).to_bytes(4, 'little') + rest, offsets
+
+
 def main():
     fonts = make_fonts()
     consts = ['@ Generated by tools/gendata.py: do not edit', '']
@@ -426,8 +479,7 @@ def main():
     consts.append(f'        .equ NSET, {len(settings(fonts))}')
     ents = catalog.entries()
     consts.append(f'        .equ CAT_N, {len(ents)}')
-    with open(os.path.join(ROOT, 'src', 'consts.s'), 'w') as f:
-        f.write('\n'.join(consts) + '\n')
+    sections = []                   # EdData.bin: (name, bytes)
 
     d = ['@ Generated by tools/gendata.py: do not edit', '',
          '@ Command jump table: CMD_TAB + 4 * (code - C_FIRST)',
@@ -444,15 +496,25 @@ def main():
     d += ['', '@ Fonts: width, cell height, glyph rows, bytes a row (1 up to 8',
           '@ wide, else 2), then the glyphs: NGLYPH glyphs of "rows" rows,',
           '@ bit (width-1-x) is pixel x', '        .align 2', 'FONTS:']
+    # (font 0 is in the code; the others in EdData.bin: their offset
+    # there + 0x80000000)
     for i, (w, cell, rows, gl) in enumerate(fonts):
         d.append(f'        .hword {w}, {cell}, {rows}, {1 if w <= 8 else 2}')
-        d.append(f'        .word FONT{i}')
+        d.append(f'        .word FONT{i}' if i == 0 else
+                 f'        .word 0x80000000 + D_FNT{i}')
     for i, (w, cell, rows, gl) in enumerate(fonts):
-        d.append('        .align 1')
-        d.append(f'FONT{i}:')
-        for g in gl:
-            d.append(('        .byte ' if w <= 8 else '        .hword ')
-                     + ', '.join(str(v) for v in g))
+        if i == 0:
+            d.append('        .align 1')
+            d.append(f'FONT{i}:')
+            for g in gl:
+                d.append(('        .byte ' if w <= 8 else '        .hword ')
+                         + ', '.join(str(v) for v in g))
+        else:
+            b = bytearray()
+            for g in gl:
+                for v in g:
+                    b += bytes([v]) if w <= 8 else v.to_bytes(2, 'little')
+            sections.append((f'FNT{i}', bytes(b)))
 
     # Catalog and help screen: names as they are, the rest packed (bpe)
     helps = help_lines() + ['', '']
@@ -471,33 +533,25 @@ def main():
             pos += len(b) + 1
     if pos > 65535:
         raise SystemExit('catalog too big')
-    d += ['', '@ Catalog: CAT_N entries of (offset in CAT_STR, category, 0),',
-          '@ sorted by name in lower case. At the offset: name, syntax and',
-          '@ description, each with a zero; syntax and description packed',
-          '@ (see BPE_TAB). Categories: 0 instruction, 1 directive, 2 rpl',
-          '@ API, 3 note', '        .align 2', 'CAT_TAB:']
-    for o, c in offs:
-        d.append(f'        .hword {o}')
-        d.append(f'        .byte {c}, 0')
-    d.append('CAT_STR:')
-    for b in blob:
-        d.append(f'        .asciz "{bytes_str(b)}"')
-    d += ['', '@ Packed texts: byte c stands for the two bytes BPE_TAB[2c],',
-          '@ BPE_TAB[2c+1] (each maybe a pair again), or for itself if',
-          '@ BPE_TAB[2c] is 0 (see unpack in ui.s)', 'BPE_TAB:']
-    for c in range(0, 256, 8):
-        d.append('        .byte ' + ', '.join(
-            f'{pairs[k][0]}, {pairs[k][1]}' if k in pairs else '0, 0'
-            for k in range(c, c + 8)))
+    # Catalog (in EdData.bin): CAT_N entries of (offset in CATS, category,
+    # 0), sorted by name in lower case. At the offset: name, syntax and
+    # description, each with a zero; syntax and description packed (see
+    # BPE). Categories: 0 instruction, 1 directive, 2 rpl API, 3 note.
+    sections.append(('CATT', b''.join(o.to_bytes(2, 'little') + bytes([c, 0])
+                                      for o, c in offs)))
+    sections.append(('CATS', b''.join(b + b'\0' for b in blob)))
+    # Packed texts: byte c stands for the two bytes BPE[2c], BPE[2c+1]
+    # (each maybe a pair again), or for itself if BPE[2c] is 0 (see unpack
+    # in ui.s)
+    sections.append(('BPE ', b''.join(bytes(pairs[k]) if k in pairs
+                                      else b'\0\0' for k in range(256))))
     raw = sum(len(t) + 1 for t in texts)
     small = sum(len(b) + 1 for b in packed) + 512
     print(f'texts packed: {raw} -> {small} bytes ({len(pairs)} pairs)')
     d.append('@ Characters drawn as glyphs 95 on (glyph_utf8)')
     d.append('        .align 1')
     d.append('EXTRA_CP: .hword ' + ', '.join(str(ord(c)) for c in EXTRA))
-    d.append('HELP_TXT:')
-    for b in pk_help:
-        d.append(f'        .asciz "{bytes_str(b)}"')
+    sections.append(('HELP', b''.join(b + b'\0' for b in pk_help)))
 
     # Key maps
     d += ['', '@ Key maps: the command or character for each key code',
@@ -509,14 +563,17 @@ def main():
     d.append('@ Menus: command of F1..F6, rows without shift, SHIFT, SHIFT SHIFT')
     d.append('MENU_CMD:')
     for row in MENUS:
-        d.append('        .byte ' + ', '.join(str(C[c]) for _, c in row))
+        d.append('        .byte ' + ', '.join(str(C[c] if c else 0)
+                                                for _, c in row))
     d.append('@ and their labels, 12 bytes each')
     d.append('MENU_LBL:')
     for row in MENUS:
         for lbl, _ in row:
-            assert len(lbl) <= 11
-            d.append(f'        .ascii "{lbl}"')
-            d.append(f'        .space {12 - len(lbl)}')
+            b = lbl.encode()
+            assert len(b) <= 11
+            if b:
+                d.append('        .byte ' + ', '.join(str(x) for x in b))
+            d.append(f'        .space {12 - len(b)}')
     d.append('')
     d.append('@ Settings: field (halfword), number of values, hook, label; then')
     d.append('@ for each value: the value (byte) and its name. Field 0 ends them.')
@@ -543,6 +600,16 @@ def main():
     d.append('        .align 2')
     with open(os.path.join(ROOT, 'src', 'data.s'), 'w') as f:
         f.write('\n'.join(d) + '\n')
+    data, offsets = data_file(sections)
+    with open(os.path.join(ROOT, 'build', 'EdData.bin'), 'wb') as f:
+        f.write(data)
+    for name, off in offsets.items():
+        consts.append(f'        .equ D_{name.strip()}, {off}')
+    consts.append(f'        .equ D_SIZE, {len(data)}')
+    consts.append(f'        .equ D_CRC, 0x{zlib.crc32(data[HDR:]):08x}')
+    with open(os.path.join(ROOT, 'src', 'consts.s'), 'w') as f:
+        f.write('\n'.join(consts) + '\n')
+    print(f'EdData.bin: {len(data)} bytes, crc {zlib.crc32(data[HDR:]):08x}')
     print(f'{len(fonts)} fonts, {len(ents)} catalog entries, '
           f'{pos} bytes of catalog text, {len(help_lines())} help lines')
 

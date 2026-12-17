@@ -39,7 +39,14 @@ also edits RPL and any other text.
 - **Run**: builds, saves, leaves the editor, runs the program, and comes
   back to the same place in the same file.
 
-![Screens](screens.png)
+![Ed's screens](screens.png)
+
+From left to right and top to bottom: the Chess source in the default
+font (14×28) with the help line for the instruction at the cursor; a
+build error, with three rows of menus; the catalog narrowed to `ldr`;
+the labels of the Chess source; the settings; the snippets; the
+smallest font (8×16) with three lines selected and the Edit menu's
+three rows; the help screen.
 
 ## Requirements
 
@@ -60,14 +67,45 @@ Download the files from the
 | `Ed.48s` | `Ed`: one RPL program, a small loop with the editor's machine code inside it |
 | `EdCore_src.txt` | The source of the machine code without comments, for `ASM` on the calculator |
 | `Ed_loop.txt` | The loop alone, calling a variable `EdCore` (for code compiled on the calculator) |
+| `EdData.bin` | Ed's [fonts, catalog and help](#eddatabin): copy it to the `DATA` folder |
 | `EdSnippets.txt` | The [snippets](#snippets): copy it to the `DATA` folder |
 
 Copy `Ed.48s` to the `STATE` folder and load it with **Merge state**: it
 adds the variable `Ed`. It can also go in the `library` folder (the
 Library menu runs the first object of a file, and `Ed` is the only one).
-Loading it takes about 145 KB of free memory for a moment (the 97 KB hex
-text and the 48 KB program), so with less, the Library menu reports
+Loading it takes about 85 KB of free memory for a moment (the 56 KB hex
+text and the 28 KB program), so with less, the Library menu reports
 "Out of memory" before Ed starts.
+
+### EdData.bin
+
+`EdData.bin` goes in the calculator's **`DATA` folder**, the same folder
+as `EdSnippets.txt` and the files you edit. Copy it there in USB disk
+mode (SETUP, then System, then Enable USB Disk; the folder shows as
+`DATA` at the top of the calculator's disk). Do not put it in `STATE`
+or `library`, and keep its name exactly `EdData.bin`.
+
+It holds what Ed doesn't need in memory at all times: the three bigger
+fonts (10×20, 12×24, 14×28, with their bold forms), the instruction
+catalog and the help screen, 27 KB in all. Ed reads it each time it opens
+a text and keeps it at the end of its scratch while it runs. Before using
+it, Ed checks it against a CRC-32 checksum built into the same Ed. If the
+read comes back wrong, Ed reads it once more. If it is still wrong,
+or the file is missing, Ed keeps working with what it has built in:
+- the 8×16 font only, whatever font you chose (your choice is kept);
+- no catalog and no help screen;
+- a message on the help line: `No EdData.bin in DATA` or `EdData.bin is
+  damaged or from another Ed`.
+
+Your text is never at risk from this file: it is only read, and only
+into Ed's own memory. **`Ed.48s` and `EdData.bin` come in pairs**: copy
+both from the same release. A file from another release is refused as
+"from another Ed".
+
+Keeping these out of `Ed` saves about 27 KB twice: once in the variable
+or library file, once more in the copy DB48x makes to run it (48 KB of
+program became 28 KB). While Ed runs, the data takes the same 27 KB in
+its scratch; when Ed isn't running, it takes no memory at all.
 
 Or compile on the calculator: `"EdCore_src.txt" RCL ASM 'EdCore' STO`
 and type the loop from `Ed_loop.txt` into `Ed`.
@@ -109,21 +147,26 @@ File names must match the case of the name on the card: `prog.txt` and
 
 ### Open (SHIFT F2, or VAR)
 
-Open shows DB48x's own file screen on the DATA folder (`.txt` files):
-pick a file with the arrows and ENTER, or choose its new-file entry and
-type a name to start a new file (`.txt` is added if you leave it out).
-EXIT there shows Ed's Open list:
+Open shows Ed's Open list:
 
-- `Files in DATA...` brings the file screen back.
+- `Files in DATA...` (selected when the list opens, so ENTER takes it)
+  shows DB48x's own file screen on the DATA folder (`.txt` files): pick
+  a file with the arrows and ENTER, or choose its new-file entry and
+  type a name to start a new file (`.txt` is added if you leave it
+  out). EXIT there comes back to the list.
 - `Back to: name` returns to the previous file or variable.
 - Then the global variables of the current directory. Type letters to
   narrow the list, ENTER to open the one selected. If nothing matches,
   ENTER opens (or creates) the name you typed: `prog.txt` for a file,
   `Prog` for a variable.
 
-EXIT there cancels. Started with no name and no `EdState` (the first
-time), Ed shows the same file screen; EXIT there asks for a name to
-type, such as a variable's.
+EXIT there cancels.
+
+Started with no name and no `EdState` (the first time), Ed opens on an
+empty variable named `Untitled` and shows this Open list at once: pick a
+variable, type a new name to create one, or take `Files in DATA...` for
+the file screen. EXIT there leaves you in `Untitled`, with Open (VAR,
+SHIFT F2) at hand as usual.
 
 The file screen needs a firmware with native API 2 (`SelectFile`); its
 new-file entry needs API 3 (`SelectNewFile`, December 16 on).
@@ -142,7 +185,11 @@ variable is read without a copy too, but storing it on the way out needs
 a second copy of the text.
 
 `EdState` keeps the file name, cursor, font, menus and options between
-runs.
+runs. The variable `EdClip` keeps the clipboard: whatever you copied or
+cut is still there after opening another file, quitting, or Run, and the
+next time you start Ed (if memory is short when leaving, it is simply
+not kept). It is an ordinary text variable: edit it or purge it as you
+like.
 
 ## Two modes
 
@@ -161,7 +208,7 @@ status bar shows `NAV`, or in EDIT `abc`, `ABC` (CAPS) or `123`.
 
 | Key | | Key | |
 |---|---|---|---|
-| 8 2 4 6 | up, down, left, right | ◀ ▶ | page up, down |
+| 8 2 4 6 | up, down, left, right | ◀ ▶ | page up, down, faster and faster when held |
 | 7 / 9 | line start (first non-blank, again: column 0) / end | 1 / 3 | word left / right |
 | 5 | go to the label under the cursor (an instruction: its catalog entry) | 0 / . | back / forward |
 | ⚙ | catalog | 1/x | labels |
@@ -252,9 +299,50 @@ that move or delete repeat when held.
 
 | | F1 | F2 | F3 | F4 | F5 | F6 |
 |---|---|---|---|---|---|---|
-| — | Build | Catalog | Go def | Back | Find | Next |
-| SHIFT | Save | Open | Labels | Fwd | Undo | Line (go to) |
-| SHIFT SHIFT | Run | Settings | Snippets | Comment | Replace | Help |
+| — | Build | Catalog | Go def | Back | Fwd | Next |
+| SHIFT | Save | Open | Labels | Undo | Edit (the Edit menu) | Line (go to) |
+| SHIFT SHIFT | Run | Settings | Snippets | Redo | | Help |
+
+Back and Fwd sit side by side; Find, Replace and Comment are in the Edit
+menu (and still on √x, SHIFT √x and SHIFT +/− in NAV).
+
+### The Edit menu and selections
+
+Edit (SHIFT F5) swaps the menus for the Edit menu; its F6, ↑, brings
+the main menus back.
+
+| | F1 | F2 | F3 | F4 | F5 | F6 |
+|---|---|---|---|---|---|---|
+| — | Select | Copy | Cut | Paste | Find | ↑ (back) |
+| SHIFT | Line | Word | All | Delete | Replace | Dup |
+| SHIFT SHIFT | Upper | Lower | Indent | Outdent | Comment | Undo |
+
+Edit's key has its top right corner cut, the mark of a key that opens a
+menu.
+
+Select starts a selection at the cursor (Select again: none). Move the
+cursor with any key that moves it: the text between is shown inverted,
+and the status bar shows `SEL`. Line selects the cursor's line (again:
+the next one too), Word the name at the cursor, All the whole text.
+EXIT drops the selection.
+
+With a selection:
+
+- Copy and Cut take it (also X⇆Y and +/− in NAV, as for lines);
+  without one they take the line, as before, and copying again adds the
+  next line.
+- Paste puts the clipboard in place of the selection. Without one, a
+  selection pasted goes at the cursor, lines at the start of the
+  cursor's line.
+- Delete, ← and the delete key remove it; typing replaces it.
+- Upper and Lower change its letters (no selection: the name at the
+  cursor). Indent and Outdent move its lines 8 spaces right or up to 8
+  spaces (or a tab) left (no selection: the cursor's line); the text
+  stays selected, so they can be repeated.
+
+Each of these is one change for Undo, even when it deletes and inserts
+(the undo log groups them). The clipboard holds 3 KB; a selection
+changed by Upper, Lower, Indent or Outdent can be up to 16 KB.
 
 TAN in NAV mode still changes the rows of menus (1, 3, 0), SIN the
 font, − the column width; all three are in the settings too. ENTER
@@ -292,7 +380,8 @@ could leave objects and an error on the stack. Ed now moves waiting keys
 into its own queue before each RPL call and clears the queue before it
 leaves. Open (SHIFT F2) now loads the new text in place, without
 restarting Ed, unless the current text is a changed variable that has to
-be stored first. The clipboard is kept across an open.
+be stored first. The clipboard is kept across an open, and between runs
+in `EdClip`.
 
 ### EXIT while Ed builds
 
@@ -329,6 +418,7 @@ their values. ◀ ▶ choose one, ENTER, 6 or + give it the next value, 4 or
 | Setting | Values (the default in bold) |
 |---|---|
 | Text font | four sizes: 8 x 16, 10 x 20, 12 x 24, **14 x 28** (SIN steps through them and their heavier forms) |
+| List font | the help screen, catalog, labels, settings, snippets and Open list: 8 x 16, **10 x 20**, 12 x 24, 14 x 28 |
 | Menu and bar size | **large**, medium (as SHIFT SHIFT SIN) |
 | Heavier text | **off**, on (as SHIFT SHIFT COS) |
 | Menu rows | **1**, 3, none (as TAN) |
@@ -344,6 +434,25 @@ their values. ◀ ▶ choose one, ENTER, 6 or + give it the next value, 4 or
 | Indent new lines | off, **on**: a new line starts with the indentation of the one before |
 | Hide busy icon | off, **on**: DB48x does not draw its busy icon (top right) over the status bar while Ed builds or loads; see below |
 | Show slide speed | **off**, on: after each slide, the help line says how many frames it took in how many ms (not kept in EdState) |
+
+### Position bar
+
+Right of the text, a thin vertical line with a dot shows where the view
+is in the whole text: the dot at the top at the start, at the bottom at
+the end. It follows the text as it slides. When the whole text fits on
+the screen there is no bar. The bar takes 6 pixels, so a line holds one
+character less in the 10×20, 12×24 and 8×16 fonts.
+
+### Faster and faster
+
+Holding ◀ or ▶ in NAV (page up / down; SHIFT ◀ ▶ in EDIT, line up /
+down, and SHIFT SHIFT ◀ ▶, pages) starts at the usual speed, then goes
+faster the longer it is held: each repeat moves 1 + (t / 0.6 s)² lines
+or pages, t being how long it has repeated, so twice as
+fast after 0.6 s, 5 times after 1.2 s, 26 times after 3 s, and 64 times
+(the most) from 4.8 s. With smooth scrolling the text slides that much
+faster too. Let go and it stops where it is; the next press starts slow
+again. 8 and 2 in NAV move a line at a time at an even pace.
 
 ### Smooth scrolling
 
@@ -398,10 +507,16 @@ uses in the snippet: a second `loop` brings `lp_next2` and `lp_done2`, a
 third `lp_next3`; `jt_0` becomes the next free `jt_` number. So the same
 snippet can go in several times.
 
+The snippets file (34 KB) is read into the gap of the text buffer, or
+into the unused end of the undo log when that is bigger: Ed gives a
+quarter of its spare memory to the gap and the rest to the undo log, so
+big texts, whose gap is small, still have room for it. With too little
+memory for either, a message says so.
+
 | Name | |
 |---|---|
 | `prog` | A whole program: DMCP and work area constants, start (work area, CPUID: which calculator, DMCP and its data, the screen), quit |
-| `keys` | `.equ` for every key code (`K_ENTER`, `K_UP`...) |
+| `keys` | `.equ` for every key code, named as the overlay labels them (`K_ENTER`, `K_LEFT`...) |
 | `fn`, `fn.big`, `fn.leaf`, `fn.local` | Routines: `push {r4-r6, lr}` ... `pop {r4-r6, pc}`, saving r4-r8, r10, r11, calling nothing, with 8 bytes on the stack |
 | `loop`, `loop.down`, `if`, `ite`, `clamp`, `jump.table` | Control flow |
 | `addr`, `table`, `text`, `equ`, `ltorg` | Labels are offsets: an address, a table entry, data |
@@ -433,7 +548,7 @@ where the cursor goes.
 
 ## How it works
 
-`EdCore` is about 48 KB of Thumb-2 code and data, assembled by GNU as on a PC or by
+`EdCore` is about 28 KB of Thumb-2 code and data, assembled by GNU as on a PC or by
 `ASM` on the calculator (the build checks both give a working program).
 The text is in a **gap buffer** inside a text object pushed on the RPL
 stack (the "scratch"), next to the undo log, clipboard and list area: native
@@ -452,12 +567,27 @@ free, 4–64 KB), and the undo log the rest, keeping aside what building
 needs (about half the text plus 16 KB) and 6 KB; 512 KB at most. When the
 room to type runs out, save and open the file again.
 
-The size: about 20 KB of code, 16 KB of fonts (four sizes; up to 8
-pixels wide a glyph row is a byte, wider two), 10 KB of catalog and
-help text and 2 KB of other data. The catalog's syntax and descriptions
+The size: about 24 KB of code and strings, the 8×16 font (1.6 KB) and
+2 KB of tables. The other fonts (up to 8 pixels wide a glyph row is a
+byte, wider two), the catalog and the help are in `EdData.bin` (27 KB),
+read into the end of the scratch. The catalog's syntax and descriptions
 and the help screen are packed (byte pairs: an unused byte stands for a
 frequent pair, recursively; 17 KB become 10 KB) and unpacked as they are
 shown.
+
+`EdData.bin`'s format, all numbers little-endian:
+
+| Offset | Size | What |
+|---|---|---|
+| 0 | 4 | `EdD1` |
+| 4 | 4 | CRC-32 (as zlib's) of everything after these 8 bytes |
+| 8 | 2 | Number of sections, then 2 zero bytes |
+| 12 | 12 each | Per section: its name (4 bytes: `FNT1`, `FNT2`, `FNT3`, `CATT`, `CATS`, `BPE `, `HELP`), offset and length from the file's start (4 bytes each) |
+| … | | The sections, each starting on a multiple of 4 |
+
+Ed's code knows the offsets of its build (`D_*` in `src/consts.s`) and
+that build's CRC (`D_CRC`); `tools/gendata.py` writes both the file and
+those constants.
 
 `Ed` is the RPL loop around it: EdCore leaves 0 to quit, 1 to start
 again, or 2 with a program to run first.
@@ -484,12 +614,12 @@ again, or 2 with a program to run first.
 | `src/rplio.s` | Arguments, EdState, scratch, load, save, build, run, exit |
 | `src/ui.s` | Prompts, catalog lookup, lists |
 | `src/strings.s` | Messages and the RPL evaluated |
-| `tools/gendata.py` | Generates `src/consts.s`, `src/data.s`: fonts, catalog, key maps, menus, help |
+| `tools/gendata.py` | Generates `src/consts.s`, `src/data.s` (the 8×16 font, key maps, menus, settings) and `build/EdData.bin` (the other fonts, catalog, help) |
 | `tools/catalog.py` | The cheat sheet: syntax and description of each entry |
 | `tools/snippets.py` | The snippets, written to `dist/EdSnippets.txt` |
 | `tools/fonts/` | Terminus 16/20/24/28 (bitmap-fonts collection; the editor uses the bold faces; Tamzen and Ctrld, no longer used, are kept for comparison) |
 | `build.py` | Builds `dist/`, the release files; `--test` runs the tests too |
-| `tools/build.py` | Builds Ed: the two files `gamebuild.py` makes, then `Ed.48s`, `Ed_loop.txt` and `EdSnippets.txt` |
+| `tools/build.py` | Builds Ed: the two files `gamebuild.py` makes, then `Ed.48s`, `Ed_loop.txt`, `EdData.bin` and `EdSnippets.txt` |
 | `tools/gamebuild.py` | The build shared with [db48-games](https://github.com/gvessere/db48-games): assembles with GNU `as`, checks the stripped source, the version from git |
 | `tools/db48asm.cc` | DB48x's assembler on the PC, for the tests (`build.py` compiles it) |
 | `tests/emu.py`, `tests/t_*.py` | Quick tests: Unicorn, a small mock RPL, DB48x's real assembler behind ASM (`t_snippets.py`: every snippet assembles, and a program made of them runs) |
@@ -505,7 +635,7 @@ on Debian/Ubuntu, `arm-none-eabi-binutils` on Homebrew); the tests also
 need a C++ compiler and `pip install unicorn pillow`.
 
 ```
-python3 build.py            # dist/: Ed.48s, EdCore_src.txt, Ed_loop.txt, EdSnippets.txt
+python3 build.py            # dist/: Ed.48s, EdCore_src.txt, Ed_loop.txt, EdData.bin, EdSnippets.txt
 python3 build.py --test     # and run the tests
 ```
 

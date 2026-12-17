@@ -9,14 +9,15 @@ from emu import *                   # noqa: E402,F403
 
 U_MODE, U_FONT, U_MENUS, U_UISZ, U_UIH = 48, 64, 68, 1220, 1188
 U_HEAVY = 1224
+U_LISTF, U_MENUH = 1748, 1216
 U_LN, U_LSEL, U_LKIND = 248, 252, 260
 U_SMOOTH, U_REPD, U_REPR, U_BDLY, U_PAIR, U_INDENT = \
     1252, 1256, 1260, 1264, 1268, 1272
 U_DTOPLN = 1284
 SETTINGS = [K['SHIFT'], K['SHIFT'], K['SIGMA']]
 # Rows of the Settings list
-FONT, UISZ, HEAVY, MENUS, COLW, LNUM, HELPL, SMOOTH, REPD, REPR, AUTOB, \
-    BDLY, PAIR, INDENT = range(14)
+FONT, LISTF, UISZ, HEAVY, MENUS, COLW, LNUM, HELPL, SMOOTH, REPD, REPR, \
+    AUTOB, BDLY, PAIR, INDENT, NOBUSY, SLSHOW = range(17)
 fails = []
 
 
@@ -43,7 +44,7 @@ check('defaults', [e.word(a) for a in (U_SMOOTH, U_REPD, U_REPR, U_BDLY,
                                          U_PAIR, U_INDENT)]
       == [2, 1, 2, 1, 1, 1])
 e.run(SETTINGS)
-check('settings open', e.word(U_LKIND) == 5 and e.word(U_LN) == 16,
+check('settings open', e.word(U_LKIND) == 5 and e.word(U_LN) == 17,
       (e.word(U_LKIND), e.word(U_LN)))
 font = e.word(U_FONT)
 check('default font: the biggest', font == 3 and e.word(U_HEAVY) == 0)
@@ -53,9 +54,16 @@ e.run([K['K4'], K['K4']])
 check('4: back, round to the last', e.word(U_FONT) == (font - 1) % 4)
 e.run([K['K6']])
 check('6: next', e.word(U_FONT) == font)
+e.run([K['DOWN']])
+check('list font: 10 x 20 by default, used by the list',
+      e.word(U_LISTF) == 1 and e.word(U_UIH) == 22, e.word(U_UIH))
+e.run([K['K4']])
+check('list font: 8 x 16 at once', e.word(U_LISTF) == 0 and e.word(U_UIH) == 18,
+      e.word(U_UIH))
+e.run([K['K6']])
 e.run([K['DOWN'], K['ADD']])
-check('menu and bar size: medium, metrics changed',
-      e.word(U_UISZ) == 1 and e.word(U_UIH) < 20, e.word(U_UIH))
+check('menu and bar size: medium, menus changed',
+      e.word(U_UISZ) == 1 and e.word(U_MENUH) < 22, e.word(U_MENUH))
 e.run([K['DOWN'], K['DOWN']])
 menus = []
 for _ in range(3):
@@ -64,6 +72,8 @@ for _ in range(3):
 check('menu rows: 3, none, 1', menus == [3, 0, 1], menus)
 e.run([K['EXIT']])
 check('EXIT: back in the text', e.text() == 'x\n' and e.word(U_LKIND) == 5)
+check('EXIT: the bars in their own font again', e.word(U_UIH) == 18,
+      e.word(U_UIH))
 
 # Pairing and indenting off
 e = fresh(b'')
@@ -145,7 +155,7 @@ def text_rows(frame, y0, y1):
 
 
 for name, keys, fk in (('a line down past the end', [K['K2']] * 32, ()),
-                       ('page down, page up', [K['K2']] * 32 + [K['UP']], ()),
+                       ('page down, page up', [K['K2']] * 32 + [K['SHIFT'], K['K8']], ()),
                        ('the biggest font', [K['K2']] * 12, ())):
     e = fresh(src)
     if fk:
@@ -220,7 +230,7 @@ for cols, name in ((0, 'two columns'), (4, 'one column')):
 e = fresh()
 check('hide busy icon: on, FREEZE at the start', e.word(1744) == 1
       and any('FREEZE' in str(x) for x in e.rlog), e.rlog[:6])
-setting(e, 14, [K['ENTER']])
+setting(e, NOBUSY, [K['ENTER']])
 e.run([K['EXIT']], idle_ms=2000)
 e2 = Ed(files=e.files, rvars=e.rvars, stack=[b''])
 e2.start()
@@ -250,7 +260,7 @@ check('keys waiting: ends where it should', pixels(e.shown)
       == screen_without_slide([K['K2']] * 71))
 
 e = fresh(src)
-setting(e, 15, [K['ENTER']])                    # Show slide speed
+setting(e, SLSHOW, [K['ENTER']])
 steps(e, [K['K2']] * 32)
 msg = bytes(e.mu.mem_read(e.r11() + 1056, 40)).split(b'\0')[0]
 check('show slide speed: a message', e.word(164) == 1

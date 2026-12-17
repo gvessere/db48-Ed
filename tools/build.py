@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Build Ed: dist/Ed.48s (EdCore and the Ed loop), dist/EdCore_src.txt and
-dist/EdSnippets.txt (tools/snippets.py).
+"""Build Ed: dist/Ed.48s (EdCore and the Ed loop), dist/EdCore_src.txt,
+dist/EdData.bin (fonts, catalog, help) and dist/EdSnippets.txt
+(tools/snippets.py).
 
   python3 tools/build.py
 
@@ -68,7 +69,10 @@ def main():
     import snippets
     with open(os.path.join(dist, 'EdSnippets.txt'), 'w', encoding='utf-8') as f:
         f.write(snippets.file_text())
+    import shutil
+    shutil.copy(os.path.join(ROOT, 'build', 'EdData.bin'), dist)
     print('  dist/Ed.48s (Ed: the loop with the code inside)')
+    print('  dist/EdData.bin (its fonts, catalog and help: in DATA)')
 
 
 if __name__ == '__main__':

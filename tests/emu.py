@@ -22,6 +22,7 @@ from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get('ED_BIN', os.path.join(ROOT, 'build', 'edcore.bin'))
+DATA_BIN = os.path.join(os.path.dirname(BIN), 'EdData.bin')
 DB48ASM = os.environ.get('DB48ASM', 'db48asm')
 MODEL = os.environ.get('CALC_MODEL', 'dm42n')
 CPUID = 0x410FC241 if MODEL == 'dm42' else 0x411FD210
@@ -110,6 +111,11 @@ class Ed:
         self.ms_step = ms_step
         self.frames = 0
         self.files = {} if files is None else files
+        # EdData.bin in DATA, as installed (None in files: not there)
+        if self.files.get('EdData.bin', 0) is None:
+            del self.files['EdData.bin']
+        elif 'EdData.bin' not in self.files:
+            self.files['EdData.bin'] = open(DATA_BIN, 'rb').read()
         self.rvars = {} if rvars is None else rvars
         self.rpl = list(stack or [])
         self.free = free

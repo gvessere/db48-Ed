@@ -152,6 +152,26 @@ e.run([K['SHIFT'], K['SIGMA']])
 check('no room: a message, no list', e.word(U_LKIND) != 4
       and e.text() == 'x\n' and e.word(164) == 1)
 
+# A big text leaves a small gap: the snippets go in the undo log's
+# unused end when it is bigger
+big = b''.join(b'        movs r%d, #%d\n' % (i % 8, i % 200) for i in range(9000))
+for free in range(220000, 600000, 20000):
+    e = Ed(files={'a.txt': big, 'EdSnippets.txt': SNIPF}, stack=[b'a.txt'],
+           free=free)
+    e.start()
+    gap = e.word(36) - e.word(32)
+    undo = e.word(1172) - e.word(120)
+    if gap < len(SNIPF) < undo:
+        break
+check('big text: the gap too small, the undo log big enough',
+      gap < len(SNIPF) < undo, (gap, undo, len(SNIPF)))
+e.run([K['SHIFT'], K['SIGMA']])
+check('big text: the snippets list', e.word(U_LKIND) == 4
+      and e.word(U_LN) == len(snippets.SNIPPETS), e.word(U_LN))
+e.run([K['ENTER']])
+check('big text: a snippet inserted', e.text() != big.decode()
+      and e.text().endswith(big.decode()[-100:]), len(e.text()))
+
 # Next (yˣ, F6): not on a found text, the next use of the name at the
 # cursor, as a whole name, from the top after the end; then on with it
 src = (b'start:\n  movs r4, #1\n  adds r40, r4, #2\n  @ r4x\n'
@@ -198,22 +218,28 @@ def name(e):
 e = Ed(files={'a.txt': b'x\n', 'b.txt': b'bee\n'}, stack=[b'a.txt'],
        free=2000000)
 e.start()
-e.picks = ['b.txt']
 e.run([K['VAR']])
+check("Open: Ed's list first, not the file screen", e.word(U_LKIND) == 3
+      and not e.pickcalls and e.word(U_LSEL) == 0, e.pickcalls)
+e.run([K['EXIT']])
+check('EXIT on the list: back in the same text', e.text() == 'x\n'
+      and name(e) == b'a.txt' and not e.pickcalls)
+e.picks = ['b.txt']
+e.run([K['VAR'], K['ENTER']])           # its first entry: Files in DATA
 check('Open: the file screen, b.txt opened', name(e) == b'b.txt'
       and e.text() == 'bee\n' and e.pickcalls[-1][0] == 'SelectNewFile'
       and e.pickcalls[-1][2:] == ('/data', '.txt'), (name(e), e.pickcalls))
 e.picks = ['fresh']
-e.run([K['VAR']])
+e.run([K['VAR'], K['ENTER']])
 check('Open: a new file named there', name(e) == b'fresh.txt'
       and e.text() == '', (name(e), e.text()))
 e.picks = ['']
-e.run([K['VAR']])
+e.run([K['VAR'], K['ENTER']])
 check('EXIT on the file screen: the Open list', e.word(U_LKIND) == 3)
 e.run([K['EXIT']])
 e = Ed(files={'a.txt': b'x\n'}, stack=[b'a.txt'], api=2)
 e.start()
-e.run([K['VAR']])
+e.run([K['VAR'], K['ENTER']])
 check('API 2: SelectFile', e.pickcalls and e.pickcalls[-1][0] == 'SelectFile'
       and e.word(U_LKIND) == 3, e.pickcalls)
 
