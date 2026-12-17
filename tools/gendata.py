@@ -638,6 +638,7 @@ def main():
     with open(os.path.join(ROOT, 'src', 'data.s'), 'w') as f:
         f.write('\n'.join(d) + '\n')
     data, offsets = data_file(sections)
+    os.makedirs(os.path.join(ROOT, 'build'), exist_ok=True)   # (fresh checkout)
     with open(os.path.join(ROOT, 'build', 'EdData.bin'), 'wb') as f:
         f.write(data)
     for name, off in offsets.items():
