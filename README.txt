@@ -73,10 +73,11 @@ Requirements
 Ed is native code, so it needs the DB48x build that runs native code (the
 one with the built-in assembler): DB48X 0.10.0s or later (built-in-assembler
 branch of gvessere/db48x), with native API 2 (ReadFile, WriteFile, Assemble;
-tools/db48x-patches/). With an older firmware Ed says so and stops.
-v0.10.0s2 or later also gives DB48x's screen back cleanly when Ed quits (see
-The busy icon). It runs on the DM42n and DM32 and on the original DM42 (it
-finds out which at start).
+tools/db48x-patches/). With an older firmware Ed says so and stops. DB48x
+v0.10.0s2 or later is needed for DB48x's screen to come back fully when Ed
+quits (see DB48x's screen after Ed); with an earlier one its header and menu
+stay blank until the next command line. It runs on the DM42n and DM32 and on
+the original DM42 (it finds out which at start).
 
 Install
 
@@ -424,10 +425,9 @@ DB48x's screen after Ed
 
 DB48x redraws only what it knows changed, and Ed drew over all of it. When
 Ed quits, 0 FREEZE makes DB48x redraw everything: header, stack, and its
-menu on the page it was on, with its own number of menu rows. On a DB48x
-older than December 17, Ed also sets one setting to the value it already has
-('BusyIndicatorRefresh' RCL BusyIndicatorRefresh), which redraws at least
-the menu.
+menu on the page it was on, with its own number of menu rows. That needs
+DB48x v0.10.0s2 or later: on an older one, 0 FREEZE does nothing, and the
+header and menu area stay blank after Ed until DB48x's next command line.
 
 Keys pressed while RPL runs
 

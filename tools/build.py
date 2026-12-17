@@ -26,16 +26,11 @@ SOURCES = ['consts.s', 'head.s', 'buffer.s', 'draw.s', 'view.s', 'keys.s',
 # now skips them, so the program nested 24 deep that overwrote them is
 # gone: this loop needs a DB48x with that collector.)
 
-# DB48x redraws its menu only when told it changed, so after Ed drew over
-# it, it stayed blank. Setting any setting refreshes the current menu on
-# its page; this one is given the value it has. (Ed's exit command also
-# ends with 0 FREEZE, which on a DB48x from December 17 on redraws
-# everything: see exit_command in rplio.s.)
-REMENU = "'BusyIndicatorRefresh' RCL BusyIndicatorRefresh"
-
-# The RPL loop that runs EdCore (see head.s)
+# The RPL loop that runs EdCore (see head.s). DB48x's screen is given
+# back by Ed's exit command, which ends with 0 FREEZE (see exit_command
+# in rplio.s): it redraws everything, menu included.
 LOOP = ('« WHILE ClearError EdCore DUP REPEAT IF 2 == THEN EVAL END "" '
-        'END DROP ' + REMENU + ' »')
+        'END DROP »')
 
 
 def main():
