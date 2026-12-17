@@ -23,7 +23,15 @@ import catalog        # noqa: E402
 # (glyph_utf8, EXTRA_CP in data.s). « » × ÷ come from the fonts; the
 # DB48X overlay's key symbols (√ ◀ ▶ ⚙ ←) are drawn by draw_symbol.
 EXTRA = ['\xab', '\xbb', '\xd7', '\xf7', '\u221a', '\u25c0', '\u25b6', '\u2191',
-         '\u2699', '\u2190']
+         '\u2699', '\u2190',
+         # What RPL shows besides: arrows, comparisons, Greek, signs (from
+         # Terminus: Latin-1 in TerminusNNb.json, the others in
+         # TerminusNNb-extra.json, see fonts/bdf_extra.py)
+         '\u2192', '\u2193', '\u2194', '\u2264', '\u2265', '\u2260', '\u2248',
+         '\u03c0', '\u03a3', '\u0394', '\u03a9', '\u03b1', '\u03b2', '\u03b8',
+         '\u03bb', '\u03bc', '\u03c3', '\u221e', '\xb0', '\xb1', '\xb2',
+         '\xb3', '\xb9', '\xb7', '\u2026', '\u2208', '\u2032']
+KEYSYMS = '\u221a\u25c0\u25b6\u2191\u2699\u2190'   # drawn (draw_symbol)
 CHARS = [chr(c) for c in range(32, 127)] + EXTRA
 NGLYPH = len(CHARS) + 1          # + the box
 
@@ -92,6 +100,8 @@ def draw_symbol(ch, w, h, ref):
 
 def bdf_font(name):
     g = json.load(open(os.path.join(HERE, 'fonts', name + '.json')))
+    xp = os.path.join(HERE, 'fonts', name + '-extra.json')
+    extra = json.load(open(xp)) if os.path.exists(xp) else {}
     asc = max(x['BBh'] + x['BBoy'] for x in g if x)
     desc = -min(x['BBoy'] for x in g if x)
     w = max(x['DWIDTH'] for x in g if x)
@@ -100,7 +110,8 @@ def bdf_font(name):
     def glyph(ch):
         o = ord(ch)
         i = o - 32 if o < 127 else o - 161 + 95
-        gl = g[i] if 0 <= i < len(g) else None
+        gl = extra.get(str(o)) or (g[i] if 0 <= i < len(g) and o < 256
+                                   else None)
         rows = [0] * h
         if gl:
             bits = gl.get('BITS', 8)
@@ -121,8 +132,10 @@ def make_fonts():
     for name, gap in (('Terminus16b', 1), ('Terminus20b', 1),
                       ('Terminus24b', 1), ('Terminus28b', 1)):  # bold faces
         w, h, gf = bdf_font(name)
-        gl = [gf(c) if c in '\xab\xbb\xd7\xf7' or ord(c) < 127 else
-              draw_symbol(c, w, h, gf('X')) for c in CHARS]
+        gl = [draw_symbol(c, w, h, gf('X')) if c in KEYSYMS else gf(c)
+              for c in CHARS]
+        assert all(any(r) for c, r in zip(CHARS, gl) if c != ' '), \
+            'a character without a glyph'
         used = [r for r in range(h) if any(g[r] for g in gl)]
         lo, hi = min(used), max(used)
         gl = [g[lo:hi + 1] for g in gl]

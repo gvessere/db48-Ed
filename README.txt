@@ -64,7 +64,9 @@ From left to right and top to bottom: the Chess source in the default font
 (14×28) with the help line for the instruction at the cursor; a build error,
 with three rows of menus; the catalog narrowed to ldr; the labels of the
 Chess source; the settings; the snippets; the smallest font (8×16) with
-three lines selected and the Edit menu's three rows; the help screen.
+three lines selected and the Edit menu's three rows; the help screen; a
+program variable opened as its RPL source (10×20), built; the same program
+with an error typed in, not built.
 
 Requirements
 
@@ -658,8 +660,9 @@ Limits
 
 -   Lines are not wrapped: a long line is cut at the column edge (a dotted
     mark shows it), and the cursor's line scrolls sideways.
--   Only « and » of the non-ASCII characters have glyphs; others show as a
-    box (they are kept as they are).
+-   Besides ASCII, the characters RPL shows have glyphs:
+    « » × ÷ √ → ↓ ↔ ≤ ≥ ≠ ≈ π Σ Δ Ω α β θ λ μ σ ∞ ° ± ² ³ ¹ · … ∈ ′, and the
+    overlay's key symbols. Others show as a box (they are kept as they are).
 -   Run stores and leaves: the program runs outside the editor, which comes
     back when it ends.
 

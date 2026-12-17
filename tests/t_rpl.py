@@ -106,5 +106,20 @@ src, tail = last_src(e)
 check('Run: the program, compiled only if it is a text',
       'RCL IF DUP TYPE "" TYPE == THEN CompileToObject END 2' in src, src)
 
+# The characters RPL shows have glyphs: each cell differs from the box
+# (an unknown character, €) and from the others
+def cell(ch):
+    e = Ed(files={'g.txt': (ch + '\n').encode()}, stack=[b'g.txt'])
+    e.start()
+    y0, fh, fw = e.word(196), e.word(192), e.word(188)
+    rows = [bytes(e.shown)[52 * y + 2:52 * y + 52] for y in range(y0, y0 + fh)]
+    return bytes(b for r in rows for b in r[-(fw + 7) // 8 - 1:])
+box = cell('€')
+chars = '× ÷ → ≤ ≥ ≠ π Σ ∞ ° ² μ'.split()
+cells = [cell(c) for c in chars]
+check('RPL characters drawn, not as a box', all(c != box for c in cells),
+      [ch for ch, c in zip(chars, cells) if c == box])
+check('each its own glyph', len(set(cells)) == len(cells))
+
 print('FAILED:', ' '.join(fails) if fails else 'none')
 sys.exit(1 if fails else 0)

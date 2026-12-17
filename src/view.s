@@ -1125,18 +1125,27 @@ dl_get:
         blo dl_ascii
         cmp r0, #0xC0
         blo dl_skip             @ Continuation byte
-        cmp r0, #0xC2
-        bne dl_box
-        adds r0, r4, #1         @ « and »
+        cmp r0, #0xF0           @ (4 bytes: none of ours)
+        bhs dl_box
+        mov r3, r0              @ A character of 2 or 3 bytes: its code
+        adds r0, r4, #1         @ point (chr keeps r1-r3), then its glyph
+        bl chr                  @ (EXTRA_CP, see glyph_utf8)
+        and r1, r0, #0x3F
+        cmp r3, #0xE0
+        blo dl_u2
+        adds r0, r4, #2
         bl chr
-        cmp r0, #0xAB
-        beq dl_laq
-        cmp r0, #0xBB
-        bne dl_box
-        movs r2, #96
-        b dl_glyph
-dl_laq:
-        movs r2, #95
+        and r0, r0, #0x3F
+        and r3, r3, #0x0F
+        orr r0, r0, r1, lsl #6
+        orr r0, r0, r3, lsl #12
+        b dl_ulook
+dl_u2:
+        and r3, r3, #0x1F
+        orr r0, r1, r3, lsl #6
+dl_ulook:
+        bl gu_look
+        mov r2, r0
         b dl_glyph
 dl_box:
         movs r2, #NGLYPH - 1
