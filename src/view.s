@@ -1323,8 +1323,10 @@ mn_abc:
 build_text:
         push {r4, lr}
         mov r4, r0
-        ldr r1, [r11, #U_LANG]  @ (assembly only)
+        ldr r1, [r11, #U_LANG]  @ (assembly and RPL only)
         cmp r1, #1
+        it ne
+        cmpne r1, #4
         bne bt_none
         ldr r1, [r11, #U_BDIRTY]
         ldr r2, [r11, #U_BSTAT]
@@ -1339,7 +1341,15 @@ build_text:
         ldr r1, =STR_ERRL       @ "error L"
         bl sb_lbl
         ldr r1, [r11, #U_ERRLINE]
+        cmp r1, #0              @ (no line given: "error" alone)
+        itt eq
+        subeq r0, #2
+        beq bt_cut
         bl sb_num
+        b bt_end
+bt_cut:
+        movs r1, #0
+        strb r1, [r0]
         b bt_end
 bt_ok:
         ldr r1, =STR_OK

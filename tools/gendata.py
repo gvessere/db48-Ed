@@ -228,21 +228,24 @@ OFFON = [(0, 'off'), (1, 'on')]
 COLWS = [32, 40, 48, 64, 0, 16, 8]          # as COLWS in view.s
 
 
-# Languages: 0 text, 1 ARM assembly (and RPL), 2 C, 3 Rust. The commands
-# for one language only (the others: all)
-LANGS = ['text', 'ARM assembly', 'C (no helpers yet)', 'Rust (no helpers yet)']
-ARM_ONLY = {'build', 'run', 'catalog', 'labels', 'gotodef', 'gotoerr',
-            'snippets'}
+# Languages: 0 text, 1 ARM assembly, 2 C, 3 Rust, 4 RPL. The commands for
+# some languages only (the others: all)
+LANGS = ['text', 'ARM assembly', 'C (no helpers yet)', 'Rust (no helpers yet)',
+         'RPL']
+ARM_ONLY = {'catalog', 'labels', 'gotodef', 'snippets'}
+BUILT = {'build', 'run', 'gotoerr'}          # assembly and RPL
 CODE_ONLY = {'comment'}                      # not in text
 
 
 def cmd_langs(n):
     """The languages a command works in, as bits (1 << language)"""
     if n in ARM_ONLY:
-        return 2
+        return 1 << 1
+    if n in BUILT:
+        return 1 << 1 | 1 << 4
     if n in CODE_ONLY:
-        return 14
-    return 15
+        return 0b11110
+    return 0b11111
 
 
 def settings(fonts):
@@ -390,12 +393,16 @@ def help_lines():
             lines += ['', 'EDIT MENU (Edit: SHIFT F5; \u2191 back):']
         lines.append('  ' + ' | '.join(l for l, _ in row))
     lines += ['', 'LANGUAGE (Settings, first row):',
-              ' text, ARM assembly, C, Rust. Found from',
-              ' x.s.txt, x.c.txt, x.rs.txt, or the text;',
-              ' kept for the text being edited.',
-              ' Build, Run, Catalog, Labels, Go def and',
-              ' Snippets: assembly (and RPL) only.',
-              ' Comment: @ in assembly, // in C and Rust.']
+              ' text, ARM assembly, C, Rust, RPL. Found',
+              ' from x.s.txt, x.c.txt, x.rs.txt,',
+              ' x.rpl.txt, or the text; kept for the text',
+              ' being edited. Build, Run: assembly, RPL.',
+              ' Catalog, Labels, Go def, Snippets:',
+              ' assembly. Comment: @, // in C and Rust.',
+              '', 'RPL PROGRAMS:',
+              ' A variable holding a program opens as',
+              ' its source; it is stored back compiled,',
+              ' not if it has an error (Build shows it).']
     return lines
 
 

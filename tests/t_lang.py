@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Languages: text, ARM assembly (and RPL), C, Rust. Found from EdState
+"""Languages: text, ARM assembly, C, Rust, RPL. Found from EdState
 (the same text), a second extension (x.s.txt, x.c.txt, x.rs.txt), or the
 text itself; set in Settings. Assembly's commands (Build, Run, Catalog,
 Labels, Go def, Snippets) and auto build only in assembly; Comment with
@@ -46,7 +46,8 @@ for name, text, want in (
         (b'a.txt', ASM, 1),
         (b'a.txt', b'@ a header\n@ more\n  ldr r0, =x\n  .word 3\n', 1),
         (b'a.txt', b'nop\n', 1),
-        (b'a.txt', '« 1 2 + »\n'.encode(), 1),
+        (b'a.txt', '« 1 2 + »\n'.encode(), 4),
+        (b'a.rpl.txt', b'', 4),
         (b'Notes', b'buy milk\n', 0),
         (b'a.s.txt', b'hello\n', 1),
         (b'a.ASM.txt', b'', 1),

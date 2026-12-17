@@ -730,11 +730,12 @@ cmd_comment:
         movs r5, #0x40          @ r5 = the mark's character (@, or /), r6
                                 @ its length
         movs r6, #1
-        ldr r0, [r11, #U_LANG]
-        cmp r0, #2
-        itt hs
-        movhs r5, #0x2F
-        movhs r6, #2
+        ldr r0, [r11, #U_LANG]  @ (C and Rust: //)
+        subs r0, #2
+        cmp r0, #1
+        itt ls
+        movls r5, #0x2F
+        movls r6, #2
         bl cursor
         bl line_start
         bl skip_blank

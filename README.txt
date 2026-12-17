@@ -1,10 +1,14 @@
-Ed — an assembly editor for DB48x / DB50x
+Ed — a text editor for DB48x / DB50x
 
 by Gery Vessere & Claude
 
-A full-screen editor for the source of native programs, written in native
-ARM code for the DB48x firmware with the built-in assembler (ASM). It also
-edits RPL and any other text.
+A full-screen text editor for SwissMicros calculators running the DB48x
+firmware, written in native ARM code. It edits files in the calculator's
+DATA folder and RPL variables, and knows a few languages: for each it adds
+what helps write that language, from building as you type to a built-in
+reference.
+
+For any text
 
 -   Four font sizes, Terminus bold 8×16, 10×20, 12×24 and 14×28, each in two
     weights (bold, and heavier: every stroke one pixel wider). SIN in NAV
@@ -13,31 +17,46 @@ edits RPL and any other text.
     previous one ends.
 -   0, 1 or 3 rows of menus, and a help line you can hide too. Bars and
     menus are as big as DB48x's own (large, the default), medium or compact.
--   Build as you type: a second after you stop typing, ASM assembles the
-    text. The status bar says ok or error L42, the error line is underlined
-    and its message shown on the help line. Building checks only; it does
-    not store anything. If one of these builds takes more than 100 ms, Ed
-    turns building as you type off (SHIFT × turns it back on) so a big file
-    does not stall the keyboard.
--   Cheat sheet built in: the help line always shows the syntax and a short
-    description of the instruction on the cursor's line (addseq, ldr.w,
-    itte, rpl PushText… are all recognised). The catalog lists all 230
-    instructions, directives and rpl API entries ASM knows, filtered as you
-    type; ENTER completes the name before the cursor.
--   Go to the label under the cursor (or its .equ), and Back / Forward
-    through the places you jumped from, like a web browser.
--   Labels list (filter as you type, ENTER goes there, or in EDIT mode
-    completes the label name before the cursor).
 -   Find, find and replace (each match shown and asked: yes, skip, all,
-    stop), go to line, go to the build error.
+    stop), go to line, Next for the word at the cursor.
+-   Selections and an Edit menu: select a line, word or all, cut, copy,
+    paste, delete, upper or lower case, indent, outdent. The clipboard is
+    kept between files and between runs.
 -   Undo / redo back to the start of the session: the undo log takes the
     memory left after the text (up to the start of the session if it fits;
     the oldest changes go first when it is full).
 -   Cut / copy / paste whole lines (repeating the key adds the next line),
-    duplicate line, comment / uncomment line, auto-indent (after a label
-    alone on its line the next line is indented by 8), soft tabs.
--   Run: builds, saves, leaves the editor, runs the program, and comes back
-    to the same place in the same file.
+    duplicate line, auto-indent, paired brackets and quotes, soft tabs.
+-   Scrolling that speeds up as a key is held, a position bar, smooth
+    scrolling, and an Open list of files and variables.
+
+For each language (see Languages)
+
+-   ARM assembly, for native programs with DB48x's built-in assembler (ASM):
+    -   Build as you type: a second after you stop typing, ASM assembles the
+        text. The status bar says ok or error L42, the error line is
+        underlined and its message shown on the help line. Building checks
+        only; it does not store anything. If one of these builds takes more
+        than 100 ms, Ed turns building as you type off (SHIFT × turns it
+        back on) so a big file does not stall the keyboard.
+    -   Reference built in: the help line shows the syntax and a short
+        description of the instruction on the cursor's line (addseq, ldr.w,
+        itte, rpl PushText… are all recognised). The catalog lists all the
+        instructions, directives and rpl API entries ASM knows, filtered as
+        you type; ENTER completes the name before the cursor.
+    -   Go to the label under the cursor (or its .equ), and Back / Forward
+        through the places you jumped from, like a web browser. A labels
+        list (filter as you type, ENTER goes there, or in EDIT mode
+        completes the label name before the cursor).
+    -   Snippets: ready-made pieces of code (a whole program, DMCP and RPL
+        calls, the screen, keys, time...), with a preview.
+    -   Run: builds, saves, leaves the editor, runs the program, and comes
+        back to the same place in the same file.
+-   RPL: build as you type and Run with CompileToObject. A variable holding
+    a program opens as its source and is stored back compiled (RPL
+    programs).
+-   C and Rust: Comment with //; their own helpers are to come.
+-   Text: none of the above, just the editor.
 
 [Ed's screens]
 
@@ -49,10 +68,12 @@ three lines selected and the Edit menu's three rows; the help screen.
 
 Requirements
 
-The DB48x build with the built-in assembler: DB48X 0.10.0s
-(built-in-assembler branch of gvessere/db48x), with native API 2 (ReadFile,
-WriteFile, Assemble; tools/db48x-patches/). With an older firmware Ed says
-so and stops. It runs on the DM42n and DM32 and on the original DM42 (it
+Ed is native code, so it needs the DB48x build that runs native code (the
+one with the built-in assembler): DB48X 0.10.0s or later (built-in-assembler
+branch of gvessere/db48x), with native API 2 (ReadFile, WriteFile, Assemble;
+tools/db48x-patches/). With an older firmware Ed says so and stops.
+v0.10.0s2 or later also gives DB48x's screen back cleanly when Ed quits (see
+The busy icon). It runs on the DM42n and DM32 and on the original DM42 (it
 finds out which at start).
 
 Install
@@ -124,8 +145,9 @@ entries.
 
 Using it
 
-    "prog.txt" Ed      edit the file prog.txt in the DATA folder
-    "Prog" Ed          edit the global variable Prog (a text)
+    "notes.txt" Ed     edit the file notes.txt in the DATA folder
+    "prog.s.txt" Ed    an assembly file (the .s says so)
+    "Prog" Ed          edit the global variable Prog (a text or a program)
     Ed                 the last file, where you left it
 
 A name with a dot is a file in the calculator's DATA folder and must end in
@@ -181,6 +203,55 @@ The variable EdClip keeps the clipboard: whatever you copied or cut is still
 there after opening another file, quitting, or Run, and the next time you
 start Ed (if memory is short when leaving, it is simply not kept). It is an
 ordinary text variable: edit it or purge it as you like.
+
+Languages
+
+Each text gets a language when it opens:
+
+-   RPL for a variable that holds a program (see RPL programs);
+-   the one it had, if it is the text you were editing last time (EdState
+    keeps it);
+-   else from a second extension in a file name, since files in DATA end in
+    .txt: prog.s.txt or prog.asm.txt for ARM assembly, main.c.txt or
+    defs.h.txt for C, lib.rs.txt for Rust, tool.rpl.txt for RPL (any case);
+-   else from the text: a program (« first) is RPL; lines starting with an
+    instruction or directive from the catalog (two among the first 40 lines,
+    or one in a text of one or two lines) are ARM assembly;
+-   else text.
+
+Settings' first row, Language, changes it for the text being edited.
+
+                                                                                Text   ARM assembly     RPL                     C, Rust
+  ----------------------------------------------------------------------------- ------ ---------------- ----------------------- ---------
+  Editing, Find, Replace, Edit menu, undo, fonts                                yes    yes              yes                     yes
+  Build, Run, build as you type, the error and build result in the status bar          yes (Assemble)   yes (CompileToObject)   
+  Catalog, the instruction syntax on the help line, Labels, Go def                     yes                                      
+  Snippets                                                                             yes                                      
+  Comment                                                                              @                @                       // 
+
+The menu keys of commands a language doesn't have show no label, and
+pressing them says Not for this language (Settings: Language). C and Rust
+have no helpers of their own yet: they edit as text, with Comment using //.
+The plan is to give them their own catalog, help and snippets in EdData.bin.
+
+RPL programs
+
+A variable that holds a program, not a text, opens as its source: DB48x's
+→Text of it, the indentation as two spaces a level. It is listed in the Open
+list with the variables that hold a text.
+
+When you save it (quitting, opening another, or Run), Ed builds it first. If
+it compiles, the exit command stores it back as a program
+(CompileToObject 'Name' STO), so the variable keeps working as a command. If
+not, nothing is stored: Ed stays, says
+Not stored: the program has an error (Build), and the status bar and help
+line show the error as for any build. Fix it, undo, or quit with ← at Save
+the changes? to leave the variable as it was.
+
+A stored program does not keep its layout or its @ comments: DB48x keeps the
+program, not its text, and lays it out again each time. A program you want
+to keep with its comments goes in a text (a variable or a .txt file starting
+with «), which Build, Run and auto build treat the same way.
 
 Two modes
 
@@ -401,7 +472,7 @@ before; EXIT goes back to the text. EdState keeps them.
 
   Setting             Values (the default in bold)
   ------------------- --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-  Language            text, ARM assembly, C, Rust: found for each text, see Languages (kept in EdState for the text being edited)
+  Language            text, ARM assembly, C, Rust, RPL: found for each text, see Languages (kept in EdState for the text being edited)
   Text font           four sizes: 8 x 16, 10 x 20, 12 x 24, 14 x 28 (SIN steps through them and their heavier forms). In the two big ones, lines sit one pixel closer when that fits one more line: five lines of 14 x 28 with three menu rows
   List font           the help screen, catalog, labels, settings, snippets and Open list: 8 x 16, 10 x 20, 12 x 24, 14 x 28
   Menu and bar size   large, medium (as SHIFT SHIFT SIN)
@@ -419,36 +490,6 @@ before; EXIT goes back to the text. EdState keeps them.
   Indent new lines    off, on: a new line starts with the indentation of the one before
   Hide busy icon      off, on: DB48x does not draw its busy icon (top right) over the status bar while Ed builds or loads; see below
   Show slide speed    off, on: after each slide, the help line says how many frames it took in how many ms (not kept in EdState)
-
-Languages
-
-Ed is a general text editor; assembly is one of its languages. Each text
-gets a language when it opens:
-
--   the one it had, if it is the text you were editing last time (EdState
-    keeps it);
--   else from a second extension in a file name, since files in DATA end in
-    .txt: prog.s.txt or prog.asm.txt for ARM assembly, main.c.txt or
-    defs.h.txt for C, lib.rs.txt for Rust (any case);
--   else from the text: an RPL program (« first), or lines starting with an
-    instruction or directive from the catalog (two among the first 40 lines,
-    or one in a text of one or two lines), is ARM assembly;
--   else text.
-
-Settings' first row, Language, changes it for the text being edited.
-
-                                                                                Text   ARM assembly (and RPL)   C, Rust
-  ----------------------------------------------------------------------------- ------ ------------------------ ---------
-  Editing, Find, Replace, Edit menu, undo, fonts                                yes    yes                      yes
-  Build, Run, build as you type, the error and build result in the status bar          yes                      
-  Catalog, the instruction syntax on the help line, Labels, Go def                     yes                      
-  Snippets                                                                             yes                      
-  Comment                                                                              @                        // 
-
-The menu keys of commands a language doesn't have show no label, and
-pressing them says Not for this language (Settings: Language). C and Rust
-have no helpers of their own yet: they edit as text, with Comment using //.
-The plan is to give them their own catalog, help and snippets in EdData.bin.
 
 Position bar
 

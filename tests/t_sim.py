@@ -275,5 +275,25 @@ for var, text, want in (('MyCode', 'start:\n  movs r0, #1\n  bx lr\n', 1),
     got = ((int(st[-1]) - 1) >> 15) - 1 if st else None
     check(f'language of {var}: {want}', got == want, r.out[-200:])
 
+# 26. A program in a variable: opened as its source (here «, then
+# "  1 2 +", then »), changed on its second line, stored back compiled:
+# still a program, and running it gives 10 and 3
+r = run(['wait:1500', K['K2'], ENTER] + keys_for_text('10 ')
+        + [EXIT, EXIT, ENTER, 'wait:1500'],
+        ["« 1 2 + » 'Pg' STO", '"Pg" Ed', 'DEPTH',
+         "'Pg' RCL TYPE « » TYPE ==", 'Pg'], {})
+out = r.out.strip().split('\n')
+check('program variable: stored back as a program that runs',
+      'rror' not in r.out and out[-3:] == ['True', '10', '3'], r.out[-300:])
+# And with an error (the » taken out): not stored, the program as it was
+r = run(['wait:1500', K['RIGHT'], ENTER, S, K['BSP'], S, K['BSP'],
+         EXIT, EXIT, ENTER, 'wait:800', 'shot:pgmerr', EXIT, K['BSP'],
+         'wait:1500'],
+        ["« 1 2 + » 'Pg' STO", '"Pg" Ed', 'Pg'], {})
+out = r.out.strip().split('\n')
+check('a program with an error: not stored, Ed says so',
+      out[-1:] == ['3'], r.out[-300:])
+sheet([r.shots['pgmerr']], OUT + '/s26_pgmerr.png')
+
 print('FAILED:', fails if fails else 'none')
 sys.exit(1 if fails else 0)

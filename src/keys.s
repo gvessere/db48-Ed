@@ -123,8 +123,10 @@ wk_normal:
         ldr r0, [r11, #U_AUTOB]
         cmp r0, #0
         beq wk_sleep
-        ldr r0, [r11, #U_LANG]  @ (assembly only)
+        ldr r0, [r11, #U_LANG]  @ (assembly and RPL only)
         cmp r0, #1
+        it ne
+        cmpne r0, #4
         bne wk_sleep
 wk_poll:
         bl key_ready

@@ -280,6 +280,16 @@ class Ed:
         i = 0
         while i < len(toks):
             t = toks[i]
+            if t == '«':                    # A program: pushed as it is
+                depth, k = 0, i
+                while True:
+                    depth += {'«': 1, '»': -1}.get(toks[k], 0)
+                    if depth == 0:
+                        break
+                    k += 1
+                self.rpl.append(('program', ' '.join(toks[i:k + 1]).encode()))
+                i = k + 1
+                continue
             if t in ('IF', 'IFERR'):
                 th, el, en = self.match(toks, i)
                 if t == 'IFERR':
@@ -319,7 +329,32 @@ class Ed:
                 st[-1], st[-2] = st[-2], st[-1]
             elif t == 'TYPE':
                 v = st.pop()
-                st.append(2 if isinstance(v, (bytes, Real)) else 0)
+                st.append(2 if isinstance(v, (bytes, Real)) else
+                          8 if isinstance(v, tuple) and v[0] == 'program'
+                          else 0)
+            elif t == 'ToText':
+                v = st.pop()
+                if isinstance(v, tuple) and v[0] == 'program':
+                    st.append(v[1])         # (DB48x: its source, re-laid)
+                elif isinstance(v, tuple) and v[0] == 'name':
+                    st.append(f"'{v[1]}'".encode())     # (a command: its
+                elif isinstance(v, tuple) and v[0] == 'list':   # own name)
+                    st.append(('{ ' + ' '.join(v[1]) + ' }').encode())
+                else:
+                    raise RplError('Bad argument type')
+            elif t == 'ToList':
+                n = st.pop()
+                items = st[len(st) - n:]
+                del st[len(st) - n:]
+                st.append(('list', items))
+            elif t == 'TVARS':
+                ty = st.pop()
+                tys = ty[1] if isinstance(ty, tuple) else [ty]
+                def kind(v):
+                    return 8 if isinstance(v, tuple) and v[0] == 'program' \
+                        else 2 if isinstance(v, bytes) else 0
+                st.append(('list', [n for n, v in self.rvars.items()
+                                    if kind(v) in tys]))
             elif t == '==':
                 y, x = st.pop(), st.pop()
                 st.append(x == y)

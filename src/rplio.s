@@ -337,7 +337,7 @@ ra_options:
         ubfx r2, r1, #14, #1
         str r2, [r11, #U_CLINE]
         ubfx r2, r1, #15, #3
-        cmp r2, #4
+        cmp r2, #5
         it hi
         movhi r2, #0
         str r2, [r11, #U_LANGST]
@@ -426,6 +426,8 @@ open_text:
         movs r0, #1
         str r0, [r11, #U_AUTOOPEN]
 ot_named:
+        movs r0, #0
+        str r0, [r11, #U_ISPGM]
         bl name_kind            @ File (.txt) or variable?
         cmp r0, #0
         blt ot_badname
@@ -477,9 +479,14 @@ ot_rcl:
         bne ot_nomem
         bl pop_int              @ 0 loaded, 1 not there (or another error,
         cmp r1, #0              @ its message is on the stack), 2 not a
-        beq ot_loaded           @ text
+        beq ot_loaded           @ text, 3 a program (its source loaded)
         cmp r1, #2
         beq ot_nottext
+        cmp r1, #3
+        bne ot_newmsg
+        movs r0, #1
+        str r0, [r11, #U_ISPGM]
+        b ot_loaded
 ot_newmsg:
         addw r0, r11, #U_MSGBUF @ "New file (message)"
         ldr r1, =STR_NEWFILE
@@ -630,6 +637,7 @@ ot_pop:
 ot_read:
         bl data_load            @ EdData.bin (fonts, catalog, help)
         bl no_crlf              @ PC line ends: CR LF -> LF
+        bl no_tabs              @ (a program's source: tabs -> spaces)
         bl text_kind            @ RPL?
         bl lang_find            @ Which language
         ldr r0, [r11, #U_CX]    @ The cursor where it was
@@ -821,6 +829,61 @@ nc_done:
         str r0, [r11, #U_GE]
         pop {r4-r6, pc}
 
+@ no_tabs: a program's source (U_ISPGM: from ToText, which indents with
+@ tabs) gets two spaces for each tab. The text is all after the gap; it
+@ is copied to the gap's start, so its growth must fit in the gap (else
+@ the tabs stay).
+@    r4 read   r5 end   r6 write   r7 tabs
+no_tabs:
+        push {r4-r7, lr}
+        ldr r0, [r11, #U_ISPGM]
+        cmp r0, #0
+        beq nt_done
+        ldr r4, [r11, #U_BUF]   @ Tabs, and room for them?
+        ldr r0, [r11, #U_GE]
+        add r4, r4, r0
+        ldr r5, [r11, #U_BUF]
+        ldr r0, [r11, #U_CAP]
+        add r5, r5, r0
+        movs r7, #0
+        mov r0, r4
+nt_count:
+        cmp r0, r5
+        bhs nt_room
+        ldrb r1, [r0], #1
+        cmp r1, #9
+        it eq
+        addeq r7, #1
+        b nt_count
+nt_room:
+        cmp r7, #0
+        beq nt_done
+        ldr r0, [r11, #U_GE]    @ (the gap: from 0 to GE)
+        cmp r7, r0
+        bhs nt_done
+        ldr r6, [r11, #U_BUF]   @ Copied to the start, tabs expanded:
+nt_copy:                        @ the writes stay behind the reads
+        cmp r4, r5
+        bhs nt_end
+        ldrb r1, [r4], #1
+        cmp r1, #9
+        itt eq
+        moveq r1, #' '
+        strbeq r1, [r6], #1
+        strb r1, [r6], #1
+        b nt_copy
+nt_end:
+        ldr r0, [r11, #U_BUF]   @ The text before the gap now, the gap to
+        sub r0, r6, r0          @ the end
+        str r0, [r11, #U_GS]
+        ldr r0, [r11, #U_CAP]
+        str r0, [r11, #U_GE]
+        movs r0, #0             @ (the cursor goes back to the start)
+        bl move_gap
+        bl nl_reset             @ (positions moved: lines counted again)
+nt_done:
+        pop {r4-r7, pc}
+
 @ find_scratch: -> r0 = the scratch just pushed (found by our code's
 @ first 16 bytes, after our code), 0 if not found. Its length + 64K is
 @ as far as it can be: only the text loaded and a little garbage are
@@ -868,13 +931,17 @@ fs_found:
 @ ----------------------------------------------------------------------------
 lang_find:
         push {r4-r8, lr}
+        movs r0, #4             @ A program variable: RPL
+        ldr r1, [r11, #U_ISPGM]
+        cmp r1, #0
+        bne lf_set
         ldr r0, [r11, #U_LANGST]
         subs r0, #1
         bge lf_set
         bl lang_ext
         cmp r0, #0
         bge lf_set
-        movs r0, #1
+        movs r0, #4             @ A program text: RPL
         ldr r1, [r11, #U_RPL]
         cmp r1, #0
         bne lf_set
@@ -969,7 +1036,7 @@ lx_done:
         pop {r4-r6, pc}
 lx_tab:
         .byte 1, 's', 0, 1, 'a', 's', 'm', 0, 2, 'c', 0, 2, 'h', 0
-        .byte 3, 'r', 's', 0, 0xFF
+        .byte 3, 'r', 's', 0, 4, 'r', 'p', 'l', 0, 0xFF
         .align 1
 
 @ text_kind: U_RPL = 1 if the text starts with « (after spaces)
@@ -1229,9 +1296,9 @@ do_build:
         mov r5, r0
         movs r0, #0
         str r0, [r11, #U_BDIRTY]
-        ldr r0, [r11, #U_RPL]
-        cmp r0, #0
-        bne db_rpl
+        ldr r0, [r11, #U_LANG]  @ RPL: CompileToObject; else Assemble
+        cmp r0, #4
+        beq db_rpl
 @ Assembly: Assemble works on the buffer itself (the gap moved to the
 @ end meanwhile), the error message comes in U_ERRMSG
         bl cursor
@@ -1674,6 +1741,9 @@ prepare_exit:
         ldr r0, [r11, #U_SCR]
         cmp r0, #0
         beq pe_yes
+        bl pgm_check            @ A changed program that does not compile:
+        cmp r0, #0              @ stay (nothing stored)
+        beq pe_stay
         bl state_text           @ EdState
         addw r0, r11, #U_TMP
         bl cstrlen
@@ -1702,8 +1772,40 @@ pe_nomem2:
 pe_nomem:
         ldr r0, =STR_NOMEMEXIT
         bl set_msg
+pe_stay:
         movs r0, #0
         str r0, [r11, #U_EXIT]
+        pop {r4, pc}
+
+@ pgm_check: a variable that held a program, changed, is stored back
+@ compiled: built first (if not built as it is) -> r0 = 1 if it compiles
+@ (or there is nothing to check), else 0 and a message
+pgm_check:
+        push {r4, lr}
+        ldr r0, [r11, #U_ISPGM]
+        cmp r0, #0
+        beq pc_yes
+        ldr r0, [r11, #U_DIRTY]
+        cmp r0, #0
+        beq pc_yes
+        ldr r0, [r11, #U_BDIRTY] @ Built as it is now?
+        ldr r1, [r11, #U_BSTAT]
+        cmp r1, #0
+        it eq
+        moveq r0, #1
+        cmp r0, #0
+        beq pc_built
+        bl do_build
+pc_built:
+        ldr r0, [r11, #U_BSTAT]
+        cmp r0, #1
+        beq pc_yes
+        ldr r0, =STR_PGMERR
+        bl set_msg
+        movs r0, #0
+        pop {r4, pc}
+pc_yes:
+        movs r0, #1
         pop {r4, pc}
 
 @ clip_push: the clipboard pushed for EdClip if not empty and there is
@@ -1897,6 +1999,12 @@ ec_var:
         ldr r1, [r11, #U_DIRTY]
         cmp r1, #0
         beq ec_state
+        ldr r1, [r11, #U_ISPGM] @ (a program: its source compiled)
+        cmp r1, #0
+        beq ec_text
+        ldr r1, =SRC_COMPILE
+        bl sb_lbl
+ec_text:
         movs r1, #0x27          @ (U_NAME: the one being edited, also
         strb r1, [r0], #1       @ when another is opened next)
         addw r1, r11, #U_NAME
@@ -1936,11 +2044,11 @@ ec_again:
         b ec_len
 ec_run:
         bl sb_name              @ name RCL ASM 2
-        ldr r1, [r11, #U_RPL]
-        cmp r1, #0
-        ite eq
-        ldreq r1, =SRC_RUN
-        ldrne r1, =SRC_RUNRPL
+        ldr r1, [r11, #U_LANG]
+        cmp r1, #4
+        ite ne
+        ldrne r1, =SRC_RUN
+        ldreq r1, =SRC_RUNRPL
         bl sb_lbl
 ec_len:
         addw r0, r11, #U_TMP
