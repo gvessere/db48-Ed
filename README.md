@@ -72,16 +72,11 @@ three rows; the help screen; a program variable opened as its RPL source
 
 ## Requirements
 
-Ed is native code, so it needs the DB48x build that runs native code
-(the one with the built-in assembler):
-[DB48X 0.10.0s](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)
-or later (`built-in-assembler` branch of gvessere/db48x), with native
-API 2 (`ReadFile`, `WriteFile`, `Assemble`; `tools/db48x-patches/`).
-With an older firmware Ed says so and stops. DB48x v0.10.0s2 or later
-is needed for DB48x's screen to come back fully when Ed quits (see
-[DB48x's screen after Ed](#db48xs-screen-after-ed)); with an earlier one
-its header and menu stay blank until the next command line. It runs on the DM42n and DM32 and on the
-original DM42 (it finds out which at start).
+Ed is native code, so it needs the DB48x build that runs native code,
+the one with the built-in assembler: **DB48X v0.10.0s2** or later
+(`built-in-assembler` branch of gvessere/db48x,
+[releases](https://github.com/gvessere/db48x/releases)). It runs on the
+DM42n and DM32 and on the original DM42 (it finds out which at start).
 
 ## Install
 
@@ -99,8 +94,8 @@ Download the files from the
 Copy `Ed.48s` to the `STATE` folder and load it with **Merge state**: it
 adds the variable `Ed`. It can also go in the `library` folder (the
 Library menu runs the first object of a file, and `Ed` is the only one).
-Loading it takes about 85 KB of free memory for a moment (the 56 KB hex
-text and the 28 KB program), so with less, the Library menu reports
+Loading it takes about 92 KB of free memory for a moment (the 61 KB hex
+text and the 31 KB program), so with less, the Library menu reports
 "Out of memory" before Ed starts.
 
 ### EdData.bin
@@ -113,7 +108,7 @@ or `library`, and keep its name exactly `EdData.bin`.
 
 It holds what Ed doesn't need in memory at all times: the three bigger
 fonts (10×20, 12×24, 14×28, with their bold forms), the instruction
-catalog and the help screen, 27 KB in all. Ed reads it each time it opens
+catalog and the help screen, 32 KB in all. Ed reads it each time it opens
 a text and keeps it at the end of its scratch while it runs. Before using
 it, Ed checks it against a CRC-32 checksum built into the same Ed. If the
 read comes back wrong, Ed reads it once more. If it is still wrong,
@@ -128,10 +123,11 @@ into Ed's own memory. **`Ed.48s` and `EdData.bin` come in pairs**: copy
 both from the same release. A file from another release is refused as
 "from another Ed".
 
-Keeping these out of `Ed` saves about 27 KB twice: once in the variable
-or library file, once more in the copy DB48x makes to run it (48 KB of
-program became 28 KB). While Ed runs, the data takes the same 27 KB in
-its scratch; when Ed isn't running, it takes no memory at all.
+Keeping these out of `Ed` saves about 32 KB twice: once in the variable
+or library file, once more in the copy DB48x makes to run it (the
+program is 31 KB instead of 63 KB). While Ed runs, the data takes the
+same 32 KB in its scratch; when Ed isn't running, it takes no memory at
+all.
 
 Or compile on the calculator: `"EdCore_src.txt" RCL ASM 'EdCore' STO`
 and type the loop from `Ed_loop.txt` into `Ed`.
@@ -145,13 +141,10 @@ while it runs: a hard fault. For the same reason the loop runs
 `ClearError` before the code: the collector counts the last error's
 objects as live.
 
-Ed needs a DB48x whose garbage collector ignores the unused part of its
-return stack (from the built-in-assembler branch, December 16 on). An
-older one counts those stale entries as live, so an object from an
+DB48x's garbage collector ignores the unused part of its return stack:
+older firmware counted those stale entries as live, so an object from an
 earlier run could survive the collection made before the code is copied,
-then die below it as soon as Ed starts. Earlier versions of `Ed` worked
-around that with a deeply nested no-op program before the code, which
-overwrote the stale entries.
+then die below it as soon as Ed starts.
 
 ## Using it
 
@@ -195,8 +188,7 @@ variable, type a new name to create one, or take `Files in DATA...` for
 the file screen. EXIT there leaves you in `Untitled`, with Open (VAR,
 SHIFT F2) at hand as usual.
 
-The file screen needs a firmware with native API 2 (`SelectFile`); its
-new-file entry needs API 3 (`SelectNewFile`, December 16 on).
+The file screen is DB48x's own (`SelectNewFile`).
 
 Files are saved in place at any time. A variable cannot be stored while
 native code runs (storing moves RPL objects, and the running code with
@@ -206,8 +198,9 @@ sources, and they are on the flash disk if anything goes wrong.
 
 Memory: a file is read, saved and assembled in place, in Ed's buffer
 (`ReadFile`, `WriteFile`, `Assemble`), so it needs about its size plus
-Ed (48 KB for the code, ~30 KB of tables and room) and what `ASM` needs
-to build it: a 145 KB file opens, builds and saves with 230 KB free. A
+Ed (31 KB for the running code, 32 KB of `EdData.bin`, room to type and
+undo) and what `ASM` needs to build it. The tests open, build and save a
+145 KB file on a simulated calculator with 335 KB of RPL memory. A
 variable is read without a copy too, but storing it on the way out needs
 a second copy of the text.
 
@@ -437,21 +430,15 @@ busy icon, a moving ▶ (● while collecting), at the top right, over
 Ed's status bar. With Hide busy icon on (the default), Ed runs `1 FREEZE`
 when it starts: DB48x leaves a frozen header alone, icon included. When
 Ed quits, and before a program it runs, `0 FREEZE` lifts the freeze and
-has DB48x redraw its whole screen: header, stack and menus as they were.
-`0 FREEZE` doing that is a DB48X extension, in DB48x from December 17 on;
-an older one leaves the header frozen (blank, and parts of its screen not
-redrawn) until its next command line: turn Hide busy icon off there.
-Turned on in the settings, it takes effect at once; turned off, at the
-next start.
+has DB48x redraw its whole screen: header, stack and menus as they were
+(`0 FREEZE` doing that is a DB48X extension). Turned on in the settings,
+it takes effect at once; turned off, at the next start.
 
 ### DB48x's screen after Ed
 
 DB48x redraws only what it knows changed, and Ed drew over all of it.
 When Ed quits, `0 FREEZE` makes DB48x redraw everything: header, stack,
 and its menu on the page it was on, with its own number of menu rows.
-That needs DB48x v0.10.0s2 or later: on an older one, `0 FREEZE` does
-nothing, and the header and menu area stay blank after Ed until DB48x's
-next command line.
 
 ### Keys pressed while RPL runs
 
@@ -644,7 +631,7 @@ where the cursor goes.
 
 ## How it works
 
-`EdCore` is about 28 KB of Thumb-2 code and data, assembled by GNU as on a PC or by
+`EdCore` is about 31 KB of Thumb-2 code and data, assembled by GNU as on a PC or by
 `ASM` on the calculator (the build checks both give a working program).
 The text is in a **gap buffer** inside a text object pushed on the RPL
 stack (the "scratch"), next to the undo log, clipboard and list area: native
@@ -663,12 +650,12 @@ free, 4–64 KB), and the undo log the rest, keeping aside what building
 needs (about half the text plus 16 KB) and 6 KB; 512 KB at most. When the
 room to type runs out, save and open the file again.
 
-The size: about 24 KB of code and strings, the 8×16 font (1.6 KB) and
+The size: about 26 KB of code and strings, the 8×16 font (2 KB) and
 2 KB of tables. The other fonts (up to 8 pixels wide a glyph row is a
-byte, wider two), the catalog and the help are in `EdData.bin` (27 KB),
+byte, wider two), the catalog and the help are in `EdData.bin` (32 KB),
 read into the end of the scratch. The catalog's syntax and descriptions
 and the help screen are packed (byte pairs: an unused byte stands for a
-frequent pair, recursively; 17 KB become 10 KB) and unpacked as they are
+frequent pair, recursively; 19 KB become 11 KB) and unpacked as they are
 shown.
 
 `EdData.bin`'s format, all numbers little-endian:
@@ -721,8 +708,8 @@ again, or 2 with a program to run first.
 | `tools/db48asm.cc` | DB48x's assembler on the PC, for the tests (`build.py` compiles it) |
 | `tests/emu.py`, `tests/t_*.py` | Quick tests: Unicorn, a small mock RPL, DB48x's real assembler behind ASM (`t_snippets.py`: every snippet assembles, and a program made of them runs) |
 | `tests/simrun.py`, `tests/t_sim.py` | Tests on the real DB48x runtime: the simulator running native code with Unicorn |
-| `tools/db48x-patches/` | Three commits for DB48x's `built-in-assembler` branch (`git am`): the simulator runs native code with Unicorn; the simulator's `key_tail()` fix; EXIT during a native `Evaluate` fails it cleanly |
-| `tools/db48x-native-pin.patch` | Optional, not in the firmware: a garbage collection that never moves running native code (with an older version of the simulator support) |
+| `tools/db48x-patches/` | Three DB48x commits, now in its `built-in-assembler` branch (kept for reference): the simulator runs native code with Unicorn; the simulator's `key_tail()` fix; EXIT during a native `Evaluate` fails it cleanly |
+| `tools/db48x-native-pin.patch` | Superseded, kept for reference: a garbage collection that never moves running native code. DB48x's garbage collector fix made it unnecessary |
 
 ### Building on a PC
 
