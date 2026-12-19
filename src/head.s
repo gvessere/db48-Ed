@@ -266,7 +266,7 @@
         .equ U_XOFF, 1860       @ none), where in the scratch (after
         .equ U_XBLK, 1864       @ EdData.bin); details read: where (from
         .equ U_XENT, 1872       @ the buffer), for which entry + 1 (0: none)
-        .equ U_XWHY, 1868       @ None: 1 no room, 2 no file, 3 bad, 4 API 3
+        .equ U_XWHY, 1868       @ None: 1 no room, 2 no file, 3 bad
         .equ WORK, 1880
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,
@@ -369,8 +369,9 @@ model_set:
         bl read_args            @ The name at level 1 and EdState
         bl no_busy              @ (DB48x's busy icon hidden)
         bl ui_metrics
-        ldr r0, [r9]            @ Native API 2 at least (ReadFile,
-        cmp r0, #2              @ WriteFile, Assemble)?
+        ldr r0, [r9]            @ Native API 4 at least (ReadFile,
+        cmp r0, #4              @ WriteFile, Assemble, SelectNewFile,
+                                @ ReadFileAt)?
         bhs st_api
         ldr r0, =STR_OLDAPI
         bl abort_msg

@@ -158,10 +158,6 @@ cat_more:
         beq cm_there
         movs r0, #0
         str r0, [r11, #U_XENT]
-        movs r0, #4
-        ldr r1, [r9]            @ ReadFileAt: native API 4
-        cmp r1, #4
-        blo cm_fail
         ldr r12, [r11, #U_XDATA] @ Its block: from its start (CATT) to
         movw r1, #X_CATT        @ the next one's, or the file's end
         add r1, r1, r12
@@ -1286,14 +1282,7 @@ pick_file:
         ldr r2, =STR_TXTEXT
         add r2, r2, r12
         addw r3, r11, #U_PROMPT
-        ldr r4, [r9]
-        cmp r4, #3
-        bhs pkf_new
-        rpl SelectFile
-        b pkf_res
-pkf_new:
         rpl SelectNewFile
-pkf_res:
         mov r4, r0
         bl flush_keys
         cmp r4, #0
@@ -1686,11 +1675,7 @@ list_draw:
         beq ld_tsnip
         cmp r1, #5
         beq ld_tset
-        ldr r1, =STR_CATALOG    @ (+: the details can be read, ReadFileAt)
-        ldr r2, [r9]
-        cmp r2, #4
-        it hs
-        ldrhs r1, =STR_CATALOGP
+        ldr r1, =STR_CATALOG
         bl sb_lbl
         ldr r1, [r11, #U_LCAT]
         ldr r2, =STR_CATS       @ all, instructions...: 14 bytes each

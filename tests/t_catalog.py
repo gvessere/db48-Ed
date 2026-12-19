@@ -25,8 +25,7 @@ CONSTS = dict(re.findall(r'\.equ (\w+), (\w+)', open(os.path.join(
 X_RES, X_DET = int(CONSTS['X_RES']), int(CONSTS['X_DET'])
 WHY = {1: '(No details: no room to read them.)',
        2: '(No details: no EdARM.bin in DATA.)',
-       3: '(No details: EdARM.bin is damaged or from another Ed.)',
-       4: '(No details: they need DB48x\'s native API 4.)'}
+       3: '(No details: EdARM.bin is damaged or from another Ed.)'}
 OUT = os.path.join(os.path.dirname(__file__), 'out')
 os.makedirs(OUT, exist_ok=True)
 fails = []
@@ -170,10 +169,6 @@ def basic(e, why, code):
     check(why + ': still editing', e.word(U_LKIND) == 0 and e.text() == 'x\n')
 
 
-# Older DB48x (native API 3): the catalog without its details, no reads
-e = ed(api=3)
-basic(e, 'API 3', 4)
-check('API 3: no ReadFileAt', at_arm(e) == 0)
 # The details part damaged: no details, the catalog still there
 blk = bytearray(ARM)
 for k in range(X_DET, len(blk), 7):

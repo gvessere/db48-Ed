@@ -283,11 +283,10 @@ e.picks = ['']
 e.run([K['VAR'], K['ENTER']])
 check('EXIT on the file screen: the Open list', e.word(U_LKIND) == 3)
 e.run([K['EXIT']])
-e = Ed(files={'a.txt': b'x\n'}, stack=[b'a.txt'], api=2)
+e = Ed(files={'a.txt': b'x\n'}, stack=[b'a.txt'], api=3)
 e.start()
-e.run([K['VAR'], K['ENTER']])
-check('API 2: SelectFile', e.pickcalls and e.pickcalls[-1][0] == 'SelectFile'
-      and e.word(U_LKIND) == 3, e.pickcalls)
+check('API 3: Ed stops, saying what it needs', e.word(276) != 0
+      and b'native API 4' in bytes(e.mu.mem_read(e.r11() + 1056, 64)))
 
 print('FAILED:', ' '.join(fails) if fails else 'none')
 sys.exit(1 if fails else 0)

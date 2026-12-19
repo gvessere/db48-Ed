@@ -73,12 +73,12 @@ three rows; the help screen; a program variable opened as its RPL source
 ## Requirements
 
 Ed is native code, so it needs the DB48x build that runs native code,
-the one with the built-in assembler: **DB48X v0.10.0s2** or later
+the one with the built-in assembler: **DB48X v0.10.0s3** or later
 (`built-in-assembler` branch of gvessere/db48x,
 [releases](https://github.com/gvessere/db48x/releases)). It runs on the
 DM42n and DM32 and on the original DM42 (it finds out which at start).
-The catalog's details need **v0.10.0s3** (native API 4, `ReadFileAt`);
-with v0.10.0s2 the catalog shows each entry's one-line description only.
+It uses native API 4 (`ReadFileAt`, to read only what it shows from its
+files); on older builds it stops at once and says so.
 
 ## Install
 
@@ -150,12 +150,10 @@ folder. It comes in two parts:
   in, checks them, and keeps them while the entry stays selected. F5 and
   F6 scroll through them.
 
-The catalog's title reads **`Catalog+:`** when the details can be read
-(DB48x with native API 4), `Catalog:` when not. When an entry's details
-can't be shown, a last line after its description says why: `(No
-details: they need DB48x's native API 4.)`, `(No details: EdARM.bin is
-damaged or from another Ed.)`, `(No details: no EdARM.bin in DATA.)`
-or, rarely, `(No details: no room to read them.)`. If the first part
+When an entry's details can't be shown, a last line after its
+description says why: `(No details: EdARM.bin is damaged or from another
+Ed.)`, `(No details: no EdARM.bin in DATA.)` or, rarely, `(No details:
+no room to read them.)`. If the first part
 itself is missing or damaged, there is no catalog, and the help line
 says so (for assembly texts): `No EdARM.bin in DATA: no catalog` or
 `EdARM.bin is damaged or from another Ed`.
