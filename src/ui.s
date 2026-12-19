@@ -168,13 +168,13 @@ cat_name:
         add r0, r0, r1
         bx lr
 
-@ cat_more: r0 = entry -> r0 = its details, read from EdARM.bin into the
-@ spare room (ReadFileAt, native API 4) and checked: paragraphs packed,
-@ each with a zero, then an empty one; 0 if they can't be (U_XWHY: why).
-@ Kept for the next call (U_XENT) while the list is up.
-@    r4 entry   r5 where in the file   r6 how many   r7 result   r8 sp
+@ cat_more: r0 = entry -> r0 = its block (description and details,
+@ paragraphs packed, each with a zero, then an empty one), read from
+@ EdARM.bin into the spare room and checked; 0 if it can't be (U_XWHY:
+@ why). Kept for the next call (U_XENT) while the list is up.
+@    r4 entry   r5 where in the file   r6 how many
 cat_more:
-        push {r4-r8, lr}
+        push {r4-r6, lr}
         mov r4, r0
         ldr r0, [r11, #U_XENT]  @ Already there?
         subs r0, #1
@@ -197,54 +197,20 @@ cat_more:
         ubfx r6, r6, #0, #14
         lsl r6, r6, #2
 cm_len:
-        sub r6, r6, r5
-        bl spare_room           @ Room for it?
-        cmp r1, r6
-        bhs cm_room
-        movs r0, #1
-        b cm_fail
-cm_room:
-        str r0, [r11, #U_XBLK]
+        sub r2, r6, r5
         ldr r0, =X_DET
-        add r5, r5, r0
-        mov r8, sp              @ (sp 8-byte aligned for the calls)
-        sub r0, sp, #8
-        bic r0, r0, #7
-        mov sp, r0
-        str r5, [sp]            @ args: from, room
-        str r6, [sp, #4]
+        add r1, r5, r0
+        mov r6, r2
         ldr r0, =STR_ARMF
-        ldr r1, [r11, #U_BASE]
-        add r0, r0, r1
-        movs r1, #1             @ (the scratch is level 1)
-        ldr r2, [r11, #U_BUFOFF]
-        ldr r3, [r11, #U_XBLK]
-        add r2, r2, r3
-        mov r3, sp
-        rpl ReadFileAt
-        mov r7, r0
-        ldr r5, [sp, #4]        @ (the file's size)
-        cmp r7, #0
-        beq cm_read
-        ldr r0, =SRC_CLRERR
-        bl eval_lbl
-cm_read:
-        mov sp, r8
-        bl relocate
-        movs r0, #2
-        cmp r7, #0
-        bne cm_fail
-        movs r0, #3             @ Another file, or damaged: its CRC
-        ldr r1, =X_SIZE
-        cmp r5, r1
-        bne cm_fail
-        ldr r0, [r11, #U_BUF]
-        ldr r1, [r11, #U_XBLK]
-        add r7, r0, r1
-        add r0, r7, #4
+        ldr r3, =X_SIZE
+        bl fetch_part
+        cmp r0, #0
+        beq cm_none
+        mov r5, r0              @ Its CRC
+        add r0, r5, #4
         sub r1, r6, #4
         bl crc32
-        ldr r1, [r7]
+        ldr r1, [r5]
         subs r1, r0, r1
         movs r0, #3
         cmp r1, #0
@@ -256,8 +222,65 @@ cm_there:
         ldr r1, [r11, #U_XBLK]
         add r0, r0, r1
         adds r0, #4
-        pop {r4-r8, pc}
+        pop {r4-r6, pc}
 cm_fail:
+        str r0, [r11, #U_XWHY]
+        movs r0, #0
+cm_none:
+        pop {r4-r6, pc}
+
+@ fetch_part: r0 = a file of DATA (its name's label), r1 = where in it,
+@ r2 = how many bytes, r3 = the file's size -> r0 = them, read into the
+@ spare room (ReadFileAt), U_XBLK = where (from the buffer); 0 if they
+@ can't be: U_XWHY = 1 no room, 2 no file, 3 a file of another size
+@    r4 name   r5 where   r6 how many   r7 size, then result   r8 sp
+fetch_part:
+        push {r4-r8, lr}
+        mov r4, r0
+        mov r5, r1
+        mov r6, r2
+        mov r7, r3
+        bl spare_room           @ Room for it?
+        cmp r1, r6
+        bhs fp_room
+        movs r0, #1
+        b fp_fail
+fp_room:
+        str r0, [r11, #U_XBLK]
+        mov r8, sp              @ (sp 8-byte aligned for the calls)
+        sub r0, sp, #8
+        bic r0, r0, #7
+        mov sp, r0
+        str r5, [sp]            @ args: from, room
+        str r6, [sp, #4]
+        ldr r1, [r11, #U_BASE]
+        add r0, r4, r1
+        movs r1, #1             @ (the scratch is level 1)
+        ldr r2, [r11, #U_BUFOFF]
+        ldr r3, [r11, #U_XBLK]
+        add r2, r2, r3
+        mov r3, sp
+        rpl ReadFileAt
+        mov r5, r0
+        ldr r6, [sp, #4]        @ (the file's size)
+        cmp r5, #0
+        beq fp_read
+        ldr r0, =SRC_CLRERR
+        bl eval_lbl
+fp_read:
+        mov sp, r8
+        bl relocate
+        movs r0, #2
+        cmp r5, #0
+        bne fp_fail
+        movs r0, #3
+        cmp r6, r7
+        bne fp_fail
+        ldr r0, [r11, #U_BUF]
+        ldr r1, [r11, #U_XBLK]
+        add r0, r0, r1
+        pop {r4-r8, pc}
+fp_fail:
         str r0, [r11, #U_XWHY]
         movs r0, #0
         pop {r4-r8, pc}
@@ -1436,11 +1459,25 @@ li_catn:
         adds r6, #1
         b li_cat
 li_help:
-        ldr r6, [r11, #U_DATA]  @ Help: each line of its text (EdData.bin;
-        cmp r6, #0              @ none without it)
-        beq li_end
-        movw r0, #D_HELP
-        add r6, r6, r0
+        ldr r6, [r11, #U_DATA]  @ Help: each line of its text, read from
+        cmp r6, #0              @ EdData.bin into the spare room (none
+        beq li_end              @ without it)
+        ldr r0, =STR_DATAF
+        movw r1, #D_HELP
+        movw r2, #D_HELPN
+        movw r3, #D_SIZE
+        bl fetch_part
+        movs r6, r0
+        beq li_hnone
+        movw r1, #D_HELPN
+        bl crc32
+        ldr r1, =D_HELPC
+        cmp r0, r1
+        beq li_hline
+li_hnone:
+        ldr r0, =STR_NOHELP
+        bl set_msg
+        b li_end
 li_hline:
         ldrb r0, [r6]           @ Two empty lines end it
         cmp r0, #0
@@ -1449,7 +1486,7 @@ li_hline:
         cmp r0, #0
         beq li_end
 li_hadd:
-        ldr r0, [r11, #U_DATA]  @ (kept as an offset: the data is in the
+        ldr r0, [r11, #U_BUF]   @ (kept as an offset: the help is in the
         sub r0, r6, r0          @ scratch, which may move)
         str r0, [r4], #8
         adds r5, #1
@@ -2502,7 +2539,7 @@ list_row:
         pop {r4-r6, pc}
 lw_help:
         ldr r0, [r4]            @ (packed: unpacked first)
-        ldr r1, [r11, #U_DATA]
+        ldr r1, [r11, #U_BUF]
         add r0, r0, r1
         addw r1, r11, #U_DEC1
         bl unpack

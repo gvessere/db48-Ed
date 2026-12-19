@@ -500,12 +500,15 @@ def text_block(label, strings, per_line=1):
 HDR = 8                             # EdData.bin's header: magic, CRC
 
 
-def data_file(sections, magic=b'EdD1'):
-    """EdData.bin: "EdD1", the CRC-32 of what follows it; the number of
-    sections and 0 (halfwords); for each, its name (4 bytes), offset and
-    length (words); then the sections, each on 4 bytes. Ed checks the
-    CRC against its own (the file and Ed come from the same build).
-    -> the file, {name: offset}"""
+def data_file(sections, magic=b'EdD1', resident=None):
+    """EdData.bin: "EdD1", the CRC-32 of what follows it in the first part
+    (Ed reads it into memory); the number of sections and 0 (halfwords);
+    for each, its name (4 bytes), offset and length (words); then the
+    sections, each on 4 bytes. The first `resident` sections (all by
+    default) make the first part; Ed reads the others when it needs them
+    (ReadFileAt), each checked with a CRC built into Ed. Ed checks the
+    first part's CRC against its own (the file and Ed come from the same
+    build). -> the file, {name: offset}, the first part's size"""
     table = 4 + 12 * len(sections)
     pos = HDR + table
     offsets, body, entries = {}, b'', b''
@@ -518,7 +521,11 @@ def data_file(sections, magic=b'EdD1'):
         body += b'\0' * pad + b
         pos += len(b)
     rest = len(sections).to_bytes(2, 'little') + b'\0\0' + entries + body
-    return magic + zlib.crc32(rest).to_bytes(4, 'little') + rest, offsets
+    resident = len(sections) if resident is None else resident
+    end = (HDR + len(rest) if resident == len(sections) else
+           offsets[sections[resident][0]])
+    crc = zlib.crc32(rest[:end - HDR])
+    return magic + crc.to_bytes(4, 'little') + rest, offsets, end
 
 
 def arm_file(ents, pk_cat, parts, pk_det):
@@ -558,7 +565,7 @@ def arm_file(ents, pk_cat, parts, pk_det):
                     (c << 14 | st // 4).to_bytes(2, 'little')
                     for (o, c), st in zip(offs, starts))
     cats = b''.join(b + b'\0' for b in blob)
-    first, offsets = data_file([('CATT', catt), ('CATS', cats)], b'EdA1')
+    first, offsets, _ = data_file([('CATT', catt), ('CATS', cats)], b'EdA1')
     base = len(first) + (-len(first) % 4)
     data = first + b'\0' * (base - len(first)) + det
     print(f'EdARM.bin: {len(first)} bytes kept in memory ({pos} of catalog '
@@ -702,7 +709,10 @@ def main():
     d.append('        .align 2')
     with open(os.path.join(ROOT, 'src', 'data.s'), 'w') as f:
         f.write('\n'.join(d) + '\n')
-    data, offsets = data_file(sections)
+    # In memory: the pairs and the fonts; read when shown: the help
+    order = ['BPE ', 'FNT1', 'FNT2', 'FNT3', 'HELP']
+    sections.sort(key=lambda s: order.index(s[0]))
+    data, offsets, dres = data_file(sections, resident=4)
     os.makedirs(os.path.join(ROOT, 'build'), exist_ok=True)   # (fresh checkout)
     with open(os.path.join(ROOT, 'build', 'EdData.bin'), 'wb') as f:
         f.write(data)
@@ -710,7 +720,13 @@ def main():
         consts.append(f'        .equ D_{name.strip()}, {off}')
     assert len(data) < 65536, 'EdData.bin too big for movw #D_SIZE'
     consts.append(f'        .equ D_SIZE, {len(data)}')
-    consts.append(f'        .equ D_CRC, 0x{zlib.crc32(data[HDR:]):08x}')
+    consts.append(f'        .equ D_RES, {dres}')
+    consts.append(f'        .equ D_CRC, 0x{zlib.crc32(data[HDR:dres]):08x}')
+    for name, b in sections:                # (read when needed: checked)
+        if offsets[name] >= dres:
+            n = name.strip()
+            consts.append(f'        .equ D_{n}N, {len(b)}')
+            consts.append(f'        .equ D_{n}C, 0x{zlib.crc32(b):08x}')
     xdata, xres, xdet, xbig, xoffs = arm_file(ents, pk_cat, parts, pk_det)
     with open(os.path.join(ROOT, 'build', 'EdARM.bin'), 'wb') as f:
         f.write(xdata)
@@ -724,7 +740,7 @@ def main():
     consts.append(f'        .equ X_CRC, 0x{zlib.crc32(xdata[HDR:xres]):08x}')
     with open(os.path.join(ROOT, 'src', 'consts.s'), 'w') as f:
         f.write('\n'.join(consts) + '\n')
-    print(f'EdData.bin: {len(data)} bytes, crc {zlib.crc32(data[HDR:]):08x}')
+    print(f'EdData.bin: {len(data)} bytes, {dres} kept in memory')
     print(f'EdARM.bin: {len(xdata)} bytes, {len(ents)} catalog entries; '
           f'{len(fonts)} fonts, {len(help_lines())} help lines')
 

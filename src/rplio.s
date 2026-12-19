@@ -575,7 +575,7 @@ ot_free:
         subs r5, r5, r0
         movw r0, #S_UNDO
         subs r5, r5, r0
-        movw r0, #D_SIZE + X_RES @ (EdData.bin, then EdARM.bin's first part
+        movw r0, #D_RES + X_RES @ (EdData.bin's and EdARM.bin's first parts
         subs r5, r5, r0         @ go at the scratch's end)
         subs r5, r5, r4         @ r5 = room after the text
         lsr r1, r4, #1          @ What building needs
@@ -605,7 +605,7 @@ ot_share:
         subs r0, r0, r1
         subs r0, r0, r4
         subs r0, r0, r7
-        movw r1, #D_SIZE + X_RES
+        movw r1, #D_RES + X_RES
         subs r0, r0, r1
         cmp r8, r0
         it gt
@@ -621,7 +621,7 @@ ot_size:
         str r0, [r11, #U_BUFOFF]
         add r5, r0, r4          @ Scratch size, EdData.bin at its end
         add r5, r5, r7
-        movw r0, #D_SIZE + X_RES
+        movw r0, #D_RES + X_RES
         add r5, r5, r0
         ldr r0, [r11, #U_BASE]  @ Push it, copied from our own code
         mov r1, r5              @ (RAM: memory after it is at least that
@@ -643,7 +643,7 @@ ot_size:
         movw r0, #X_RES
         sub r0, r5, r0
         str r0, [r11, #U_XOFF]
-        movw r1, #D_SIZE
+        movw r1, #D_RES
         sub r0, r0, r1
         str r0, [r11, #U_DOFF]
         ldr r1, [r11, #U_BUFOFF]
@@ -734,7 +734,7 @@ data_load:
         push {r4, r5, r6, lr}
         movs r4, #2
 dlo_try:
-        movw r0, #D_SIZE
+        movw r0, #D_RES
         str r0, [r11, #U_DLEN]
         ldr r0, =STR_DATAF
         ldr r1, [r11, #U_BASE]
@@ -759,7 +759,7 @@ dlo_try:
         cmp r0, r1
         bne dlo_bad
         add r0, r5, #8          @ The CRC of what follows the header: the
-        movw r1, #D_SIZE - 8    @ header's and ours
+        movw r1, #D_RES - 8     @ first part's, header's and ours
         bl crc32
         ldr r1, [r5, #4]
         cmp r0, r1
