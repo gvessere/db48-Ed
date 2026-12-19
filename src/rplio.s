@@ -575,8 +575,12 @@ ot_free:
         subs r5, r5, r0
         movw r0, #S_UNDO
         subs r5, r5, r0
-        movw r0, #D_RES + X_RES @ (EdData.bin's and EdARM.bin's first parts
-        subs r5, r5, r0         @ go at the scratch's end)
+        bl fonts_need           @ At the scratch's end: EdData.bin's and
+        bl fonts_size           @ EdARM.bin's first parts, then the fonts
+        str r0, [r11, #U_FRES]  @ the settings use (the others are read
+        movw r1, #D_RES + X_RES @ only if they fit: fonts_sync)
+        add r0, r0, r1
+        subs r5, r5, r0
         subs r5, r5, r4         @ r5 = room after the text
         lsr r1, r4, #1          @ What building needs
         add r1, r1, #16384
@@ -607,6 +611,8 @@ ot_share:
         subs r0, r0, r7
         movw r1, #D_RES + X_RES
         subs r0, r0, r1
+        ldr r1, [r11, #U_FRES]
+        subs r0, r0, r1
         cmp r8, r0
         it gt
         movgt r8, r0
@@ -622,6 +628,8 @@ ot_size:
         add r5, r0, r4          @ Scratch size, EdData.bin at its end
         add r5, r5, r7
         movw r0, #D_RES + X_RES
+        add r5, r5, r0
+        ldr r0, [r11, #U_FRES]
         add r5, r5, r0
         ldr r0, [r11, #U_BASE]  @ Push it, copied from our own code
         mov r1, r5              @ (RAM: memory after it is at least that
@@ -640,8 +648,16 @@ ot_size:
         str r0, [r11, #U_BUF]
         movs r0, #0
         str r0, [r11, #U_XDATA]
-        movw r0, #X_RES
+        str r0, [r11, #U_FMASK] @ (no font read yet)
+        str r0, [r11, #U_FASK]
+        str r0, [r11, #U_FOF1]
+        str r0, [r11, #U_FOF2]
+        str r0, [r11, #U_FOF3]
+        ldr r0, [r11, #U_FRES]
         sub r0, r5, r0
+        str r0, [r11, #U_FOFF]
+        movw r1, #X_RES
+        sub r0, r0, r1
         str r0, [r11, #U_XOFF]
         movw r1, #D_RES
         sub r0, r0, r1
@@ -686,6 +702,7 @@ ot_pop:
 ot_read:
         bl data_load            @ EdData.bin (fonts, help)
         bl xdata_load           @ EdARM.bin's first part (the catalog)
+        bl fonts_sync           @ The fonts in use
         bl no_crlf              @ PC line ends: CR LF -> LF
         bl no_tabs              @ (a program's source: tabs -> spaces)
         bl text_kind            @ RPL?

@@ -18,10 +18,14 @@ set_font:
         str r0, [r11, #D_FW]
         str r2, [r11, #D_GH]
         str r3, [r11, #D_GLY]
-        ldr r12, [r11, #U_DATA] @ and the bytes of a glyph row: 1 or 2
-        cmp r12, #0             @ (the first font without EdData.bin)
+        cmp r4, #0              @ and the bytes of a glyph row: 1 or 2
+        beq sf_gb               @ (the first font for one not read)
+        addw r1, r11, #U_FOF1 - 4
+        ldr r1, [r1, r4, lsl #2]
+        cmp r1, #0
         it eq
         moveq r4, #0
+sf_gb:
         ldr r12, [r11, #U_BASE]
         ldr r1, =FONTS
         add r1, r1, r12
@@ -32,10 +36,16 @@ set_font:
         pop {r4, pc}
 
 font_info:
-        ldr r12, [r11, #U_DATA] @ Fonts past the first are in EdData.bin:
-        cmp r12, #0             @ without it, the first
-        it eq
-        moveq r0, #0
+        cmp r0, #0              @ Fonts past the first: read from
+        beq fi_first            @ EdData.bin into the scratch (fonts_sync);
+        addw r1, r11, #U_FOF1 - 4 @ not read, the first instead
+        ldr r2, [r1, r0, lsl #2]
+        cmp r2, #0
+        bne fi_get
+fi_first:
+        movs r0, #0
+        movs r2, #0
+fi_get:                         @ (r2: the glyphs' offset in the scratch)
         ldr r12, [r11, #U_BASE]
         ldr r3, =FONTS
         add r3, r3, r12
@@ -43,14 +53,135 @@ font_info:
         add r3, r3, r0, lsl #2
         ldrh r0, [r3]
         ldrh r1, [r3, #2]
-        ldrh r2, [r3, #4]
-        ldr r3, [r3, #8]        @ (offset of the glyphs: in our code, or
-        tst r3, #0x80000000     @ with the top bit in EdData.bin)
-        itt ne
-        bicne r3, r3, #0x80000000
-        ldrne r12, [r11, #U_DATA]
+        cmp r2, #0
+        bne fi_scr
+        ldrh r2, [r3, #4]       @ The first: its glyphs in our code
+        ldr r3, [r3, #8]
         add r3, r3, r12
         bx lr
+fi_scr:
+        ldr r12, [r11, #U_SCR]
+        add r12, r12, r2
+        ldrh r2, [r3, #4]
+        mov r3, r12
+        bx lr
+
+@ ----------------------------------------------------------------------------
+@  fonts_need: -> r0 = the fonts the settings use (bit n: font n, from 1):
+@  the text's, the lists', the menus' (UIBIG + 1 when large)
+@  fonts_size: r0 = fonts (bits) -> r0 = their room, each on 4 bytes
+@ ----------------------------------------------------------------------------
+fonts_need:
+        movs r0, #1
+        ldr r1, [r11, #U_FONT]
+        lsl r1, r0, r1
+        ldr r2, [r11, #U_LISTF]
+        lsl r2, r0, r2
+        orr r1, r1, r2
+        ldr r2, [r11, #U_UISZ]
+        cmp r2, #0
+        ite eq
+        moveq r2, #UIBIG + 1
+        movne r2, #UIBIG
+        lsl r2, r0, r2
+        orr r0, r1, r2
+        bic r0, r0, #1          @ (the first is in our code)
+        bx lr
+
+fonts_size:
+        movs r1, #0
+        tst r0, #2
+        itt ne
+        movwne r2, #(D_FNT1N + 3) & ~3
+        addne r1, r1, r2
+        tst r0, #4
+        itt ne
+        movwne r2, #(D_FNT2N + 3) & ~3
+        addne r1, r1, r2
+        tst r0, #8
+        itt ne
+        movwne r2, #(D_FNT3N + 3) & ~3
+        addne r1, r1, r2
+        mov r0, r1
+        bx lr
+
+@ ----------------------------------------------------------------------------
+@  fonts_sync: the fonts the settings use read into their room, if they
+@  are not there yet (each checked: its CRC). If they don't fit in the room
+@  set aside when the text was opened, a message: they will be used when
+@  it is opened again (EdState keeps the settings); meanwhile the first
+@  font stands for the others.
+@    r4 fonts   r5 font   r6 where next   r7 room
+@ ----------------------------------------------------------------------------
+fonts_sync:
+        push {r4-r8, lr}
+        bl fonts_need
+        mov r4, r0
+        ldr r1, [r11, #U_FMASK]
+        cmp r0, r1
+        beq fsy_done
+        ldr r1, [r11, #U_FASK]  @ (asked already: no message again)
+        cmp r0, r1
+        beq fsy_done
+        str r0, [r11, #U_FASK]
+        ldr r1, [r11, #U_DATA]
+        cmp r1, #0
+        beq fsy_done
+        bl fonts_size
+        ldr r1, [r11, #U_FRES]
+        cmp r0, r1
+        bls fsy_fit
+        ldr r0, =STR_FONTROOM
+        bl set_msg
+        b fsy_done
+fsy_fit:
+        movs r0, #0
+        str r0, [r11, #U_FOF1]
+        str r0, [r11, #U_FOF2]
+        str r0, [r11, #U_FOF3]
+        str r4, [r11, #U_FMASK]
+        ldr r6, [r11, #U_FOFF]
+        movs r5, #1
+fsy_next:
+        lsr r0, r4, r5
+        tst r0, #1
+        beq fsy_skip
+        ldr r0, =FONTN          @ Its place in EdData.bin, size, CRC
+        ldr r1, [r11, #U_BASE]
+        add r0, r0, r1
+        add r0, r0, r5, lsl #3
+        add r0, r0, r5, lsl #2
+        sub r8, r0, #12
+        str r6, [r11, #U_RDST]
+        ldr r0, =STR_DATAF
+        ldr r1, [r8]
+        ldr r2, [r8, #4]
+        movw r3, #D_SIZE
+        bl read_into
+        cmp r0, #0
+        beq fsy_bad
+        ldr r1, [r8, #4]
+        bl crc32
+        ldr r1, [r8, #8]
+        cmp r0, r1
+        bne fsy_bad
+        addw r0, r11, #U_FOF1 - 4
+        str r6, [r0, r5, lsl #2]
+        ldr r0, [r8, #4]
+        adds r0, #3
+        bic r0, r0, #3
+        add r6, r6, r0
+        b fsy_skip
+fsy_bad:
+        ldr r0, =STR_BADDATA
+        bl set_msg
+fsy_skip:
+        adds r5, #1
+        cmp r5, #NFONTS
+        blt fsy_next
+        bl ui_metrics           @ (the bars' and menus' heights)
+fsy_done:
+        pop {r4-r8, pc}
 
 @ ui_font: the bar font as drawing font -> r0 = row height of the bars
 ui_font:

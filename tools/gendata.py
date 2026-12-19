@@ -604,6 +604,11 @@ def main():
     for i in range(0, len(langs), 16):
         d.append('        .byte ' + ', '.join(map(str, langs[i:i + 16])))
 
+    # Fonts past the first, in EdData.bin: where, size, CRC (fonts_sync)
+    d += ['', '@ Fonts past the first, in EdData.bin: where, size, CRC',
+          '        .align 2', 'FONTN:']
+    for i in range(1, len(fonts)):
+        d.append(f'        .word D_FNT{i}, D_FNT{i}N, D_FNT{i}C')
     # Fonts: header of 4 halfwords + offset of the glyphs
     d += ['', '@ Fonts: width, cell height, glyph rows, bytes a row (1 up to 8',
           '@ wide, else 2), then the glyphs: NGLYPH glyphs of "rows" rows,',
@@ -709,10 +714,10 @@ def main():
     d.append('        .align 2')
     with open(os.path.join(ROOT, 'src', 'data.s'), 'w') as f:
         f.write('\n'.join(d) + '\n')
-    # In memory: the pairs and the fonts; read when shown: the help
+    # In memory: the pairs; read when used: the fonts, the help
     order = ['BPE ', 'FNT1', 'FNT2', 'FNT3', 'HELP']
     sections.sort(key=lambda s: order.index(s[0]))
-    data, offsets, dres = data_file(sections, resident=4)
+    data, offsets, dres = data_file(sections, resident=1)
     os.makedirs(os.path.join(ROOT, 'build'), exist_ok=True)   # (fresh checkout)
     with open(os.path.join(ROOT, 'build', 'EdData.bin'), 'wb') as f:
         f.write(data)

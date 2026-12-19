@@ -268,7 +268,15 @@
         .equ U_XENT, 1872       @ the buffer), for which entry + 1 (0: none)
         .equ U_XWHY, 1868       @ None: 1 no room, 2 no file, 3 bad
         .equ U_HDENT, 1876      @ U_DEC2: the description of this entry + 1
-        .equ WORK, 1880
+        .equ U_FOFF, 1880       @ Fonts past the first: their room in the
+        .equ U_FRES, 1884       @ scratch (offset, size), the fonts read
+        .equ U_FMASK, 1888      @ there (bit n: font n), those last asked
+        .equ U_FASK, 1892       @ for, and where each one is (offset in the
+        .equ U_FOF1, 1896       @ scratch, 0: not read: the first font
+        .equ U_FOF2, 1900       @ instead)
+        .equ U_FOF3, 1904
+        .equ U_RDST, 1908       @ read_into: where (an offset in the scratch)
+        .equ WORK, 1912
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,
         .equ ACC_MS2, 360000    @ 26x after 3 s), 64x from 4.8 s
@@ -390,6 +398,7 @@ st_api:
 
 @ The main loop: draw, wait for a key (or build when they stop), act
 main_loop:
+        bl fonts_sync           @ (a font chosen since: read it)
         bl render
         ldr r0, [r11, #U_AUTOOPEN] @ The first start: the Open list
         cmp r0, #0

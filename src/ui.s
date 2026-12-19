@@ -231,9 +231,8 @@ cm_none:
 
 @ fetch_part: r0 = a file of DATA (its name's label), r1 = where in it,
 @ r2 = how many bytes, r3 = the file's size -> r0 = them, read into the
-@ spare room (ReadFileAt), U_XBLK = where (from the buffer); 0 if they
-@ can't be: U_XWHY = 1 no room, 2 no file, 3 a file of another size
-@    r4 name   r5 where   r6 how many   r7 size, then result   r8 sp
+@ spare room, U_XBLK = where (from the buffer); 0 if they can't be:
+@ U_XWHY = 1 no room, 2 no file, 3 a file of another size
 fetch_part:
         push {r4-r8, lr}
         mov r4, r0
@@ -244,9 +243,27 @@ fetch_part:
         cmp r1, r6
         bhs fp_room
         movs r0, #1
-        b fp_fail
+        str r0, [r11, #U_XWHY]
+        movs r0, #0
+        pop {r4-r8, pc}
 fp_room:
         str r0, [r11, #U_XBLK]
+        ldr r1, [r11, #U_BUFOFF]
+        add r0, r0, r1
+        str r0, [r11, #U_RDST]
+        mov r0, r4
+        mov r1, r5
+        mov r2, r6
+        mov r3, r7
+        pop {r4-r8, lr}
+@ read_into: as fetch_part, into the scratch at U_RDST (an offset)
+@    r4 name   r5 where   r6 how many   r7 size, then result   r8 sp
+read_into:
+        push {r4-r8, lr}
+        mov r4, r0
+        mov r5, r1
+        mov r6, r2
+        mov r7, r3
         mov r8, sp              @ (sp 8-byte aligned for the calls)
         sub r0, sp, #8
         bic r0, r0, #7
@@ -256,9 +273,7 @@ fp_room:
         ldr r1, [r11, #U_BASE]
         add r0, r4, r1
         movs r1, #1             @ (the scratch is level 1)
-        ldr r2, [r11, #U_BUFOFF]
-        ldr r3, [r11, #U_XBLK]
-        add r2, r2, r3
+        ldr r2, [r11, #U_RDST]
         mov r3, sp
         rpl ReadFileAt
         mov r5, r0
@@ -276,8 +291,8 @@ fp_read:
         movs r0, #3
         cmp r6, r7
         bne fp_fail
-        ldr r0, [r11, #U_BUF]
-        ldr r1, [r11, #U_XBLK]
+        ldr r0, [r11, #U_SCR]
+        ldr r1, [r11, #U_RDST]
         add r0, r0, r1
         pop {r4-r8, pc}
 fp_fail:
@@ -896,6 +911,7 @@ sch_h2:
         bne sch_done
         bl no_busy
 sch_done:
+        bl fonts_sync           @ (a font chosen: read it)
         pop {r4-r7, pc}
 
 @ no_busy: if U_NOBUSY, freeze DB48x's header (1 FREEZE): it draws its
