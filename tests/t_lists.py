@@ -195,8 +195,11 @@ check('no file: a message, no list', e.word(U_LKIND) != 4
       and e.text() == 'x\n' and e.word(164) == 1)
 e = fresh(b'x\n', b'@@ big  Too big\n' + b'nop\n' * 40000)
 e.run([K['SHIFT'], K['SIGMA']])
-check('no room: a message, no list', e.word(U_LKIND) != 4
-      and e.text() == 'x\n' and e.word(164) == 1)
+check('a snippet bigger than the room: listed', e.word(U_LKIND) == 4
+      and e.word(U_LN) == 1, (e.word(U_LKIND), e.word(U_LN)))
+e.run([K['ENTER']])
+check('a snippet bigger than the room: a message, nothing inserted',
+      e.text() == 'x\n' and e.word(164) == 1, repr(e.text()[:20]))
 
 # A big text leaves a small gap: the snippets go in the undo log's
 # unused end when it is bigger
@@ -217,6 +220,30 @@ check('big text: the snippets list', e.word(U_LKIND) == 4
 e.run([K['ENTER']])
 check('big text: a snippet inserted', e.text() != big.decode()
       and e.text().endswith(big.decode()[-100:]), len(e.text()))
+
+# Read a piece at a time: a file bigger than all the spare room still
+# lists every snippet, and each one is read alone
+big = b'  nop\n' * 10000                         # (60 KB)
+for free in range(136000, 200000, 2000):
+    e = Ed(files={'a.s.txt': big, 'EdSnippets.txt': SNIPF},
+           stack=[b'a.s.txt'], free=free)
+    e.start()
+    if e.word(276):                             # (no room for the text)
+        continue
+    gap = e.word(36) - e.word(32)
+    undo = e.word(1172) - e.word(120)
+    if 1000 < max(gap, undo) < len(SNIPF) // 4:
+        break
+check('the spare room a quarter of the file at most',
+      1000 < max(gap, undo) < len(SNIPF) // 4, (gap, undo, len(SNIPF)))
+e.run([K['SHIFT'], K['SIGMA']])
+check('all the snippets listed', e.word(U_LKIND) == 4
+      and e.word(U_LN) == len(snippets.SNIPPETS), e.word(U_LN))
+n = e.reads.count(('EdSnippets.txt', 'ReadFileAt'))
+check('read in pieces', n > 4, n)
+e.run([K['ENTER']])
+check('the first inserted', e.text() != big.decode()
+      and e.text().endswith(big.decode()))
 
 # Next (yˣ, F6): not on a found text, the next use of the name at the
 # cursor, as a whole name, from the top after the end; then on with it

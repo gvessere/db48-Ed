@@ -256,7 +256,8 @@ fp_room:
         mov r2, r6
         mov r3, r7
         pop {r4-r8, lr}
-@ read_into: as fetch_part, into the scratch at U_RDST (an offset)
+@ read_into: as fetch_part, into the scratch at U_RDST (an offset); r3 =
+@ -1: a file of any size; its size in U_DLEN
 @    r4 name   r5 where   r6 how many   r7 size, then result   r8 sp
 read_into:
         push {r4-r8, lr}
@@ -288,9 +289,13 @@ fp_read:
         movs r0, #2
         cmp r5, #0
         bne fp_fail
+        str r6, [r11, #U_DLEN]
         movs r0, #3
+        cmn r7, #1              @ (size -1: any)
+        beq fp_any
         cmp r6, r7
         bne fp_fail
+fp_any:
         ldr r0, [r11, #U_SCR]
         ldr r1, [r11, #U_RDST]
         add r0, r0, r1
@@ -942,41 +947,154 @@ cmd_snippets:
 csn_done:
         pop {r4, pc}
 
-@ snip_load: read EdSnippets.txt into the gap (the scratch is level 1)
-@ -> r0 = 1 if done: U_SNIPO = where in the buffer, U_SNIPN = its size;
-@ else 0 and a message
-@    r4 room   r5 result
+@ snip_load: index EdSnippets.txt (DATA), read a piece at a time into the
+@ spare room (ReadFileAt): for each "@@ " line, a record at S_POOL: where
+@ the line is in the file, where the text after it starts and ends (the
+@ next "@@ " line, or the file's end), then the line without "@@ " (name
+@ and description), zero-terminated, the record padded to 4 bytes.
+@ -> r0 = 1 if done (U_SNIPN records, U_SNIPO the file's size); else 0
+@ and a message. (Offsets only: each read may move the scratch.)
+@    r4 where in the file   r5 piece size   r6 the piece   r7 its end
+@    r8 the pool's next record   r10 the last record + 1 (0: none)
+@    [sp] the line being looked at
 snip_load:
-        push {r4-r6, lr}
-        bl spare_room           @ Room (the snippet is built in S_LIST
-        mov r4, r1              @ before it is inserted)
-        mov r1, r0
-        movs r0, #0             @ (the catalog's details there are gone)
-        str r0, [r11, #U_XENT]
-        str r4, [r11, #U_TLEN]
-        str r1, [r11, #U_SNIPO]
-        ldr r0, =STR_SNIPF
-        ldr r1, [r11, #U_BASE]
+        push {r4-r8, r10, lr}
+        sub sp, sp, #4
+        bl spare_room           @ Pieces of 8 KB at most, in the spare
+        movs r5, r1             @ room
+        cmp r5, #512
+        blo sld_room
+        movw r1, #8192
+        cmp r5, r1
+        it hi
+        movhi r5, r1
+        ldr r1, [r11, #U_BUFOFF]
         add r0, r0, r1
-        movs r1, #1
-        ldr r2, [r11, #U_BUFOFF]
-        ldr r3, [r11, #U_SNIPO]
-        add r2, r2, r3
-        addw r3, r11, #U_TLEN
-        rpl ReadFile
-        mov r5, r0
-        bl relocate
-        cmp r5, #0
-        bne sld_none
-        ldr r0, [r11, #U_TLEN]
-        cmp r0, r4
-        bhi sld_room
-        str r0, [r11, #U_SNIPN]
+        str r0, [r11, #U_RDST]
+        movs r4, #0
+        movs r8, #0
+        movs r10, #0
+        str r4, [r11, #U_SNIPN]
+sld_piece:
+        ldr r0, =STR_SNIPF
+        mov r1, r4
+        mov r2, r5
+        mvn r3, #0
+        bl read_into
+        cmp r0, #0
+        beq sld_none
+        mov r6, r0
+        ldr r1, [r11, #U_DLEN]  @ The file's size; this piece's bytes
+        str r1, [r11, #U_SNIPO]
+        sub r1, r1, r4
+        cmp r1, r5
+        it hi
+        movhi r1, r5
+        add r7, r6, r1
+        str r6, [sp]
+sld_line:
+        ldr r0, [sp]
+        cmp r0, r7
+        bhs sld_more
+        mov r1, r7
+        bl to_eol               @ r0 = its newline, or the piece's end
+        cmp r0, r7
+        blo sld_full
+        ldr r1, [sp]            @ Cut by the piece's end: read again from
+        cmp r1, r6              @ it (unless the file ends there, or the
+        beq sld_full            @ line fills the piece)
+        sub r1, r7, r6
+        add r1, r1, r4
+        ldr r2, [r11, #U_SNIPO]
+        cmp r1, r2
+        bhs sld_full
+        ldr r1, [sp]
+        sub r1, r1, r6
+        add r4, r4, r1
+        b sld_piece
+sld_full:
+        ldr r1, [sp]            @ r1 = the line, r0 = its end
+        sub r2, r0, r1
+        cmp r2, #3
+        blt sld_next
+        ldrb r2, [r1]
+        cmp r2, #64             @ "@@ "
+        bne sld_next
+        ldrb r2, [r1, #1]
+        cmp r2, #64
+        bne sld_next
+        ldrb r2, [r1, #2]
+        cmp r2, #' '
+        bne sld_next
+        ldr r2, [r11, #U_SNIPN] @ Room for another record?
+        movw r3, #LISTN / 2
+        cmp r2, r3
+        bge sld_done
+        movw r3, #POOLN - 176
+        cmp r8, r3
+        bgt sld_done
+        sub r1, r1, r6          @ r1 = the line's place in the file
+        add r1, r1, r4
+        ldr r12, [r11, #U_SCR]
+        movw r3, #S_POOL
+        add r12, r12, r3        @ r12 = the pool
+        cmp r10, #0             @ The last one's text ends here
+        beq sld_first
+        add r3, r12, r10
+        str r1, [r3, #7]
+sld_first:
+        add r3, r12, r8         @ The record: the line, the text, its end
+        str r1, [r3]
+        sub r2, r0, r6
+        add r2, r2, r4
+        adds r2, #1
+        str r2, [r3, #4]
+        ldr r2, [r11, #U_SNIPO]
+        str r2, [r3, #8]
+        add r10, r8, #1
+        ldr r1, [sp]            @ and the line, without "@@ " and CR
+        adds r1, #3
+        adds r3, #12
+        movs r12, #150
+sld_copy:
+        cmp r1, r0
+        bhs sld_end
+        ldrb r2, [r1], #1
+        cmp r2, #13
+        beq sld_copy
+        strb r2, [r3], #1
+        subs r12, #1
+        bne sld_copy
+sld_end:
+        movs r2, #0
+        strb r2, [r3], #1
+        adds r3, #3
+        bic r3, r3, #3
+        ldr r12, [r11, #U_SCR]
+        movw r2, #S_POOL
+        add r12, r12, r2
+        sub r8, r3, r12
+        ldr r2, [r11, #U_SNIPN]
+        adds r2, #1
+        str r2, [r11, #U_SNIPN]
+sld_next:
+        adds r0, #1             @ The next line
+        str r0, [sp]
+        b sld_line
+sld_more:
+        sub r1, r7, r6          @ The next piece, if any
+        add r4, r4, r1
+        ldr r1, [r11, #U_SNIPO]
+        cmp r4, r1
+        blo sld_piece
+sld_done:
         movs r0, #1
-        pop {r4-r6, pc}
+        add sp, sp, #4
+        pop {r4-r8, r10, pc}
 sld_none:
-        ldr r0, =SRC_CLRERR     @ No file
-        bl eval_lbl
+        ldr r0, [r11, #U_XWHY]  @ No file (or no room)
+        cmp r0, #1
+        beq sld_room
         ldr r0, =STR_NOSNIP
         b sld_msg
 sld_room:
@@ -984,7 +1102,63 @@ sld_room:
 sld_msg:
         bl set_msg
         movs r0, #0
-        pop {r4-r6, pc}
+        add sp, sp, #4
+        pop {r4-r8, r10, pc}
+
+@ snip_rec: r0 = item -> r0 = its record (snip_load)
+snip_rec:
+        ldr r1, [r11, #U_SCR]
+        movw r12, #S_LIST
+        add r1, r1, r12
+        ldr r0, [r1, r0, lsl #3]
+        ldr r1, [r11, #U_SCR]
+        movw r12, #S_POOL
+        add r1, r1, r12
+        add r0, r0, r1
+        bx lr
+
+@ snip_text: r0 = item -> r0 = its text, read from EdSnippets.txt into
+@ the spare room, r1 = its end; r0 = 0 if it can't be (U_XWHY: why).
+@ Kept for the next call (U_XENT: its record + 1, the items change with
+@ the filter) while the list is up.
+@    r4 its record's offset + 1   r5 length
+snip_text:
+        push {r4, r5, r6, lr}
+        ldr r1, [r11, #U_SCR]
+        movw r12, #S_LIST
+        add r1, r1, r12
+        ldr r4, [r1, r0, lsl #3]
+        adds r4, #1
+        ldr r1, [r11, #U_XENT]
+        cmp r1, r4
+        beq stx_have
+        movs r1, #0
+        str r1, [r11, #U_XENT]
+        bl snip_rec
+        ldr r1, [r0, #4]        @ From its text to its end
+        ldr r2, [r0, #8]
+        subs r5, r2, r1
+        it lt
+        movlt r5, #0
+        mov r2, r5
+        ldr r0, =STR_SNIPF
+        ldr r3, [r11, #U_SNIPO]
+        bl fetch_part
+        cmp r0, #0
+        beq stx_none
+        str r5, [r11, #U_SNLEN]
+        str r4, [r11, #U_XENT]
+stx_have:
+        ldr r0, [r11, #U_BUF]
+        ldr r1, [r11, #U_XBLK]
+        add r0, r0, r1
+        ldr r1, [r11, #U_SNLEN]
+        add r1, r1, r0
+        pop {r4, r5, r6, pc}
+stx_none:
+        movs r0, #0
+        mov r1, r0
+        pop {r4, r5, r6, pc}
 
 cmd_help:
         push {r4, lr}
@@ -1559,43 +1733,30 @@ li_lnext:
         bne li_line
         b li_end
 li_snip:
-        ldr r7, [r11, #U_BUF]   @ Snippets: the offset of each "@@ " line
-        ldr r0, [r11, #U_SNIPO] @ r7 = the data, r8 = its end, r6 = a line
+        ldr r7, [r11, #U_SCR]   @ Snippets: their records (snip_load), r6
+        movw r0, #S_POOL        @ = the next one's offset, r8 = left
         add r7, r7, r0
+        movs r6, #0
         ldr r8, [r11, #U_SNIPN]
-        add r8, r8, r7
-        mov r6, r7
-li_sline:
-        add r0, r6, #3
-        cmp r0, r8
-        bhi li_end
-        ldrb r0, [r6]
-        cmp r0, #64             @ (@)
-        bne li_snext
-        ldrb r0, [r6, #1]
-        cmp r0, #64             @ (@)
-        bne li_snext
-        ldrb r0, [r6, #2]
-        cmp r0, #' '
-        bne li_snext
-        add r0, r6, #3
+li_srec:
+        cmp r8, #0
+        beq li_end
+        add r0, r7, r6
+        adds r0, #12
         bl prefix_ok
         cmp r0, #0
         beq li_snext
-        sub r0, r6, r7
-        str r0, [r4], #8
+        str r6, [r4], #8
         adds r5, #1
-        movw r0, #LISTN
-        cmp r5, r0
-        bge li_end
 li_snext:
-        mov r0, r6              @ The next line
-        mov r1, r8
-        bl to_eol
-        adds r6, r0, #1
-        cmp r6, r8
-        blo li_sline
-        b li_end
+        add r0, r7, r6
+        adds r0, #12
+        bl ct_next
+        adds r0, #3
+        bic r0, r0, #3
+        sub r6, r0, r7
+        subs r8, #1
+        b li_srec
 li_set:
         movs r0, #0             @ Settings: 0 .. NSET-1
 li_sone2:
@@ -1911,9 +2072,11 @@ ld_snip:
         movs r3, #1
         bl hspan
         ldr r0, [r11, #U_LSEL]
-        bl snip_parts
-        mov r4, r2              @ r4 = the text, r10 = its end
-        mov r10, r3
+        bl snip_text            @ (read from the file)
+        mov r4, r0              @ r4 = the text, r10 = its end
+        mov r10, r1
+        cmp r4, #0
+        beq ld_done
         movs r7, #0             @ Its lines: PVTOP at most lines - CAT_DET
         mov r0, r4
 ld_scount:
@@ -1978,81 +2141,24 @@ to_eol:
 te_done:
         bx lr
 
-@ snip_parts: r0 = item -> r0 = its "@@ " line, r1 = the end of that
-@ line, r2 = its text (the lines after), r3 = the end of the text (the
-@ next "@@ " line, or the end of the file)
-@    r4 data end   r5 the line   r6 a line
-snip_parts:
-        push {r4-r6, lr}
-        ldr r1, [r11, #U_SCR]
-        movw r12, #S_LIST
-        add r1, r1, r12
-        ldr r0, [r1, r0, lsl #3]
-        ldr r1, [r11, #U_BUF]
-        ldr r2, [r11, #U_SNIPO]
-        add r1, r1, r2
-        add r5, r0, r1
-        ldr r4, [r11, #U_SNIPN]
-        add r4, r4, r1
-        mov r0, r5
-        mov r1, r4
-        bl to_eol
-        push {r0}
-        adds r6, r0, #1         @ The text: lines up to the next "@@ "
-        cmp r6, r4
-        it hi
-        movhi r6, r4
-        push {r6}
-sp_line:
-        add r0, r6, #3
-        cmp r0, r4
-        bhi sp_end
-        ldrb r0, [r6]
-        cmp r0, #64             @ (@)
-        bne sp_next
-        ldrb r0, [r6, #1]
-        cmp r0, #64             @ (@)
-        bne sp_next
-        ldrb r0, [r6, #2]
-        cmp r0, #' '
-        beq sp_found
-sp_next:
-        mov r0, r6
-        mov r1, r4
-        bl to_eol
-        adds r6, r0, #1
-        cmp r6, r4
-        blo sp_line
-sp_end:
-        mov r6, r4
-sp_found:
-        mov r3, r6
-        pop {r2}
-        pop {r1}
-        mov r0, r5
-        pop {r4-r6, pc}
-
 @ snip_name: r0 = item: its name, then two spaces and its description,
 @ zero-terminated, in U_TMP
 snip_name:
         push {r4, lr}
-        bl snip_parts
-        mov r4, r1              @ r4 = the end of the line
-        adds r0, #3
+        bl snip_rec
+        adds r0, #12
         addw r1, r11, #U_TMP
         movs r3, #150
 sn_copy:
-        cmp r0, r4
-        bhs sn_done
         ldrb r2, [r0], #1
-        cmp r2, #13
-        beq sn_copy
         strb r2, [r1], #1
+        cmp r2, #0
+        beq sn_done
         subs r3, #1
         bne sn_copy
-sn_done:
         movs r2, #0
         strb r2, [r1]
+sn_done:
         pop {r4, pc}
 
 @ snip_insert: r0 = item: insert the snippet at the start of the
@@ -2062,10 +2168,11 @@ sn_done:
 @    r8 the copy
 snip_insert:
         push {r4-r8, lr}
-        bl snip_parts
-        mov r0, r2              @ Its labels that the text has already:
-        mov r1, r3              @ renamed, at S_LIST + SN_TXT
-        bl snip_rename
+        bl snip_text            @ (read from the file)
+        cmp r0, #0
+        beq si_none
+        bl snip_rename          @ Its labels that the text has already:
+                                @ renamed, at S_LIST + SN_TXT
         cmp r1, #0              @ Too big for that: say so, insert nothing
         bne si_big
         mov r5, r0              @ (r0 = end of the renamed text)
@@ -2099,6 +2206,14 @@ si_put:
         b si_copy
 si_big:
         ldr r0, =STR_SNIPBIG
+        bl set_msg
+        pop {r4-r8, pc}
+si_none:
+        ldr r0, [r11, #U_XWHY]
+        cmp r0, #1
+        ite eq
+        ldreq r0, =STR_SNIPROOM
+        ldrne r0, =STR_NOSNIP
         bl set_msg
         pop {r4-r8, pc}
 si_ins:

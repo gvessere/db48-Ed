@@ -200,8 +200,8 @@
         .equ U_VPOOL, 1232      @ Bytes of variable names at S_POOL
         .equ U_LROWS, 1236      @ List: items shown at once
         .equ U_FINDW, 1240      @ 1: U_FIND matches whole names only
-        .equ U_SNIPO, 1244      @ Snippets: where in the buffer (the gap)
-        .equ U_SNIPN, 1248      @ and their size
+        .equ U_SNIPO, 1244      @ Snippets: EdSnippets.txt's size, and
+        .equ U_SNIPN, 1248      @ how many are indexed at S_POOL
         .equ U_SMOOTH, 1252     @ Smooth scrolling: 0 off, 1-3 slow-fast
         .equ U_REPD, 1256       @ Key repeat: after REPD_MS[U_REPD],
         .equ U_REPR, 1260       @ then every REPR_MS[U_REPR]
@@ -276,7 +276,8 @@
         .equ U_FOF2, 1900       @ instead)
         .equ U_FOF3, 1904
         .equ U_RDST, 1908       @ read_into: where (an offset in the scratch)
-        .equ WORK, 1912
+        .equ U_SNLEN, 1912      @ Snippets: the length of the one read
+        .equ WORK, 1920
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,
         .equ ACC_MS2, 360000    @ 26x after 3 s), 64x from 4.8 s
