@@ -92,8 +92,8 @@ Download the files from the latest release:
 
 Copy Ed.48s to the STATE folder and load it with Merge state: it adds the
 variable Ed. It can also go in the library folder (the Library menu runs the
-first object of a file, and Ed is the only one). Loading it takes about 92
-KB of free memory for a moment (the 61 KB hex text and the 31 KB program),
+first object of a file, and Ed is the only one). Loading it takes about 96
+KB of free memory for a moment (the 64 KB hex text and the 32 KB program),
 so with less, the Library menu reports "Out of memory" before Ed starts.
 
 EdData.bin
@@ -105,16 +105,25 @@ top of the calculator's disk). Do not put it in STATE or library, and keep
 its name exactly EdData.bin.
 
 It holds what Ed doesn't need in memory at all times: the three bigger fonts
-(10×20, 12×24, 14×28, with their bold forms) and the help screen, 21 KB in
-all. Ed reads it each time it opens a text and keeps it at the end of its
-scratch while it runs. Before using it, Ed checks it against a CRC-32
-checksum built into the same Ed. If the read comes back wrong, Ed reads it
-once more. If it is still wrong, or the file is missing, Ed keeps working
-with what it has built in:
+(10×20, 12×24, 14×28, with their bold forms), the help screen, and the pairs
+that pack Ed's texts, 21 KB in all. Ed reads from it only what it uses, each
+part checked against a CRC-32 checksum built into the same Ed:
+
+-   each time it opens a text, the pairs (0.6 KB, kept in memory while it
+    runs; if the read comes back wrong, Ed reads it once more), then the
+    fonts the settings use (the text's, the lists', the menus'): with the
+    defaults 14×28 and 10×20, 12 KB; 12×24 stays on the disk. A font chosen
+    later is read then if it fits in the room set aside; if not, a message
+    says it will be used when the text is opened again, and the 8×16 stands
+    for it meanwhile;
+-   the help screen when you open it (2.3 KB), into the free room Ed has to
+    type in.
+
+If the file is missing or wrong, Ed keeps working with what it has built in:
 
 -   the 8×16 font only, whatever font you chose (your choice is kept);
--   no help screen, and no catalog either (its texts are packed with pairs
-    kept in this file);
+-   no help screen, and no catalog either (its texts are packed with the
+    pairs kept in this file);
 -   a message on the help line: No EdData.bin in DATA or
     EdData.bin is damaged or from another Ed.
 
@@ -123,31 +132,31 @@ Ed's own memory. Ed.48s, EdData.bin and EdARM.bin go together: copy them
 from the same release. A file from another release is refused (EdData.bin as
 "from another Ed"; EdARM.bin quietly).
 
-Keeping these out of Ed saves about 32 KB twice: once in the variable or
-library file, once more in the copy DB48x makes to run it (the program is 31
-KB instead of 63 KB). While Ed runs, the data takes the same 32 KB in its
-scratch (EdData.bin and the first part of EdARM.bin); when Ed isn't running,
-it takes no memory at all.
+Keeping these out of Ed saves their size twice: once in the variable or
+library file, once more in the copy DB48x makes to run it. While Ed runs,
+what it reads of them stays at the end of its scratch: with the default
+fonts 17 KB (0.6 KB of pairs, 4.2 KB of catalog, 12 KB of fonts), 10 KB with
+only the 10×20; when Ed isn't running, nothing.
 
 EdARM.bin
 
 EdARM.bin holds the assembly language's catalog, in the same DATA folder. It
 comes in two parts:
 
--   First, what Ed keeps in memory while it runs: each entry's name, syntax
-    and one-line description (also shown on the help line), 11 KB. Ed reads
-    it with EdData.bin, into the same room: the two together take what
-    EdData.bin alone used to, 32 KB.
--   Then the details: what each instruction, directive and rpl API entry
-    does, in a few short paragraphs (flags, ranges, encodings, pitfalls,
-    examples), 31 KB. These stay on the disk. When the catalog shows an
-    entry, Ed reads just that entry's details (at most a few hundred bytes,
-    with ReadFileAt) into the free room it already has to type in, checks
-    them, and keeps them while the entry stays selected. F5 and F6 scroll
-    through them.
+-   First, what Ed keeps in memory while it runs: each entry's name and
+    syntax, what the list's rows and the help line show, and what the filter
+    and the language guess look up: 4.2 KB.
+-   Then, for each entry, its one-line description and what it does in a few
+    short paragraphs (flags, ranges, encodings, pitfalls, examples), 45 KB
+    in all. These stay on the disk. When the catalog shows an entry, Ed
+    reads just its block (at most a few hundred bytes, with ReadFileAt) into
+    the free room it already has to type in, checks it, and keeps it while
+    the entry stays selected; F5 and F6 scroll through it. The help line
+    reads the description of the instruction under the cursor the same way,
+    once, and again only for another instruction.
 
-When an entry's details can't be shown, a last line after its description
-says why: (No details: EdARM.bin is damaged or from another Ed.),
+When an entry's block can't be read, a line after its syntax says why:
+(No details: EdARM.bin is damaged or from another Ed.),
 (No details: no EdARM.bin in DATA.) or, rarely,
 (No details: no room to read them.). If the first part itself is missing or
 damaged, there is no catalog, and the help line says so (for assembly
@@ -221,11 +230,11 @@ once: you see the screen blink. Files are the better choice for big sources,
 and they are on the flash disk if anything goes wrong.
 
 Memory: a file is read, saved and assembled in place, in Ed's buffer
-(ReadFile, WriteFile, Assemble), so it needs about its size plus Ed (31 KB
-for the running code, 32 KB of EdData.bin, room to type and undo) and what
-ASM needs to build it. The tests open, build and save a 145 KB file on a
-simulated calculator with 335 KB of RPL memory. A variable is read without a
-copy too, but storing it on the way out needs a second copy of the text.
+(ReadFile, WriteFile, Assemble), so it needs about its size plus Ed (32 KB
+for the running code, 17 KB of fonts and catalog, room to type and undo) and
+what ASM needs to build it. The tests open, build and save a 145 KB file on
+a simulated calculator with 335 KB of RPL memory. A variable is read without
+a copy too, but storing it on the way out needs a second copy of the text.
 
 EdState keeps the file name, cursor, font, menus and options between runs.
 The variable EdClip keeps the clipboard: whatever you copied or cut is still
@@ -594,11 +603,12 @@ brings lp_next2 and lp_done2, a third lp_next3; jt_0 becomes the next free
 jt_ number. So the same snippet can go in several times.
 
 A snippet can be up to 15 KB (a bigger one is refused with a message, never
-cut). The snippets file (46 KB) is read into the gap of the text buffer, or
-into the unused end of the undo log when that is bigger: Ed gives a quarter
-of its spare memory to the gap and the rest to the undo log, so big texts,
-whose gap is small, still have room for it. With too little memory for
-either, a message says so.
+cut). Opening the list, Ed reads the snippets file (46 KB) a piece at a time
+(8 KB at most) and keeps only an index: where each snippet is, its name and
+description. Showing or inserting one reads its text alone. Both go in the
+free room Ed has to type in, or in the unused end of the undo log when that
+is bigger, so even a big text with 4 KB to spare lists them all. A snippet
+too big for that room says so when inserted.
 
   Name                                                                                       
   ------------------------------------------------------------------------------------------ --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -630,15 +640,14 @@ catalog lists all of them (its rpl kind, F4), with what each takes and
 gives, and the help line shows a call's syntax as you type it.
 
 They are in EdSnippets.txt, in the DATA folder, which Ed reads only while
-the list is up, so they cost no memory otherwise (it needs room to type of
-about the file's size: if not, save and open the file again). It is plain
-text: change them, or add your own. Each one starts with a line
-@@ name description and runs to the next such line; <> marks where the
-cursor goes.
+the list is up, and then one snippet at a time, so they cost no memory
+otherwise. It is plain text: change them, or add your own. Each one starts
+with a line @@ name description and runs to the next such line; <> marks
+where the cursor goes.
 
 How it works
 
-EdCore is about 31 KB of Thumb-2 code and data, assembled by GNU as on a PC
+EdCore is about 32 KB of Thumb-2 code and data, assembled by GNU as on a PC
 or by ASM on the calculator (the build checks both give a working program).
 The text is in a gap buffer inside a text object pushed on the RPL stack
 (the "scratch"), next to the undo log, clipboard and list area: native code
@@ -657,28 +666,34 @@ free, 4–64 KB), and the undo log the rest, keeping aside what building needs
 (about half the text plus 16 KB) and 6 KB; 512 KB at most. When the room to
 type runs out, save and open the file again.
 
-The size: about 26 KB of code and strings, the 8×16 font (2 KB) and 2 KB of
+The size: about 28 KB of code and strings, the 8×16 font (2 KB) and 2 KB of
 tables. The other fonts (up to 8 pixels wide a glyph row is a byte, wider
-two), the catalog and the help are in EdData.bin (32 KB), read into the end
-of the scratch. The catalog's syntax and descriptions and the help screen
-are packed (byte pairs: an unused byte stands for a frequent pair,
-recursively; 19 KB become 11 KB) and unpacked as they are shown. The
-catalog's details in EdARM.bin are packed with the same pairs (46 KB become
-31 KB) and read from the file one entry at a time.
+two) and the help are in EdData.bin, the catalog in EdARM.bin; Ed reads from
+them only what it shows (native API 4's ReadFileAt reads part of a file),
+into the end of the scratch or its free room. The catalog's syntax and the
+help screen are packed (byte pairs: an unused byte stands for a frequent
+pair, recursively; 8 KB become 4.7 KB), and so are the catalog's
+descriptions and details with the same pairs; they are unpacked as they are
+shown.
 
 EdData.bin's format, all numbers little-endian:
 
   Offset   Size      What
-  -------- --------- -----------------------------------------------------------------------------------------------------------------------------------
+  -------- --------- -----------------------------------------------------------------------------------------------------------------------
   0        4         EdD1
-  4        4         CRC-32 (as zlib's) of everything after these 8 bytes
+  4        4         CRC-32 (as zlib's) of the first part after these 8 bytes (up to the end of BPE )
   8        2         Number of sections, then 2 zero bytes
-  12       12 each   Per section: its name (4 bytes: FNT1, FNT2, FNT3, CATT, CATS, BPE , HELP), offset and length from the file's start (4 bytes each)
-  …                  The sections, each starting on a multiple of 4
+  12       12 each   Per section: its name (4 bytes: BPE , FNT1, FNT2, FNT3, HELP), offset and length from the file's start (4 bytes each)
+  …                  The sections, each starting on a multiple of 4: the first part (BPE ), then those read when used
 
-Ed's code knows the offsets of its build (D_* in src/consts.s) and that
-build's CRC (D_CRC); tools/gendata.py writes both the file and those
-constants.
+EdARM.bin is made the same way (EdA1): its first part holds CATT (per entry:
+the offset of its name and syntax, its kind and where its block is) and CATS
+(names, syntax); then come the blocks, one per entry: a CRC-32, then the
+description and the paragraphs of the details.
+
+Ed's code knows the offsets of its build (D_*, X_* in src/consts.s), the CRC
+of each first part (D_CRC, X_CRC) and of each part read later (D_FNT1C…,
+D_HELPC); tools/gendata.py writes the files and those constants.
 
 Ed is the RPL loop around it: EdCore leaves 0 to quit, 1 to start again, or
 2 with a program to run first.
@@ -727,7 +742,7 @@ sources. You need Python 3 and the ARM binutils (binutils-arm-none-eabi on
 Debian/Ubuntu, arm-none-eabi-binutils on Homebrew); the tests also need a
 C++ compiler and pip install unicorn pillow.
 
-    python3 build.py            # dist/: Ed.48s, EdCore_src.txt, Ed_loop.txt, EdData.bin, EdSnippets.txt
+    python3 build.py            # dist/: Ed.48s, EdCore_src.txt, Ed_loop.txt, EdData.bin, EdARM.bin, EdSnippets.txt
     python3 build.py --test     # and run the tests
 
 The build assembles Ed with GNU as, which gives the same bytes as the
