@@ -309,5 +309,31 @@ check('too big to open: EdState back on the previous text, Ed starts on it',
 sheet([r.shots[k] for k in ('toobig', 'again') if k in r.shots],
       OUT + '/s27_toobig.png')
 
+# 28. The catalog's details, read one entry at a time with the real
+# ReadFileAt: F6 scrolls past the description into them; with EdARM.bin's
+# details damaged, it shows why instead
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
+import catalog                                              # noqa: E402
+import re as _re                                            # noqa: E402
+down = [K['DOWN']] * [n for n, _, _ in catalog.entries()].index('ldr')
+keys = ['wait:1500', K['SIGMA'], 'wait:500'] + down + \
+    [K['F6']] * 4 + ['wait:500', 'shot:cat', EXIT, EXIT, 'wait:1500']
+X_DET = int(_re.search(r'X_DET, (\d+)', open(os.path.join(
+    os.path.dirname(__file__), '..', 'src', 'consts.s')).read()).group(1))
+arm = open(ARM_BIN, 'rb').read()
+bad = bytes(b ^ 0x55 if k >= X_DET else b for k, b in enumerate(arm))
+pane = []
+for name, f in (('whole', arm), ('details damaged', bad)):
+    r = run(keys, ['"d.s.txt" Ed', 'DEPTH'],
+            {'d.s.txt': 'nop\n', 'EdARM.bin': f})
+    check(f'catalog details, EdARM.bin {name}: no error',
+          'rror' not in r.out and 'cat' in r.shots, r.out[-300:])
+    im = r.shots.get('cat')
+    pane.append(im.crop((0, im.height * 2 // 3, im.width, im.height))
+                .tobytes() if im else b'')
+    if im:
+        im.save(OUT + f'/s28_catalog_{name.split()[0]}.png')
+check('catalog details: read from the file', pane[0] != pane[1])
+
 print('FAILED:', fails if fails else 'none')
 sys.exit(1 if fails else 0)

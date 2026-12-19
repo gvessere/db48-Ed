@@ -77,6 +77,8 @@ the one with the built-in assembler: **DB48X v0.10.0s2** or later
 (`built-in-assembler` branch of gvessere/db48x,
 [releases](https://github.com/gvessere/db48x/releases)). It runs on the
 DM42n and DM32 and on the original DM42 (it finds out which at start).
+The catalog's details need **v0.10.0s3** (native API 4, `ReadFileAt`);
+with v0.10.0s2 the catalog shows each entry's one-line description only.
 
 ## Install
 
@@ -88,7 +90,8 @@ Download the files from the
 | `Ed.48s` | `Ed`: one RPL program, a small loop with the editor's machine code inside it |
 | `EdCore_src.txt` | The source of the machine code without comments, for `ASM` on the calculator |
 | `Ed_loop.txt` | The loop alone, calling a variable `EdCore` (for code compiled on the calculator) |
-| `EdData.bin` | Ed's [fonts, catalog and help](#eddatabin): copy it to the `DATA` folder |
+| `EdData.bin` | Ed's [fonts and help](#eddatabin): copy it to the `DATA` folder |
+| `EdARM.bin` | The assembly [catalog](#edarmbin), with its details: copy it to the `DATA` folder |
 | `EdSnippets.txt` | The [snippets](#snippets): copy it to the `DATA` folder |
 
 Copy `Ed.48s` to the `STATE` folder and load it with **Merge state**: it
@@ -107,27 +110,58 @@ mode (SETUP, then System, then Enable USB Disk; the folder shows as
 or `library`, and keep its name exactly `EdData.bin`.
 
 It holds what Ed doesn't need in memory at all times: the three bigger
-fonts (10×20, 12×24, 14×28, with their bold forms), the instruction
-catalog and the help screen, 32 KB in all. Ed reads it each time it opens
+fonts (10×20, 12×24, 14×28, with their bold forms) and the help screen,
+21 KB in all. Ed reads it each time it opens
 a text and keeps it at the end of its scratch while it runs. Before using
 it, Ed checks it against a CRC-32 checksum built into the same Ed. If the
 read comes back wrong, Ed reads it once more. If it is still wrong,
 or the file is missing, Ed keeps working with what it has built in:
 - the 8×16 font only, whatever font you chose (your choice is kept);
-- no catalog and no help screen;
+- no help screen, and no catalog either (its texts are packed with
+  pairs kept in this file);
 - a message on the help line: `No EdData.bin in DATA` or `EdData.bin is
   damaged or from another Ed`.
 
 Your text is never at risk from this file: it is only read, and only
-into Ed's own memory. **`Ed.48s` and `EdData.bin` come in pairs**: copy
-both from the same release. A file from another release is refused as
-"from another Ed".
+into Ed's own memory. **`Ed.48s`, `EdData.bin` and `EdARM.bin` go
+together**: copy them from the same release. A file from another release
+is refused (`EdData.bin` as "from another Ed"; `EdARM.bin` quietly).
 
 Keeping these out of `Ed` saves about 32 KB twice: once in the variable
 or library file, once more in the copy DB48x makes to run it (the
 program is 31 KB instead of 63 KB). While Ed runs, the data takes the
-same 32 KB in its scratch; when Ed isn't running, it takes no memory at
-all.
+same 32 KB in its scratch (`EdData.bin` and the first part of
+`EdARM.bin`); when Ed isn't running, it takes no memory at all.
+
+### EdARM.bin
+
+`EdARM.bin` holds the assembly language's catalog, in the same `DATA`
+folder. It comes in two parts:
+
+- First, what Ed keeps in memory while it runs: each entry's name,
+  syntax and one-line description (also shown on the help line), 11 KB.
+  Ed reads it with `EdData.bin`, into the same room: the two together
+  take what `EdData.bin` alone used to, 32 KB.
+- Then the details: what each instruction, directive and `rpl` API entry
+  does, in a few short paragraphs (flags, ranges, encodings, pitfalls,
+  examples), 31 KB. These stay on the disk. When the catalog shows an
+  entry, Ed reads just that entry's details (at most a few hundred
+  bytes, with `ReadFileAt`) into the free room it already has to type
+  in, checks them, and keeps them while the entry stays selected. F5 and
+  F6 scroll through them.
+
+The catalog's title reads **`Catalog+:`** when the details can be read
+(DB48x with native API 4), `Catalog:` when not. When an entry's details
+can't be shown, a last line after its description says why: `(No
+details: they need DB48x's native API 4.)`, `(No details: EdARM.bin is
+damaged or from another Ed.)`, `(No details: no EdARM.bin in DATA.)`
+or, rarely, `(No details: no room to read them.)`. If the first part
+itself is missing or damaged, there is no catalog, and the help line
+says so (for assembly texts): `No EdARM.bin in DATA: no catalog` or
+`EdARM.bin is damaged or from another Ed`.
+
+Other languages will get their own file of this kind (their catalog and
+whatever else is specific to them).
 
 Or compile on the calculator: `"EdCore_src.txt" RCL ASM 'EdCore' STO`
 and type the loop from `Ed_loop.txt` into `Ed`.
@@ -474,10 +508,13 @@ next are for Ed or the program).
 Type to filter (letters as in EDIT, + for digits), ← erases, ◀ ▶ move
 (held, they repeat as in the text), SHIFT ◀ ▶ by a page, SHIFT SHIFT ◀ ▶
 to the first and last, ENTER, EXIT. In the help screen, which has no
-filter, 8 and 2 move too and 9 and 3 page. In the catalog F1–F5 show
-all, instructions, directives, the `rpl` API, notes (conditions,
-registers, immediates). The syntax and description of the selected
-entry show at the bottom.
+filter, 8 and 2 move too and 9 and 3 page. In the catalog F1–F4 show
+all, instructions, syntax (directives, and notes on conditions,
+registers, immediates…), the `rpl` API. The selected entry shows at the
+bottom: its syntax, a one-line description, then what it does in more
+detail (flags, ranges, encodings, examples), read from
+[`EdARM.bin`](#edarmbin) as you select it. F5 and F6 scroll that text, as in the snippets
+list; held, they repeat.
 
 ### Settings
 
@@ -656,7 +693,8 @@ byte, wider two), the catalog and the help are in `EdData.bin` (32 KB),
 read into the end of the scratch. The catalog's syntax and descriptions
 and the help screen are packed (byte pairs: an unused byte stands for a
 frequent pair, recursively; 19 KB become 11 KB) and unpacked as they are
-shown.
+shown. The catalog's details in `EdARM.bin` are packed with the same
+pairs (46 KB become 31 KB) and read from the file one entry at a time.
 
 `EdData.bin`'s format, all numbers little-endian:
 
@@ -698,12 +736,13 @@ again, or 2 with a program to run first.
 | `src/rplio.s` | Arguments, EdState, scratch, load, save, build, run, exit |
 | `src/ui.s` | Prompts, catalog lookup, lists |
 | `src/strings.s` | Messages and the RPL evaluated |
-| `tools/gendata.py` | Generates `src/consts.s`, `src/data.s` (the 8×16 font, key maps, menus, settings) and `build/EdData.bin` (the other fonts, catalog, help) |
+| `tools/gendata.py` | Generates `src/consts.s`, `src/data.s` (the 8×16 font, key maps, menus, settings) and `build/EdData.bin` (the other fonts, help, the pairs that pack texts), `build/EdARM.bin` (the catalog and its details) |
 | `tools/catalog.py` | The cheat sheet: syntax and description of each entry |
+| `tools/catdetail.py` | The catalog's details, in `build/EdARM.bin` after its first part |
 | `tools/snippets.py` | The snippets, written to `dist/EdSnippets.txt` |
 | `tools/fonts/` | Terminus 16/20/24/28 (bitmap-fonts collection; the editor uses the bold faces; Tamzen and Ctrld, no longer used, are kept for comparison) |
 | `build.py` | Builds `dist/`, the release files; `--test` runs the tests too |
-| `tools/build.py` | Builds Ed: the two files `gamebuild.py` makes, then `Ed.48s`, `Ed_loop.txt`, `EdData.bin` and `EdSnippets.txt` |
+| `tools/build.py` | Builds Ed: the two files `gamebuild.py` makes, then `Ed.48s`, `Ed_loop.txt`, `EdData.bin`, `EdARM.bin` and `EdSnippets.txt` |
 | `tools/gamebuild.py` | The build shared with [db48-games](https://github.com/gvessere/db48-games): assembles with GNU `as`, checks the stripped source, the version from git |
 | `tools/db48asm.cc` | DB48x's assembler on the PC, for the tests (`build.py` compiles it) |
 | `tests/emu.py`, `tests/t_*.py` | Quick tests: Unicorn, a small mock RPL, DB48x's real assembler behind ASM (`t_snippets.py`: every snippet assembles, and a program made of them runs) |

@@ -162,6 +162,13 @@ rl_found:
         ldr r12, [r11, #U_BUFOFF]
         add r0, r5, r12
         str r0, [r11, #U_BUF]
+        ldr r0, [r11, #U_XDATA] @ EdARM.bin moved with it
+        cmp r0, #0
+        beq rl_data
+        ldr r12, [r11, #U_XOFF]
+        add r0, r5, r12
+        str r0, [r11, #U_XDATA]
+rl_data:
         ldr r0, [r11, #U_DATA]  @ EdData.bin moved with it
         cmp r0, #0
         beq rl_done
@@ -568,8 +575,8 @@ ot_free:
         subs r5, r5, r0
         movw r0, #S_UNDO
         subs r5, r5, r0
-        movw r0, #D_SIZE        @ (EdData.bin goes at the scratch's end)
-        subs r5, r5, r0
+        movw r0, #D_SIZE + X_RES @ (EdData.bin, then EdARM.bin's first part
+        subs r5, r5, r0         @ go at the scratch's end)
         subs r5, r5, r4         @ r5 = room after the text
         lsr r1, r4, #1          @ What building needs
         add r1, r1, #16384
@@ -598,7 +605,7 @@ ot_share:
         subs r0, r0, r1
         subs r0, r0, r4
         subs r0, r0, r7
-        movw r1, #D_SIZE
+        movw r1, #D_SIZE + X_RES
         subs r0, r0, r1
         cmp r8, r0
         it gt
@@ -614,7 +621,7 @@ ot_size:
         str r0, [r11, #U_BUFOFF]
         add r5, r0, r4          @ Scratch size, EdData.bin at its end
         add r5, r5, r7
-        movw r0, #D_SIZE
+        movw r0, #D_SIZE + X_RES
         add r5, r5, r0
         ldr r0, [r11, #U_BASE]  @ Push it, copied from our own code
         mov r1, r5              @ (RAM: memory after it is at least that
@@ -631,8 +638,13 @@ ot_size:
         ldr r12, [r11, #U_BUFOFF]
         add r0, r0, r12
         str r0, [r11, #U_BUF]
-        movw r0, #D_SIZE
+        movs r0, #0
+        str r0, [r11, #U_XDATA]
+        movw r0, #X_RES
         sub r0, r5, r0
+        str r0, [r11, #U_XOFF]
+        movw r1, #D_SIZE
+        sub r0, r0, r1
         str r0, [r11, #U_DOFF]
         ldr r1, [r11, #U_BUFOFF]
         sub r0, r0, r1
@@ -672,11 +684,13 @@ ot_pop:
         cmp r0, #0
         bne ot_lost
 ot_read:
-        bl data_load            @ EdData.bin (fonts, catalog, help)
+        bl data_load            @ EdData.bin (fonts, help)
+        bl xdata_load           @ EdARM.bin's first part (the catalog)
         bl no_crlf              @ PC line ends: CR LF -> LF
         bl no_tabs              @ (a program's source: tabs -> spaces)
         bl text_kind            @ RPL?
-        bl lang_find            @ Which language
+        bl lang_find            @ Which language (the catalog helps)
+        bl xdata_say            @ (assembly: no catalog said)
         ldr r0, [r11, #U_CX]    @ The cursor where it was
         bl move_gap
         ldr r0, [r11, #U_TOP]
@@ -771,6 +785,86 @@ dlo_none:
         str r0, [r11, #U_DATA]
         bl ui_metrics
         pop {r4, r5, r6, pc}
+
+@ ----------------------------------------------------------------------------
+@  xdata_load: the first part of EdARM.bin (DATA), the assembly language's
+@  catalog, read into the scratch after EdData.bin (whose pairs unpack its
+@  texts) and checked as EdData.bin. Without it, no catalog (a message if
+@  the text is assembly); its details are read one entry at a time
+@  (cat_more).
+@    r5 result, then the data
+@ ----------------------------------------------------------------------------
+xdata_load:
+        push {r4, r5, r6, lr}
+        movs r0, #0
+        str r0, [r11, #U_XDATA]
+        str r0, [r11, #U_XENT]
+        str r0, [r11, #U_XWHY]
+        ldr r0, [r11, #U_DATA]
+        cmp r0, #0
+        beq xl_done
+        movw r0, #X_RES
+        str r0, [r11, #U_DLEN]
+        ldr r0, =STR_ARMF
+        ldr r1, [r11, #U_BASE]
+        add r0, r0, r1
+        movs r1, #1             @ (the scratch is level 1)
+        ldr r2, [r11, #U_XOFF]
+        addw r3, r11, #U_DLEN
+        rpl ReadFile
+        mov r5, r0
+        bl relocate
+        cmp r5, #0
+        bne xl_missing
+        ldr r0, [r11, #U_DLEN]  @ (the whole file's size)
+        ldr r1, =X_SIZE
+        cmp r0, r1
+        bne xl_bad
+        ldr r5, [r11, #U_SCR]
+        ldr r0, [r11, #U_XOFF]
+        add r5, r5, r0
+        ldr r0, [r5]            @ "EdA1"
+        ldr r1, =0x31416445
+        cmp r0, r1
+        bne xl_bad
+        add r0, r5, #8
+        movw r1, #X_RES - 8
+        bl crc32
+        ldr r1, =X_CRC
+        cmp r0, r1
+        bne xl_bad
+        str r5, [r11, #U_XDATA]
+xl_done:
+        pop {r4, r5, r6, pc}
+xl_missing:
+        ldr r0, =SRC_CLRERR
+        bl eval_lbl
+        movs r0, #2
+        b xl_why
+xl_bad:
+        movs r0, #3
+xl_why:
+        str r0, [r11, #U_XWHY]
+        pop {r4, r5, r6, pc}
+
+@ xdata_say: if the text is assembly and EdARM.bin could not be read,
+@ say so on the help line (U_XWHY: 2 missing, 3 damaged or another)
+xdata_say:
+        ldr r0, [r11, #U_XDATA]
+        cmp r0, #0
+        bne xs_done
+        ldr r0, [r11, #U_LANG]
+        cmp r0, #1
+        bne xs_done
+        ldr r1, [r11, #U_XWHY]
+        ldr r0, =STR_NOARM
+        cmp r1, #2
+        beq set_msg
+        ldr r0, =STR_BADARM
+        cmp r1, #3
+        beq set_msg
+xs_done:
+        bx lr
 
 @ crc32: r0 = bytes, r1 = count -> r0 = their CRC-32 (as zlib's)
 crc32:

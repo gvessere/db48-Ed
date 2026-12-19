@@ -256,13 +256,18 @@
         .equ U_MARQN, 1828      @ hidden on its left, at most this many,
         .equ U_MARQAT, 1832     @ next step at this ms (0: not scrolling)
         .equ U_MARQI, 1836      @ the item it is for, + 1
-        .equ U_PVTOP, 1840      @ Snippets: preview lines scrolled (F5 F6)
+        .equ U_PVTOP, 1840      @ Snippets, catalog: preview lines scrolled
         .equ MARQ_PAUSE, 1200   @ ms still at either end
         .equ MARQ_STEP, 160     @ ms a character
         .equ U_OFAIL, 1852      @ 1: stopped as the text could not be opened
         .equ U_ISPGM, 1848      @ 1: the variable held a program (opened
                                 @ as its source, stored back compiled)
-        .equ WORK, 1856
+        .equ U_XDATA, 1856      @ EdARM.bin's first part: its address (0:
+        .equ U_XOFF, 1860       @ none), where in the scratch (after
+        .equ U_XBLK, 1864       @ EdData.bin); details read: where (from
+        .equ U_XENT, 1872       @ the buffer), for which entry + 1 (0: none)
+        .equ U_XWHY, 1868       @ None: 1 no room, 2 no file, 3 bad, 4 API 3
+        .equ WORK, 1880
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,
         .equ ACC_MS2, 360000    @ 26x after 3 s), 64x from 4.8 s

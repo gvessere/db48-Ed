@@ -9,6 +9,7 @@ STR_ABCU:       .asciz "ABC"
 STR_SEL:        .asciz " SEL"
 STR_UNTITLED:   .asciz "Untitled"
 STR_DATAF:      .asciz "EdData.bin"
+STR_ARMF:       .asciz "EdARM.bin"
 STR_NOTLANG:    .asciz "Not for this language (Settings: Language)"
 STR_NODATA:     .asciz "No EdData.bin in DATA: one font, no catalog or help"
 STR_BADDATA:    .asciz "EdData.bin is damaged or from another Ed"
@@ -61,6 +62,13 @@ STR_NOMEMSAVE:  .asciz "Not enough memory to save"
 STR_NOMEMEXIT:  .asciz "Not enough memory to store it: save to a file"
 STR_ASKSAVE:    .asciz "Save the changes?  ENTER yes   ← no   EXIT stay"
 STR_CATALOG:    .asciz "Catalog: "
+STR_CATALOGP:   .asciz "Catalog+: "
+STR_XWHY:       .asciz "(No details: no room to read them.)"
+                .asciz "(No details: no EdARM.bin in DATA.)"
+                .asciz "(No details: EdARM.bin is damaged or from another Ed.)"
+                .asciz "(No details: they need DB48x's native API 4.)"
+STR_NOARM:      .asciz "No EdARM.bin in DATA: no catalog"
+STR_BADARM:     .asciz "EdARM.bin is damaged or from another Ed"
 STR_LABELS:     .asciz "Labels"
 STR_OPENT:      .asciz "Open"
 STR_SNIPT:      .asciz "Snippets"
@@ -85,11 +93,9 @@ STR_CATS:       .asciz "all"
                 .space 10
                 .asciz "instructions"
                 .space 1
-                .asciz "directives"
-                .space 3
+                .asciz "syntax"
+                .space 7
                 .asciz "rpl API"
-                .space 6
-                .asciz "notes"
                 .space 8
 
 SRC_CLRERR:     .asciz "ClearError"

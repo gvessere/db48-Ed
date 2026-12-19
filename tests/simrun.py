@@ -21,6 +21,7 @@ HOME = os.path.expanduser('~/.local/share/DB48X/DB48X')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ED = os.path.join(ROOT, 'dist', 'Ed.48s')
 DATA_BIN = os.path.join(ROOT, 'dist', 'EdData.bin')
+ARM_BIN = os.path.join(ROOT, 'dist', 'EdARM.bin')
 SHOTS = '/tmp/simshots'
 
 
@@ -73,8 +74,9 @@ def run(keys, commands, files=None, keep_files=False, state=None,
         shutil.rmtree(data, ignore_errors=True)
     os.makedirs(data, exist_ok=True)
     files = dict(files or {})
-    if 'EdData.bin' not in files:     # as installed (None: not there)
-        files['EdData.bin'] = open(DATA_BIN, 'rb').read()
+    for n, path in (('EdData.bin', DATA_BIN), ('EdARM.bin', ARM_BIN)):
+        if n not in files:            # as installed (None: not there)
+            files[n] = open(path, 'rb').read()
     for n, t in files.items():
         if t is not None:
             open(os.path.join(data, n), 'wb').write(
@@ -104,7 +106,7 @@ def run(keys, commands, files=None, keep_files=False, state=None,
         r.shots[f[:-4]] = Image.open(os.path.join(SHOTS, f)).convert('L')
     r.files = {}
     for f in os.listdir(data):
-        if f == 'EdData.bin':
+        if f in ('EdData.bin', 'EdARM.bin'):
             continue
         r.files[f] = open(os.path.join(data, f), 'rb').read().decode(
             'utf-8', 'replace')

@@ -1,5 +1,5 @@
 # Builds and tests Ed. On a tag push (v...), also publishes a GitHub release
-# with the files from dist/: Ed.48s, EdCore_src.txt, Ed_loop.txt, EdData.bin
+# with the files from dist/: Ed.48s, EdCore_src.txt, Ed_loop.txt, EdData.bin, EdARM.bin
 # and EdSnippets.txt.
 name: build
 

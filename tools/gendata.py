@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import catalog        # noqa: E402
+import catdetail      # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Characters in the fonts: ASCII 32..126, then EXTRA, then a box for
@@ -235,7 +236,8 @@ KM_V1 = {18: 'top', 23: 'bottom', 20: 'pgup', 30: 'pgdn', 19: 'top',
 KM_V2 = {12: 'help', 33: 'quit', 10: 'uifont', 11: 'heavy', 1: 'settings'}
 
 # Settings (SHIFT SHIFT F2): (label, field, [(value, name)], hook). The
-# field holds the value; hook 1 recomputes the menu and bar metrics.
+# field holds the value; hook 1 recomputes the menu and bar metrics, 2
+# hides the busy icon.
 # Their order is the list's. tools/build.py's defaults are in head.s.
 OFFON = [(0, 'off'), (1, 'on')]
 COLWS = [32, 40, 48, 64, 0, 16, 8]          # as COLWS in view.s
@@ -415,7 +417,12 @@ def help_lines():
               '', 'RPL PROGRAMS:',
               ' A variable holding a program opens as',
               ' its source; it is stored back compiled,',
-              ' not if it has an error (Build shows it).']
+              ' not if it has an error (Build shows it).',
+              '', 'CATALOG AND SNIPPETS:',
+              ' F5 F6 scroll the text under the list',
+              ' (held, they repeat). In the catalog',
+              ' F1-F4 show all, instructions, syntax',
+              ' (directives and notes), the rpl API.']
     return lines
 
 
@@ -434,18 +441,21 @@ def asm_string(s):
 DECN = 192                      # Room to unpack a text (U_DEC1, U_DEC2)
 
 
-def bpe(texts, keep=lambda t: False):
+def bpe(texts, keep=lambda t: False, learn=None):
     """Byte-pair packing: (packed texts, {code: (a, b)}). A byte unused
     in all the texts stands for a pair of bytes (each maybe a code too),
     the most frequent pair first. Texts for which keep() is true are left
-    as they are (they read back the same: none of their bytes is a code)."""
+    as they are (they read back the same: none of their bytes is a code).
+    The pairs are counted in the first learn texts only (all by default),
+    and used in all."""
     data = [t.encode('utf-8') for t in texts]
     used = set(b for t in data for b in t)
     free = [c for c in range(1, 256) if c not in used]
     pairs = {}
+    learn = len(texts) if learn is None else learn
     for code in free:
         count = {}
-        for t, raw in zip(data, texts):
+        for t, raw in zip(data[:learn], texts[:learn]):
             if keep(raw):
                 continue
             for a, b in zip(t, t[1:]):
@@ -490,7 +500,7 @@ def text_block(label, strings, per_line=1):
 HDR = 8                             # EdData.bin's header: magic, CRC
 
 
-def data_file(sections):
+def data_file(sections, magic=b'EdD1'):
     """EdData.bin: "EdD1", the CRC-32 of what follows it; the number of
     sections and 0 (halfwords); for each, its name (4 bytes), offset and
     length (words); then the sections, each on 4 bytes. Ed checks the
@@ -508,7 +518,50 @@ def data_file(sections):
         body += b'\0' * pad + b
         pos += len(b)
     rest = len(sections).to_bytes(2, 'little') + b'\0\0' + entries + body
-    return b'EdD1' + zlib.crc32(rest).to_bytes(4, 'little') + rest, offsets
+    return magic + zlib.crc32(rest).to_bytes(4, 'little') + rest, offsets
+
+
+def arm_file(ents, pk_cat, parts, pk_det):
+    """EdARM.bin, the assembly language's data, its texts packed with
+    EdData.bin's pairs. First what Ed keeps in memory, read from the
+    file's start: as EdData.bin ("EdA1", the CRC of the rest of this part),
+    the sections CATT and CATS. CATT: an entry of 2 halfwords for each
+    catalog entry, sorted by name in lower case: its offset in CATS; its
+    category (top 2 bits: 0 instruction, 1 directive, 2 rpl API, 3 note)
+    and where its details are (the rest, in words from DET). At the
+    offset in CATS: name, syntax and description, each with a zero.
+    Then, from DET (a multiple of 4), what Ed reads one entry at a time
+    (ReadFileAt): for each entry, the CRC-32 of what follows, then its
+    paragraphs, each with a zero, then an empty one, padded to 4 bytes.
+    -> the file, the size of the first part, DET, the biggest block,
+    {name: offset}"""
+    blob, offs, pos = [], [], 0
+    for k, (name, syn, desc) in enumerate(ents):
+        offs.append((pos, catalog.category(name)))
+        for b in (name.encode('utf-8'), pk_cat[2 * k], pk_cat[2 * k + 1]):
+            blob.append(b)
+            pos += len(b) + 1
+    assert pos < 65536, 'catalog too big'
+    det, starts, k = b'', [], 0
+    for ps in parts:
+        starts.append(len(det))
+        body = b''.join(pk + b'\0' for pk in pk_det[k:k + len(ps)]) + b'\0'
+        body += b'\0' * (-len(body) % 4)
+        det += zlib.crc32(body).to_bytes(4, 'little') + body
+        k += len(ps)
+    assert len(det) // 4 < 1 << 14, 'EdARM.bin: details too big'
+    ends = starts[1:] + [len(det)]
+    big = max(e - s for s, e in zip(starts, ends))
+    catt = b''.join(o.to_bytes(2, 'little') +
+                    (c << 14 | st // 4).to_bytes(2, 'little')
+                    for (o, c), st in zip(offs, starts))
+    cats = b''.join(b + b'\0' for b in blob)
+    first, offsets = data_file([('CATT', catt), ('CATS', cats)], b'EdA1')
+    base = len(first) + (-len(first) % 4)
+    data = first + b'\0' * (base - len(first)) + det
+    print(f'EdARM.bin: {len(first)} bytes kept in memory ({pos} of catalog '
+          f'text), {len(det)} of details, read {big} at most at a time')
+    return data, len(first), base, big, offsets
 
 
 def main():
@@ -566,37 +619,30 @@ def main():
                     b += bytes([v]) if w <= 8 else v.to_bytes(2, 'little')
             sections.append((f'FNT{i}', bytes(b)))
 
-    # Catalog and help screen: names as they are, the rest packed (bpe)
+    # Catalog, its details and the help screen: names as they are, the
+    # rest packed (bpe) with one set of pairs, in EdData.bin. The pairs
+    # suit what is kept in memory (catalog and help); the details, read
+    # one entry at a time, use them too.
     helps = help_lines() + ['', '']
-    texts = [t for _, syn, desc in ents for t in (syn, desc)] + helps
-    packed, pairs = bpe(texts, keep=lambda t: '$' in t)
+    parts = [catdetail.details(n, syn, desc) for n, syn, desc in ents]
+    cat_texts = [t for _, syn, desc in ents for t in (syn, desc)]
+    det_texts = [t for ps in parts for t in ps]
+    texts = cat_texts + helps + det_texts
+    nc, nh = len(cat_texts), len(helps)
+    packed, pairs = bpe(texts, keep=lambda t: '$' in t, learn=nc + nh)
     for t, pk in zip(texts, packed):
         assert unpack(pk, pairs) == t.encode('utf-8'), t
         assert len(t.encode()) < DECN, ('too long to unpack', t)
-    pk_cat, pk_help = packed[:2 * len(ents)], packed[2 * len(ents):]
-    blob, offs = [], []
-    pos = 0
-    for k, (name, syn, desc) in enumerate(ents):
-        offs.append((pos, catalog.category(name)))
-        for b in (name.encode('utf-8'), pk_cat[2 * k], pk_cat[2 * k + 1]):
-            blob.append(b)
-            pos += len(b) + 1
-    if pos > 65535:
-        raise SystemExit('catalog too big')
-    # Catalog (in EdData.bin): CAT_N entries of (offset in CATS, category,
-    # 0), sorted by name in lower case. At the offset: name, syntax and
-    # description, each with a zero; syntax and description packed (see
-    # BPE). Categories: 0 instruction, 1 directive, 2 rpl API, 3 note.
-    sections.append(('CATT', b''.join(o.to_bytes(2, 'little') + bytes([c, 0])
-                                      for o, c in offs)))
-    sections.append(('CATS', b''.join(b + b'\0' for b in blob)))
+    pk_cat, pk_help = packed[:nc], packed[nc:nc + nh]
+    pk_det = packed[nc + nh:]
+    assert all(pk_det), 'an empty paragraph'    # (one ends an entry)
     # Packed texts: byte c stands for the two bytes BPE[2c], BPE[2c+1]
     # (each maybe a pair again), or for itself if BPE[2c] is 0 (see unpack
     # in ui.s)
     sections.append(('BPE ', b''.join(bytes(pairs[k]) if k in pairs
                                       else b'\0\0' for k in range(256))))
-    raw = sum(len(t) + 1 for t in texts)
-    small = sum(len(b) + 1 for b in packed) + 512
+    raw = sum(len(t) + 1 for t in texts[:nc + nh])
+    small = sum(len(b) + 1 for b in packed[:nc + nh]) + 512
     print(f'texts packed: {raw} -> {small} bytes ({len(pairs)} pairs)')
     d.append('@ Characters drawn as glyphs 95 on (glyph_utf8)')
     d.append('        .align 1')
@@ -656,13 +702,25 @@ def main():
         f.write(data)
     for name, off in offsets.items():
         consts.append(f'        .equ D_{name.strip()}, {off}')
+    assert len(data) < 65536, 'EdData.bin too big for movw #D_SIZE'
     consts.append(f'        .equ D_SIZE, {len(data)}')
     consts.append(f'        .equ D_CRC, 0x{zlib.crc32(data[HDR:]):08x}')
+    xdata, xres, xdet, xbig, xoffs = arm_file(ents, pk_cat, parts, pk_det)
+    with open(os.path.join(ROOT, 'build', 'EdARM.bin'), 'wb') as f:
+        f.write(xdata)
+    for name, off in xoffs.items():
+        consts.append(f'        .equ X_{name.strip()}, {off}')
+    assert xres < 65536, 'EdARM.bin: first part too big for movw #X_RES'
+    consts.append(f'        .equ X_RES, {xres}')
+    consts.append(f'        .equ X_DET, {xdet}')
+    consts.append(f'        .equ X_BIG, {xbig}')
+    consts.append(f'        .equ X_SIZE, {len(xdata)}')
+    consts.append(f'        .equ X_CRC, 0x{zlib.crc32(xdata[HDR:xres]):08x}')
     with open(os.path.join(ROOT, 'src', 'consts.s'), 'w') as f:
         f.write('\n'.join(consts) + '\n')
     print(f'EdData.bin: {len(data)} bytes, crc {zlib.crc32(data[HDR:]):08x}')
-    print(f'{len(fonts)} fonts, {len(ents)} catalog entries, '
-          f'{pos} bytes of catalog text, {len(help_lines())} help lines')
+    print(f'EdARM.bin: {len(xdata)} bytes, {len(ents)} catalog entries; '
+          f'{len(fonts)} fonts, {len(help_lines())} help lines')
 
 
 if __name__ == '__main__':

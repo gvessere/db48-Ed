@@ -23,6 +23,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get('ED_BIN', os.path.join(ROOT, 'build', 'edcore.bin'))
 DATA_BIN = os.path.join(os.path.dirname(BIN), 'EdData.bin')
+ARM_BIN = os.path.join(os.path.dirname(BIN), 'EdARM.bin')
 DB48ASM = os.environ.get('DB48ASM', 'db48asm')
 MODEL = os.environ.get('CALC_MODEL', 'dm42n')
 CPUID = 0x410FC241 if MODEL == 'dm42' else 0x411FD210
@@ -39,7 +40,7 @@ STUB0 = DMCP - 1
 API = ['Version', 'Depth', 'PushInteger', 'PopInteger', 'PushUnsigned',
        'PushReal', 'PopReal', 'PushFloat', 'PopFloat', 'PushText', 'PopText',
        'Evaluate', 'Error', 'Interrupted', 'ReadFile', 'WriteFile', 'Assemble', 'SelectFile',
-       'SelectNewFile']
+       'SelectNewFile', 'ReadFileAt']
 TABLE, ASTUB = 0x30001000, 0x30000000
 REAL = 4096                    # texts this big live in emulated memory
 
@@ -74,7 +75,7 @@ class Real:
 
 class Ed:
     def __init__(self, files=None, rvars=None, stack=None, free=200000,
-                 gap=37, ms_step=3, api=3):
+                 gap=37, ms_step=3, api=4):
         self.code = open(BIN, 'rb').read()
         self.mu = mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         mu.mem_map(0x08000000, 0x100000)
@@ -110,12 +111,15 @@ class Ed:
         self.clock = 1000
         self.ms_step = ms_step
         self.frames = 0
+        self.reads = []                 # (file, ReadFile or ReadFileAt)
         self.files = {} if files is None else files
-        # EdData.bin in DATA, as installed (None in files: not there)
-        if self.files.get('EdData.bin', 0) is None:
-            del self.files['EdData.bin']
-        elif 'EdData.bin' not in self.files:
-            self.files['EdData.bin'] = open(DATA_BIN, 'rb').read()
+        # EdData.bin, EdARM.bin in DATA, as installed (None in files: not
+        # there)
+        for n, path in (('EdData.bin', DATA_BIN), ('EdARM.bin', ARM_BIN)):
+            if self.files.get(n, 0) is None:
+                del self.files[n]
+            elif n not in self.files:
+                self.files[n] = open(path, 'rb').read()
         self.rvars = {} if rvars is None else rvars
         self.rpl = list(stack or [])
         self.free = free
@@ -200,7 +204,7 @@ class Ed:
             r3 = mu.reg_read(UC_ARM_REG_R3)
             mu.mem_write(r3, pick.encode()[:63] + b'\0')
             res = 0 if pick else 1
-        elif name in ('ReadFile', 'WriteFile', 'Assemble'):
+        elif name in ('ReadFile', 'WriteFile', 'Assemble', 'ReadFileAt'):
             res = self.api_buffer(mu, name, r0, r1)
         else:
             raise RuntimeError('unexpected API ' + name)
@@ -224,17 +228,22 @@ class Ed:
     def api_buffer(self, mu, name, r0, r1):
         """ReadFile, WriteFile, Assemble: on a text on the stack"""
         r2, r3 = mu.reg_read(UC_ARM_REG_R2), mu.reg_read(UC_ARM_REG_R3)
-        if name == 'ReadFile':
+        if name in ('ReadFile', 'ReadFileAt'):
             fname = self.cstr(r0)
             if fname not in self.files:
                 self.errm = 'No such file or directory'
                 return 1
             data = self.files[fname]
+            self.reads.append((fname, name))
+            at = 0                          # ReadFileAt: args = from, room
+            if name == 'ReadFileAt':
+                at = struct.unpack('<I', mu.mem_read(r3, 4))[0]
+                r3 += 4
             room = struct.unpack('<I', mu.mem_read(r3, 4))[0]
             mu.mem_write(r3, struct.pack('<I', len(data)))
-            n = min(room, len(data))
+            n = min(room, max(0, len(data) - at))
             if n:
-                mu.mem_write(self.buffer_at(r1, r2, n), data[:n])
+                mu.mem_write(self.buffer_at(r1, r2, n), data[at:at + n])
             return 0
         if name == 'WriteFile':
             self.files[self.cstr(r0)] = bytes(mu.mem_read(self.buffer_at(r1, r2, r3), r3))

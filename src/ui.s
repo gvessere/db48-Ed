@@ -135,18 +135,159 @@ cat_text:
 @ cat_name: r0 = entry -> r0 = its name (the syntax and description,
 @ packed, follow it)
 cat_name:
-        ldr r12, [r11, #U_DATA] @ (the catalog is in EdData.bin)
-        movw r1, #D_CATT
+        ldr r12, [r11, #U_XDATA] @ (the catalog is in EdARM.bin)
+        movw r1, #X_CATT
         add r1, r1, r12
         ldrh r0, [r1, r0, lsl #2]
-        movw r1, #D_CATS
+        movw r1, #X_CATS
         add r1, r1, r12
         add r0, r0, r1
         bx lr
 
-@ cat_count: -> r0 = entries in the catalog (0 without EdData.bin)
+@ cat_more: r0 = entry -> r0 = its details, read from EdARM.bin into the
+@ spare room (ReadFileAt, native API 4) and checked: paragraphs packed,
+@ each with a zero, then an empty one; 0 if they can't be (U_XWHY: why).
+@ Kept for the next call (U_XENT) while the list is up.
+@    r4 entry   r5 where in the file   r6 how many   r7 result   r8 sp
+cat_more:
+        push {r4-r8, lr}
+        mov r4, r0
+        ldr r0, [r11, #U_XENT]  @ Already there?
+        subs r0, #1
+        cmp r0, r4
+        beq cm_there
+        movs r0, #0
+        str r0, [r11, #U_XENT]
+        movs r0, #4
+        ldr r1, [r9]            @ ReadFileAt: native API 4
+        cmp r1, #4
+        blo cm_fail
+        ldr r12, [r11, #U_XDATA] @ Its block: from its start (CATT) to
+        movw r1, #X_CATT        @ the next one's, or the file's end
+        add r1, r1, r12
+        add r1, r1, r4, lsl #2
+        ldrh r5, [r1, #2]
+        ubfx r5, r5, #0, #14
+        lsl r5, r5, #2
+        ldr r6, =X_SIZE - X_DET
+        adds r0, r4, #1
+        cmp r0, #CAT_N
+        bge cm_len
+        ldrh r6, [r1, #6]
+        ubfx r6, r6, #0, #14
+        lsl r6, r6, #2
+cm_len:
+        sub r6, r6, r5
+        bl spare_room           @ Room for it?
+        cmp r1, r6
+        bhs cm_room
+        movs r0, #1
+        b cm_fail
+cm_room:
+        str r0, [r11, #U_XBLK]
+        ldr r0, =X_DET
+        add r5, r5, r0
+        mov r8, sp              @ (sp 8-byte aligned for the calls)
+        sub r0, sp, #8
+        bic r0, r0, #7
+        mov sp, r0
+        str r5, [sp]            @ args: from, room
+        str r6, [sp, #4]
+        ldr r0, =STR_ARMF
+        ldr r1, [r11, #U_BASE]
+        add r0, r0, r1
+        movs r1, #1             @ (the scratch is level 1)
+        ldr r2, [r11, #U_BUFOFF]
+        ldr r3, [r11, #U_XBLK]
+        add r2, r2, r3
+        mov r3, sp
+        rpl ReadFileAt
+        mov r7, r0
+        ldr r5, [sp, #4]        @ (the file's size)
+        cmp r7, #0
+        beq cm_read
+        ldr r0, =SRC_CLRERR
+        bl eval_lbl
+cm_read:
+        mov sp, r8
+        bl relocate
+        movs r0, #2
+        cmp r7, #0
+        bne cm_fail
+        movs r0, #3             @ Another file, or damaged: its CRC
+        ldr r1, =X_SIZE
+        cmp r5, r1
+        bne cm_fail
+        ldr r0, [r11, #U_BUF]
+        ldr r1, [r11, #U_XBLK]
+        add r7, r0, r1
+        add r0, r7, #4
+        sub r1, r6, #4
+        bl crc32
+        ldr r1, [r7]
+        subs r1, r0, r1
+        movs r0, #3
+        cmp r1, #0
+        bne cm_fail
+        adds r0, r4, #1
+        str r0, [r11, #U_XENT]
+cm_there:
+        ldr r0, [r11, #U_BUF]
+        ldr r1, [r11, #U_XBLK]
+        add r0, r0, r1
+        adds r0, #4
+        pop {r4-r8, pc}
+cm_fail:
+        str r0, [r11, #U_XWHY]
+        movs r0, #0
+        pop {r4-r8, pc}
+
+@ spare_room: -> r0 = where (an offset from the buffer, as the gap's), r1
+@ = how many bytes: the gap, or the undo log's unused end if bigger (big
+@ texts leave a small gap; nothing is logged while a list is up)
+spare_room:
+        ldr r0, [r11, #U_GE]
+        ldr r1, [r11, #U_GS]
+        sub r2, r0, r1
+        ldr r0, [r11, #U_UNDOSZ]
+        ldr r3, [r11, #U_ULEN]
+        sub r0, r0, r3
+        cmp r0, r2
+        bls sr_gap
+        mov r2, r0
+        ldr r1, [r11, #U_SCR]
+        ldr r0, [r11, #U_BUF]
+        sub r1, r1, r0
+        movw r0, #S_UNDO
+        add r1, r1, r0
+        add r1, r1, r3
+sr_gap:
+        mov r0, r1
+        mov r1, r2
+        bx lr
+
+@ cat_why: -> r0 = why the details are missing, a line to show after the
+@ description (0: they are there, or nothing to say)
+cat_why:
+        push {r4, lr}
+        movs r0, #0
+        ldr r4, [r11, #U_XWHY]
+        cmp r4, #0
+        beq cw_done
+        ldr r0, =STR_XWHY
+        ldr r1, [r11, #U_BASE]
+        add r0, r0, r1
+cw_next:
+        subs r4, #1
+        beq cw_done
+        bl ct_next
+        b cw_next
+cw_done:
+        pop {r4, pc}
+
+@ cat_count: -> r0 = entries in the catalog (0 without EdARM.bin)
 cat_count:
-        ldr r0, [r11, #U_DATA]
+        ldr r0, [r11, #U_XDATA]
         cmp r0, #0
         it ne
         movwne r0, #CAT_N
@@ -156,12 +297,15 @@ cat_count:
 @ r0 = the zero written at its end. A byte c with a pair in the BPE section
 @ stands for its two bytes, each maybe a pair again (a stack of them).
 unpack:
+        ldr r2, [r11, #U_DATA]
+        movw r3, #D_BPE
+        add r2, r2, r3
+@ unpack_with: r0, r1 as unpack, r2 = the pairs (BPE, or XBPE of EdARM.bin)
+unpack_with:
         push {r4-r6, lr}
         mov r4, r0
         mov r5, r1
-        movw r6, #D_BPE
-        ldr r2, [r11, #U_DATA]
-        add r6, r6, r2
+        mov r6, r2
         mov r12, sp             @ (the stack's bottom)
 up_next:
         ldrb r0, [r4], #1
@@ -197,11 +341,12 @@ ct_next:                        @ r0 = text -> r0 = after its zero
 @ cat_kind: r0 = entry -> r0 = category (0 instruction, 1 directive,
 @ 2 rpl API, 3 note)
 cat_kind:
-        ldr r12, [r11, #U_DATA]
-        movw r1, #D_CATT
+        ldr r12, [r11, #U_XDATA]
+        movw r1, #X_CATT
         add r1, r1, r12
         add r1, r1, r0, lsl #2
-        ldrb r0, [r1, #2]
+        ldrh r0, [r1, #2]
+        lsrs r0, r0, #14
         bx lr
 
 @ casecmp: r0, r1 = texts -> r0 < 0, 0, > 0 as r0 sorts before, the same
@@ -744,22 +889,11 @@ csn_done:
 @    r4 room   r5 result
 snip_load:
         push {r4-r6, lr}
-        ldr r0, [r11, #U_GE]    @ Room: the gap, or the undo log's unused
-        ldr r1, [r11, #U_GS]    @ end if bigger (big texts leave a small
-        sub r4, r0, r1          @ gap; nothing is logged while the list
-        ldr r0, [r11, #U_UNDOSZ] @ is up, and the snippet is built in
-        ldr r2, [r11, #U_ULEN]  @ S_LIST before it is inserted)
-        sub r0, r0, r2
-        cmp r0, r4
-        bls sld_gap
-        mov r4, r0
-        ldr r1, [r11, #U_SCR]   @ (as an offset from the buffer, as the
-        ldr r0, [r11, #U_BUF]   @ gap's)
-        sub r1, r1, r0
-        movw r0, #S_UNDO
-        add r1, r1, r0
-        add r1, r1, r2
-sld_gap:
+        bl spare_room           @ Room (the snippet is built in S_LIST
+        mov r4, r1              @ before it is inserted)
+        mov r1, r0
+        movs r0, #0             @ (the catalog's details there are gone)
+        str r0, [r11, #U_XENT]
         str r4, [r11, #U_TLEN]
         str r1, [r11, #U_SNIPO]
         ldr r0, =STR_SNIPF
@@ -818,6 +952,7 @@ list_run:
         str r0, [r11, #U_HELD]
         str r0, [r11, #U_PVTOP]
         str r0, [r11, #U_MARQI]
+        str r0, [r11, #U_XENT]  @ (the spare room may have changed)
         ldr r8, [r11, #U_BDIRTY] @ No auto build while the list is up:
         str r0, [r11, #U_BDIRTY] @ wait_key only repeats the arrows
         ldr r5, [r11, #U_MODE]  @ (typing in the filter uses EDIT maps)
@@ -893,17 +1028,19 @@ lr_klist:
         beq lr_down
         cmp r4, #K_BSP
         beq lr_bksp
-        ldr r0, [r11, #U_LKIND] @ Snippets: F5 F6 scroll the preview
-        cmp r0, #4
+        ldr r0, [r11, #U_LKIND] @ Snippets, catalog: F5 F6 scroll the
+        cmp r0, #4              @ preview
+        it ne
+        cmpne r0, #0
         bne lr_kcat
         cmp r4, #K_F1 + 4
         beq lr_pvup
         cmp r4, #K_F1 + 5
         beq lr_pvdown
 lr_kcat:
-        cmp r4, #K_F1           @ F1..F5 in the catalog: kinds
+        cmp r4, #K_F1           @ F1..F4 in the catalog: kinds
         blt lr_type
-        cmp r4, #K_F1 + 4
+        cmp r4, #K_F1 + 3
         bgt lr_key
         ldr r0, [r11, #U_LKIND]
         cmp r0, #0
@@ -1261,11 +1398,14 @@ li_cat:
         bl cat_count
         cmp r6, r0
         bge li_end
-        ldr r0, [r11, #U_LCAT]  @ Of the kind chosen (F2-F5)?
+        ldr r0, [r11, #U_LCAT]  @ Of the kind chosen (F2-F4)?
         cmp r0, #0
         beq li_catf
         mov r0, r6
         bl cat_kind
+        cmp r0, #3              @ (notes go with the directives)
+        it eq
+        moveq r0, #1
         ldr r1, [r11, #U_LCAT]
         subs r1, #1
         cmp r0, r1
@@ -1546,7 +1686,11 @@ list_draw:
         beq ld_tsnip
         cmp r1, #5
         beq ld_tset
-        ldr r1, =STR_CATALOG
+        ldr r1, =STR_CATALOG    @ (+: the details can be read, ReadFileAt)
+        ldr r2, [r9]
+        cmp r2, #4
+        it hs
+        ldrhs r1, =STR_CATALOGP
         bl sb_lbl
         ldr r1, [r11, #U_LCAT]
         ldr r2, =STR_CATS       @ all, instructions...: 14 bytes each
@@ -1592,8 +1736,10 @@ ld_tflt:
         bl sb_lbl
         pop {r1}
         bl sb_num
-        ldr r1, [r11, #U_LKIND] @ Snippets: the preview's keys
+        ldr r1, [r11, #U_LKIND] @ Snippets, catalog: the preview's keys
         cmp r1, #4
+        it ne
+        cmpne r1, #0
         bne ld_tdraw
         ldr r1, =STR_PVKEYS
         bl sb_lbl
@@ -1689,16 +1835,8 @@ ld_detail:
         movw r12, #S_LIST
         add r1, r1, r12
         ldr r0, [r1, r0, lsl #3]
-        bl cat_text
-        mov r4, r2              @ syntax on the first line, then the
-        mov r2, r1              @ description wrapped
-        movs r0, #2
-        mov r1, r8
-        bl draw_str
-        mov r0, r4
-        add r1, r8, r6
-        movs r2, #CAT_DET - 1
-        bl draw_wrapped
+        mov r1, r8              @ Syntax, description, details
+        bl cat_detail
         b ld_done
 ld_snip:
         movs r0, #CAT_DET       @ A line, then the snippet's first lines
@@ -2592,20 +2730,23 @@ lw_label:
         add sp, sp, #24
         pop {r4-r6, pc}
 
-@ draw_wrapped: r0 = text, r1 = y, r2 = most lines: the text in lines
-@ of at most 65 characters, broken at spaces
-@    r4 text   r5 y   r6 lines left   r7 characters in this line
-draw_wrapped:
+@ wrap_lines: r0 = text, r1 = y, r2 = lines to draw, r3 = lines to skip
+@ first: the text in lines as wide as the screen, broken at spaces, the
+@ first r3 not drawn, then at most r2 drawn (row height U_UIH) -> r0 =
+@ lines in the text (all of them), r1 = y after, r2, r3 = those left
+@    r4 text   r5 y   r6 to draw   r7 characters   r8 the break
+@    r10 characters a line   [sp] lines counted   [sp, #4] to skip
+wrap_lines:
         push {r4-r8, r10, r11, lr}
         mov r4, r0
         mov r5, r1
         mov r6, r2
+        movs r0, #0
+        push {r0, r3}
         ldr r0, [r11, #D_FW]    @ r10 = characters in a line
         movw r10, #398
         udiv r10, r10, r0
 dw_line:
-        cmp r6, #0
-        beq dw_done
         ldrb r0, [r4]
         cmp r0, #0
         beq dw_done
@@ -2621,6 +2762,9 @@ dw_scan:
         adds r7, #1
         cmp r7, r10
         blt dw_scan
+        ldrb r0, [r4, r7]       @ (a full line that ends the text: whole)
+        cmp r0, #0
+        beq dw_all
         cmp r8, #0              @ No space: cut
         it eq
         moveq r8, r7
@@ -2628,20 +2772,151 @@ dw_scan:
 dw_all:
         mov r8, r7
 dw_draw:
+        ldr r0, [sp]            @ One more line
+        adds r0, #1
+        str r0, [sp]
+        ldr r0, [sp, #4]        @ Skipped?
+        cmp r0, #0
+        itt ne
+        subne r0, #1
+        strne r0, [sp, #4]
+        bne dw_next
+        cmp r6, #0              @ Or no room: only counted
+        beq dw_next
         movs r0, #2
         mov r1, r5
         mov r2, r4
         mov r3, r8
         bl draw_strn
+        ldr r0, [r11, #U_UIH]
+        add r5, r5, r0
+        subs r6, #1
+dw_next:
         add r4, r4, r8
         ldrb r0, [r4]           @ (skip the space)
         cmp r0, #' '
         it eq
         addeq r4, #1
+        b dw_line
+dw_done:
+        pop {r0, r3}
+        mov r1, r5
+        mov r2, r6
+        pop {r4-r8, r10, r11, pc}
+
+@ cat_detail: r0 = entry, r1 = y: its syntax, description (EdData.bin)
+@ and details (EdARM.bin, when read) in CAT_DET lines, U_PVTOP of them
+@ scrolled off (kept in range)
+@    r4 entry   r5 y   r6 lines to draw   r7 to skip   r8 a packed text
+cat_detail:
+        push {r4-r8, lr}
+        mov r4, r0
+        mov r5, r1
+        bl cat_text             @ Count the lines: the syntax, the
+        addw r0, r11, #U_DEC2   @ description, each paragraph after it
+        movs r1, #0
+        movs r2, #0
+        movs r3, #0
+        bl wrap_lines
+        adds r7, r0, #1
+        mov r0, r4
+        bl cat_more
+        mov r8, r0
+cdt_count:
+        cmp r8, #0
+        beq cdt_cwhy
+        ldrb r0, [r8]
+        cmp r0, #0
+        beq cdt_clamp
+        mov r0, r8
+        addw r1, r11, #U_DEC2
+        bl unpack
+        mov r0, r8
+        bl ct_next
+        mov r8, r0
+        addw r0, r11, #U_DEC2
+        movs r1, #0
+        movs r2, #0
+        movs r3, #0
+        bl wrap_lines
+        add r7, r7, r0
+        b cdt_count
+cdt_cwhy:
+        bl cat_why              @ (or the line saying why there are none)
+        cmp r0, #0
+        beq cdt_clamp
+        movs r1, #0
+        movs r2, #0
+        movs r3, #0
+        bl wrap_lines
+        add r7, r7, r0
+cdt_clamp:
+        subs r7, #CAT_DET       @ PVTOP at most lines - CAT_DET
+        it lt
+        movlt r7, #0
+        ldr r0, [r11, #U_PVTOP]
+        cmp r0, r7
+        it gt
+        movgt r0, r7
+        str r0, [r11, #U_PVTOP]
+        mov r7, r0
+        mov r0, r4              @ (the description again in U_DEC2)
+        bl cat_text
+        movs r6, #CAT_DET
+        cmp r7, #0              @ The syntax, unless scrolled off
+        itt ne
+        subne r7, #1
+        bne cdt_desc
+        movs r0, #2
+        mov r1, r5
+        addw r2, r11, #U_DEC1
+        bl draw_str
         ldr r0, [r11, #U_UIH]
         add r5, r5, r0
         subs r6, #1
-        b dw_line
-dw_done:
-        pop {r4-r8, r10, r11, pc}
+cdt_desc:
+        addw r0, r11, #U_DEC2
+        mov r1, r5
+        mov r2, r6
+        mov r3, r7
+        bl wrap_lines
+        mov r5, r1
+        mov r6, r2
+        mov r7, r3
+        mov r0, r4
+        bl cat_more
+        mov r8, r0
+cdt_text:
+        cmp r6, #0
+        beq cdt_done
+        cmp r8, #0
+        beq cdt_why
+        ldrb r0, [r8]
+        cmp r0, #0
+        beq cdt_done
+        mov r0, r8
+        addw r1, r11, #U_DEC2
+        bl unpack
+        mov r0, r8
+        bl ct_next
+        mov r8, r0
+        addw r0, r11, #U_DEC2
+        mov r1, r5
+        mov r2, r6
+        mov r3, r7
+        bl wrap_lines
+        mov r5, r1
+        mov r6, r2
+        mov r7, r3
+        b cdt_text
+cdt_why:
+        bl cat_why
+        cmp r0, #0
+        beq cdt_done
+        mov r1, r5
+        mov r2, r6
+        mov r3, r7
+        bl wrap_lines
+cdt_done:
+        pop {r4-r8, pc}
         .ltorg

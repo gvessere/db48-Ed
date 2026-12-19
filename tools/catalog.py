@@ -3,8 +3,10 @@
 One entry per mnemonic accepted by DB48x's ASM (src/assembler.cc), plus
 the directives, the rpl API and a few notes. Each entry is
 (name, syntax, description). The help line shows "name syntax", the
-catalog also shows the description (wrapped). Keep syntax under about 36
-characters and descriptions under about 120.
+catalog also shows the description (wrapped), then the details of
+tools/catdetail.py. Keep syntax under about 36 characters and descriptions
+under about 120. All in EdARM.bin: these in its first part (in memory),
+the details after it (read one entry at a time).
 
 Notation: Rd destination, Rn first operand, Rm second, Rt transferred,
 Op2 = Rm{, shift #n} or #imm (modified immediate), {s} sets flags,
@@ -212,7 +214,7 @@ DIRECTIVES = [
 ]
 
 API = [
-('Version', 'ldr r0, [r9, #0]', 'Word 0 of the API table: the API version (3: ReadFile... 2, SelectNewFile 3).'),
+('Version', 'ldr r0, [r9, #0]', 'Word 0 of the API table: the API version (ReadFile... 2, SelectNewFile 3, ReadFileAt 4).'),
 ('Depth', 'rpl Depth -> r0', 'Number of objects on the RPL stack.'),
 ('PushInteger', 'r0 = int32 ; rpl PushInteger', 'Push a signed integer. r0 = 0 if done, 1 on error.'),
 ('PopInteger', 'r0 = &int32 ; rpl PopInteger', 'Pop level 1 as a signed 32-bit integer into [r0].'),
@@ -231,6 +233,7 @@ API = [
 ('Assemble', 'r0=lvl r1=off r2=len r3=err', 'Assemble source in the text at level r0. r3 = 64-byte buffer: check only, error there; 0: push the code. API 2.'),
 ('SelectFile', 'r0=title r1=dir r2=ext r3=name', 'The file screen: name (64 bytes) = the file chosen, 0 if done. dir e.g. "/data", ext ".txt". API 2.'),
 ('SelectNewFile', 'r0=title r1=dir r2=ext r3=name', 'As SelectFile, with an entry to name a new file (ext added if none). API 3.'),
+('ReadFileAt', 'r0=name r1=lvl r2=off r3=args', 'As ReadFile, from byte args[0] of the file: args[1] = room in, file size out. API 4.'),
 ]
 
 NOTES = [

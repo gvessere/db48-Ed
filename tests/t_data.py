@@ -70,9 +70,8 @@ secs = [(DATA[12 + 12 * i:16 + 12 * i],
          int.from_bytes(DATA[16 + 12 * i:20 + 12 * i], 'little'),
          int.from_bytes(DATA[20 + 12 * i:24 + 12 * i], 'little'))
         for i in range(n)]
-check('sections: FNT1-3, CATT, CATS, BPE, HELP, aligned, inside',
-      [s[0] for s in secs] == [b'FNT1', b'FNT2', b'FNT3', b'CATT', b'CATS',
-                               b'BPE ', b'HELP']
+check('sections: FNT1-3, BPE, HELP (the catalog: EdARM.bin), aligned',
+      [s[0] for s in secs] == [b'FNT1', b'FNT2', b'FNT3', b'BPE ', b'HELP']
       and all(o % 4 == 0 and o + ln <= len(DATA) for _, o, ln in secs),
       secs)
 
