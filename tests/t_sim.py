@@ -295,5 +295,19 @@ check('a program with an error: not stored, Ed says so',
       out[-1:] == ['3'], r.out[-300:])
 sheet([r.shots['pgmerr']], OUT + '/s26_pgmerr.png')
 
+# 27. A file too big to open, chosen from inside Ed: the message, a key,
+# Ed stops; EdState names the text before it, so Ed starts again on that
+# one (and not on the big one, which would stop it at every start)
+huge = 'nop\n' * (300 * 1024 // 4)
+r = run(['wait:1500', 'select:huge.txt', K['RCL'], 'wait:300', ENTER,
+         'wait:3000', 'shot:toobig', ENTER, 'wait:2000', 'shot:again', EXIT,
+         'wait:1500'],
+        ['"a.txt" Ed', 'Ed', 'DEPTH', "'EdState' RCL"],
+        {'a.txt': 'line one\n', 'huge.txt': huge}, memory=300)
+check('too big to open: EdState back on the previous text, Ed starts on it',
+      '"a.txt\n' in r.out and 'rror' not in r.out, r.out[-300:])
+sheet([r.shots[k] for k in ('toobig', 'again') if k in r.shots],
+      OUT + '/s27_toobig.png')
+
 print('FAILED:', fails if fails else 'none')
 sys.exit(1 if fails else 0)

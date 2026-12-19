@@ -259,6 +259,7 @@
         .equ U_PVTOP, 1840      @ Snippets: preview lines scrolled (F5 F6)
         .equ MARQ_PAUSE, 1200   @ ms still at either end
         .equ MARQ_STEP, 160     @ ms a character
+        .equ U_OFAIL, 1852      @ 1: stopped as the text could not be opened
         .equ U_ISPGM, 1848      @ 1: the variable held a program (opened
                                 @ as its source, stored back compiled)
         .equ WORK, 1856
@@ -429,6 +430,10 @@ main_abort:
         bl wait_key_plain
         movs r0, #4
         str r0, [r11, #U_EXIT]
+        ldr r0, [r11, #U_OFAIL] @ Not opened: the previous one next time
+        cmp r0, #0
+        it ne
+        blne fail_state
 
 @ Quitting. Everything we pushed is dropped and the exit command is
 @ evaluated as a tail call (see exit_command in rplio.s): it stores what

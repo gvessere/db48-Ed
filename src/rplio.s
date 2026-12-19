@@ -185,6 +185,43 @@ abort_msg:
         str r0, [r11, #U_ABORT]
         pop {r4, pc}
 
+@ ot_abort: r0 = label of the message: the text could not be opened. Stop
+@ with it, and leave EdState naming the previous text (see fail_state):
+@ else the next start would try this one again, and stop again
+ot_abort:
+        movs r1, #1
+        str r1, [r11, #U_OFAIL]
+        b abort_msg
+
+@ fail_state: after ot_abort, push the EdState that opens the previous
+@ text next time (none: the Open list) -> U_EXIT 5 if it could be pushed
+fail_state:
+        push {r4, lr}
+        addw r0, r11, #U_PREV   @ The same name: none
+        addw r1, r11, #U_NAME
+        bl str_eq
+        cmp r0, #0
+        itt ne
+        movne r0, #0
+        strbne r0, [r11, #U_PREV]
+        addw r0, r11, #U_PROMPT
+        addw r1, r11, #U_PREV
+        bl sb_str
+        movs r0, #1             @ (from its top, its language found again)
+        str r0, [r11, #U_OPENED]
+        bl state_text
+        addw r0, r11, #U_TMP
+        bl cstrlen
+        mov r1, r0
+        addw r0, r11, #U_TMP
+        bl push_text
+        cmp r0, #0
+        bne fs_done
+        movs r0, #5
+        str r0, [r11, #U_EXIT]
+fs_done:
+        pop {r4, pc}
+
 @ ----------------------------------------------------------------------------
 @  read_args: the name at level 1 (if it is a text) and EdState
 @ ----------------------------------------------------------------------------
@@ -661,15 +698,15 @@ ot_readerr:
         ldr r0, =SRC_CLRERR
         bl eval_lbl
         ldr r0, =STR_READFAIL
-        bl abort_msg
+        bl ot_abort
         pop {r4-r8, pc}
 ot_badname:
         ldr r0, =STR_BADNAME
-        bl abort_msg
+        bl ot_abort
         pop {r4-r8, pc}
 ot_cmdname:
         ldr r0, =STR_CMDNAME
-        bl abort_msg
+        bl ot_abort
         pop {r4-r8, pc}
 
 @ ----------------------------------------------------------------------------
@@ -789,15 +826,15 @@ vno_no:
         pop {r4, pc}
 ot_nomem:
         ldr r0, =STR_NOMEMORY
-        bl abort_msg
+        bl ot_abort
         pop {r4-r8, pc}
 ot_lost:
         ldr r0, =STR_LOST
-        bl abort_msg
+        bl ot_abort
         pop {r4-r8, pc}
 ot_nottext:
         ldr r0, =STR_NOTTEXT
-        bl abort_msg
+        bl ot_abort
         pop {r4-r8, pc}
 
 @ no_crlf: the text is all after the gap: remove each CR before a LF
@@ -1984,6 +2021,8 @@ exit_command:
         ldr r4, [r11, #U_EXIT]
         cmp r4, #4
         beq ec_drops
+        cmp r4, #5              @ Could not open it: only EdState
+        beq ec_state
         ldr r1, [r11, #U_SCR]
         cmp r1, #0
         beq ec_drops
