@@ -267,6 +267,7 @@
         .equ U_XBLK, 1864       @ EdData.bin); details read: where (from
         .equ U_XENT, 1872       @ the buffer), for which entry + 1 (0: none)
         .equ U_XWHY, 1868       @ None: 1 no room, 2 no file, 3 bad
+        .equ U_HDENT, 1876      @ U_DEC2: the description of this entry + 1
         .equ WORK, 1880
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,

@@ -528,24 +528,26 @@ def arm_file(ents, pk_cat, parts, pk_det):
     the sections CATT and CATS. CATT: an entry of 2 halfwords for each
     catalog entry, sorted by name in lower case: its offset in CATS; its
     category (top 2 bits: 0 instruction, 1 directive, 2 rpl API, 3 note)
-    and where its details are (the rest, in words from DET). At the
-    offset in CATS: name, syntax and description, each with a zero.
-    Then, from DET (a multiple of 4), what Ed reads one entry at a time
-    (ReadFileAt): for each entry, the CRC-32 of what follows, then its
-    paragraphs, each with a zero, then an empty one, padded to 4 bytes.
+    and where its block is (the rest, in words from DET). At the offset in
+    CATS: name and syntax (packed), each with a zero: what the list's rows
+    show. Then, from DET (a multiple of 4), what Ed reads one entry at a
+    time (ReadFileAt): for each entry, the CRC-32 of what follows, then
+    its one-line description and the paragraphs of its details, each
+    packed with a zero, then an empty one, padded to 4 bytes.
     -> the file, the size of the first part, DET, the biggest block,
     {name: offset}"""
     blob, offs, pos = [], [], 0
     for k, (name, syn, desc) in enumerate(ents):
         offs.append((pos, catalog.category(name)))
-        for b in (name.encode('utf-8'), pk_cat[2 * k], pk_cat[2 * k + 1]):
+        for b in (name.encode('utf-8'), pk_cat[2 * k]):
             blob.append(b)
             pos += len(b) + 1
     assert pos < 65536, 'catalog too big'
     det, starts, k = b'', [], 0
-    for ps in parts:
+    for e, ps in enumerate(parts):
         starts.append(len(det))
-        body = b''.join(pk + b'\0' for pk in pk_det[k:k + len(ps)]) + b'\0'
+        body = pk_cat[2 * e + 1] + b'\0' + b''.join(
+            pk + b'\0' for pk in pk_det[k:k + len(ps)]) + b'\0'
         body += b'\0' * (-len(body) % 4)
         det += zlib.crc32(body).to_bytes(4, 'little') + body
         k += len(ps)
@@ -625,16 +627,20 @@ def main():
     # one entry at a time, use them too.
     helps = help_lines() + ['', '']
     parts = [catdetail.details(n, syn, desc) for n, syn, desc in ents]
-    cat_texts = [t for _, syn, desc in ents for t in (syn, desc)]
+    syns = [syn for _, syn, _ in ents]          # (in memory: the pairs
+    descs = [desc for _, _, desc in ents]       # are learnt from these)
     det_texts = [t for ps in parts for t in ps]
-    texts = cat_texts + helps + det_texts
-    nc, nh = len(cat_texts), len(helps)
-    packed, pairs = bpe(texts, keep=lambda t: '$' in t, learn=nc + nh)
+    texts = syns + helps + descs + det_texts
+    ns, nh, nd = len(syns), len(helps), len(descs)
+    packed, pairs = bpe(texts, keep=lambda t: '$' in t, learn=ns + nh)
     for t, pk in zip(texts, packed):
         assert unpack(pk, pairs) == t.encode('utf-8'), t
         assert len(t.encode()) < DECN, ('too long to unpack', t)
-    pk_cat, pk_help = packed[:nc], packed[nc:nc + nh]
-    pk_det = packed[nc + nh:]
+    pk_help = packed[ns:ns + nh]
+    pk_cat = [x for k in range(ns)
+              for x in (packed[k], packed[ns + nh + k])]  # syntax, desc
+    pk_det = packed[ns + nh + nd:]
+    nc = ns
     assert all(pk_det), 'an empty paragraph'    # (one ends an entry)
     # Packed texts: byte c stands for the two bytes BPE[2c], BPE[2c+1]
     # (each maybe a pair again), or for itself if BPE[2c] is 0 (see unpack

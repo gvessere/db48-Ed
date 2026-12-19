@@ -114,23 +114,47 @@ pr_end:
 @  The catalog (EdData.bin): CAT_N entries in its CATT section, sorted by
 @  name in lower case
 @ ----------------------------------------------------------------------------
-@ cat_text: r0 = entry -> r0 = name, r1 = syntax, r2 = description
+@ cat_text: r0 = entry -> r0 = name, r1 = syntax
 cat_text:
-        push {r4, r5, r6, lr}
+        push {r4, lr}
         bl cat_name
         mov r4, r0
-        bl ct_next              @ The syntax and description are packed:
-        mov r5, r0              @ unpacked into U_DEC1 and U_DEC2
-        addw r1, r11, #U_DEC1
-        bl unpack
-        mov r0, r5
-        bl ct_next
-        addw r1, r11, #U_DEC2
+        bl ct_next              @ The syntax is packed: unpacked into
+        addw r1, r11, #U_DEC1   @ U_DEC1
         bl unpack
         mov r0, r4
         addw r1, r11, #U_DEC1
-        addw r2, r11, #U_DEC2
-        pop {r4, r5, r6, pc}
+        pop {r4, pc}
+
+@ cat_desc: r0 = entry -> r0 = its one-line description, unpacked into
+@ U_DEC2 (read from EdARM.bin when the entry is not U_HDENT's: the help
+@ line asks at each redraw); 0 if it can't be read
+cat_desc:
+        push {r4, lr}
+        mov r4, r0
+        ldr r0, [r11, #U_HDENT]
+        subs r0, #1
+        cmp r0, r4
+        beq cds_have
+        movs r0, #0             @ (the spare room may have changed since:
+        str r0, [r11, #U_XENT]  @ read it again)
+        addw r1, r11, #U_DEC2
+        strb r0, [r1]
+        adds r0, r4, #1
+        str r0, [r11, #U_HDENT]
+        mov r0, r4
+        bl cat_more
+        cmp r0, #0
+        beq cds_have
+        addw r1, r11, #U_DEC2
+        bl unpack
+cds_have:
+        addw r0, r11, #U_DEC2
+        ldrb r1, [r0]
+        cmp r1, #0
+        it eq
+        moveq r0, #0
+        pop {r4, pc}
 
 @ cat_name: r0 = entry -> r0 = its name (the syntax and description,
 @ packed, follow it)
@@ -949,6 +973,7 @@ list_run:
         str r0, [r11, #U_PVTOP]
         str r0, [r11, #U_MARQI]
         str r0, [r11, #U_XENT]  @ (the spare room may have changed)
+        str r0, [r11, #U_HDENT] @ (U_DEC2 is used for the list)
         ldr r8, [r11, #U_BDIRTY] @ No auto build while the list is up:
         str r0, [r11, #U_BDIRTY] @ wait_key only repeats the arrows
         ldr r5, [r11, #U_MODE]  @ (typing in the filter uses EDIT maps)
@@ -2789,22 +2814,17 @@ dw_done:
         mov r2, r6
         pop {r4-r8, r10, r11, pc}
 
-@ cat_detail: r0 = entry, r1 = y: its syntax, description (EdData.bin)
-@ and details (EdARM.bin, when read) in CAT_DET lines, U_PVTOP of them
-@ scrolled off (kept in range)
+@ cat_detail: r0 = entry, r1 = y: its syntax (in memory), then its
+@ description and details (its block, read from EdARM.bin) in CAT_DET
+@ lines, U_PVTOP of them scrolled off (kept in range)
 @    r4 entry   r5 y   r6 lines to draw   r7 to skip   r8 a packed text
 cat_detail:
         push {r4-r8, lr}
         mov r4, r0
         mov r5, r1
-        bl cat_text             @ Count the lines: the syntax, the
-        addw r0, r11, #U_DEC2   @ description, each paragraph after it
-        movs r1, #0
-        movs r2, #0
-        movs r3, #0
-        bl wrap_lines
-        adds r7, r0, #1
-        mov r0, r4
+        movs r7, #1             @ Count the lines: the syntax, then each
+        mov r0, r4              @ paragraph of the block
+
         bl cat_more
         mov r8, r0
 cdt_count:
@@ -2845,7 +2865,7 @@ cdt_clamp:
         movgt r0, r7
         str r0, [r11, #U_PVTOP]
         mov r7, r0
-        mov r0, r4              @ (the description again in U_DEC2)
+        mov r0, r4              @ (the syntax in U_DEC1)
         bl cat_text
         movs r6, #CAT_DET
         cmp r7, #0              @ The syntax, unless scrolled off
@@ -2860,14 +2880,6 @@ cdt_clamp:
         add r5, r5, r0
         subs r6, #1
 cdt_desc:
-        addw r0, r11, #U_DEC2
-        mov r1, r5
-        mov r2, r6
-        mov r3, r7
-        bl wrap_lines
-        mov r5, r1
-        mov r6, r2
-        mov r7, r3
         mov r0, r4
         bl cat_more
         mov r8, r0

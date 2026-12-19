@@ -800,6 +800,7 @@ xdata_load:
         str r0, [r11, #U_XDATA]
         str r0, [r11, #U_XENT]
         str r0, [r11, #U_XWHY]
+        str r0, [r11, #U_HDENT]
         ldr r0, [r11, #U_DATA]
         cmp r0, #0
         beq xl_done

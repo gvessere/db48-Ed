@@ -1415,9 +1415,12 @@ dh_err:
         bl lookup_line          @ r0 = catalog entry, -1 if none
         cmp r0, #0
         blt dh_err2
-        bl cat_text             @ r0 = name, r1 = syntax, r2 = description
+        mov r6, r0
+        bl cat_text             @ r0 = name, r1 = syntax
         mov r5, r1
-        mov r6, r2
+        mov r0, r6              @ r6 = the description (0: none)
+        bl cat_desc
+        mov r6, r0
         movs r0, #2             @ Syntax, inverted
         mov r1, r4
         mov r2, r5
@@ -1431,6 +1434,8 @@ dh_err:
         mov r5, r12
         movs r12, #2
         bl rect
+        cmp r6, #0
+        beq dh_done
         add r0, r5, #6          @ then the description
         mov r1, r4
         mov r2, r6

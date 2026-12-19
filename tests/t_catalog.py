@@ -70,10 +70,12 @@ def wrapped(text, n=39):
 
 
 def lines(name, details=True, why=None):
+    """The syntax, then the block: description and details (or why not)"""
     syn, desc = [(s, d) for n, s, d in ENTS if n == name][0]
-    out = 1 + wrapped(desc)
+    out = 1
     if details:
-        out += sum(wrapped(p) for p in catdetail.details(name, syn, desc))
+        out += wrapped(desc) + sum(wrapped(p) for p in
+                                   catdetail.details(name, syn, desc))
     if why:
         out += wrapped(WHY[why])
     return out
@@ -157,12 +159,12 @@ e.run([K['EXIT']])
 
 
 def basic(e, why, code):
-    """No details: the syntax and description, then why"""
+    """No block: the syntax, then why"""
     at_ldr(e)
     e.save(OUT + f'/c4_why{code}.png')
     end = scroll_end(e)
     want = lines('ldr', False, code) - 4
-    check(why + ': the description, then why', end == max(0, want)
+    check(why + ': the syntax, then why', end == max(0, want)
           and e.word(U_XWHY) == code, (end, want, e.word(U_XWHY)))
     e.save(OUT + f'/c5_why{code}_end.png')
     e.run([K['EXIT']])
@@ -199,6 +201,39 @@ nocat(ed(**{'EdARM.bin': ARM + b'x'}), 'another size',
 e = ed(b'n.txt', **{'EdARM.bin': None})
 check('a text without it: nothing said', 'EdARM' not in message(e),
       message(e))
+
+# The help line: the syntax (in memory) and the description, read once
+# for the instruction under the cursor, again only for another one
+U_HDENT, U_DEC2 = 1876, 1552
+ldr = NAMES.index('ldr')
+mov = NAMES.index('mov')
+desc = [d for n, s, d in ENTS if n == 'ldr'][0]
+SRC3 = b'  ldr r0, [r1]\n  ldr r2, [r3]\n  mov r0, r1\n'
+
+
+def dec(e):
+    return bytes(e.mu.mem_read(e.r11() + U_DEC2, 192)).split(b'\0')[0]
+
+
+e = Ed(files={'h.s.txt': SRC3}, stack=[b'h.s.txt'])
+e.start()                                       # (line 1: ldr)
+n = at_arm(e)
+check('help line: ldr\'s description, read', n == 1
+      and e.word(U_HDENT) == ldr + 1 and dec(e) == desc.encode(),
+      (n, e.word(U_HDENT), dec(e)))
+e.save(OUT + '/c6_helpline.png')
+e.run([K['K2']])                                # (8 and 2: a line)
+check('help line: another ldr, not read again', at_arm(e) == n,
+      at_arm(e) - n)
+e.run([K['K2']])
+check('help line: mov, read', at_arm(e) == n + 1
+      and e.word(U_HDENT) == mov + 1, (at_arm(e) - n, e.word(U_HDENT)))
+del e.files['EdARM.bin']
+e.run([K['K8']])
+check('help line, the file gone: the syntax alone, no error',
+      e.word(U_HDENT) == ldr + 1 and dec(e) == b''
+      and e.text() == SRC3.decode(), (e.word(U_HDENT), dec(e)))
+e.save(OUT + '/c7_helpline_nofile.png')
 
 # A text: the catalog is read too; Settings -> assembly shows it
 e = ed(b'n.txt')
