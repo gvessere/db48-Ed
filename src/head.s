@@ -277,6 +277,7 @@
         .equ U_FOF3, 1904
         .equ U_RDST, 1908       @ read_into: where (an offset in the scratch)
         .equ U_SNLEN, 1912      @ Snippets: the length of the one read
+        .equ U_LMCOND, 1916     @ lookup_mnem: the condition cut off + 1
         .equ WORK, 1920
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,

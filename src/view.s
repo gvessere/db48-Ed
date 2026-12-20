@@ -1421,6 +1421,40 @@ dh_err:
         mov r0, r6              @ r6 = the description (0: none)
         bl cat_desc
         mov r6, r0
+        ldr r0, [r11, #U_LMCOND] @ A condition: "if signed <: " first,
+        cmp r0, #0              @ in U_TMP
+        beq dh_syn
+        bl cond_text
+        addw r1, r11, #U_TMP
+        movw r3, #300           @ (U_TMP: 320 bytes)
+dh_ccpy:
+        ldrb r2, [r0], #1
+        cmp r2, #0
+        beq dh_cdesc
+        strb r2, [r1], #1
+        subs r3, #1
+        b dh_ccpy
+dh_cdesc:
+        movs r2, #':'
+        strb r2, [r1], #1
+        movs r2, #' '
+        strb r2, [r1], #1
+        subs r3, #2
+        cmp r6, #0
+        beq dh_cend
+dh_dcpy:
+        ldrb r2, [r6], #1
+        strb r2, [r1], #1
+        cmp r2, #0
+        beq dh_cset
+        subs r3, #1
+        bgt dh_dcpy
+dh_cend:
+        movs r2, #0
+        strb r2, [r1]
+dh_cset:
+        addw r6, r11, #U_TMP
+dh_syn:
         movs r0, #2             @ Syntax, inverted
         mov r1, r4
         mov r2, r5

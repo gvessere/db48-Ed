@@ -235,6 +235,51 @@ check('help line, the file gone: the syntax alone, no error',
       and e.text() == SRC3.decode(), (e.word(U_HDENT), dec(e)))
 e.save(OUT + '/c7_helpline_nofile.png')
 
+# An instruction's forms: the help line finds its entry (movlt: mov) and
+# says what the condition means; the catalog's filter lists that entry
+# when nothing starts with what was typed
+U_LMCOND, U_TMP, U_LFLT = 1916, 736, 268
+FORMS = [('movlt', 'mov', 'if signed <'), ('addseq', 'add', 'if equal'),
+         ('bls', 'b', 'if unsigned <='), ('bleq', 'bl', 'if equal'),
+         ('lsls', 'lsl', None), ('vcmp.f32', 'vcmp', None),
+         ('mls', 'mls', None), ('itte', 'it', None), ('ldrbne', 'ldrb',
+                                                       'if not equal')]
+src = ''.join(f'  {w} r0\n' for w, _, _ in FORMS).encode()
+e = Ed(files={'f.s.txt': src}, stack=[b'f.s.txt'])
+e.start()
+bad = []
+for w, n, c in FORMS:
+    got = e.word(U_HDENT) - 1
+    tmp = bytes(e.mu.mem_read(e.r11() + U_TMP, 80)).split(b'\0')[0].decode()
+    if NAMES[got] != n or (c and not tmp.startswith(c + ': ')) \
+            or (not c and e.word(U_LMCOND)):
+        bad.append((w, NAMES[got], e.word(U_LMCOND), tmp[:30]))
+    e.run([K['K2']])
+check('help line: each form, its entry and condition', not bad, bad)
+e.run([K['K8']] * 9)
+e.save(OUT + '/c8_movlt.png')
+
+
+def filt(e, text):
+    """Type text in the catalog's filter -> (rows, the first row's entry)"""
+    e.run([K['SIGMA']])
+    e.type(text)
+    e.save(OUT + f'/c9_filter_{text.replace(".", "_")}.png')
+    first = e.word(U_XENT) - 1 if e.word(U_LN) else None  # (its block)
+    return e.word(U_LN), first
+
+
+for w, n, c in FORMS:
+    got, first = filt(ed(), w)
+    check(f'filter {w}: {n} first', got >= 1 and first == NAMES.index(n),
+          (got, first and NAMES[first]))
+e = ed()
+check('filter xyzzy: nothing', filt(e, 'xyzzy')[0] == 0)
+e = ed()
+e.run([K['SIGMA'], K['F4']])
+e.type('movlt')
+check('filter movlt in the rpl API: nothing', e.word(U_LN) == 0)
+
 # A text: the catalog is read too; Settings -> assembly shows it
 e = ed(b'n.txt')
 check('text: catalog read too', e.word(U_LANG) == 0 and e.word(U_XDATA) != 0)

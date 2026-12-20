@@ -470,11 +470,15 @@ cf_none:
 
 @ lookup_mnem: r0 = buffer with a name (lower case, may be changed)
 @ -> r0 = its entry, or that of the instruction it is a form of
-@ (add.w, adds, addeq, addseq, itte...), -1 if none
+@ (add.w, adds, addeq, addseq, itte...), -1 if none; U_LMCOND = the
+@ condition cut off + 1 (0: none)
 @    r4 buffer   r5 length of the base (before any dot)
 lookup_mnem:
         push {r4-r6, lr}
         mov r4, r0
+        movs r0, #0
+        str r0, [r11, #U_LMCOND]
+        mov r0, r4
         bl cat_find             @ As it is
         cmp r0, #0
         bge lm_done
@@ -528,6 +532,7 @@ lm_cond:
         bl is_cond
         cmp r0, #0
         beq lm_s
+        str r0, [r11, #U_LMCOND] @ (which one: the help line says it)
         sub r6, r5, #2
         ldrb r0, [r4, r6]       @ (keep the two letters to put back)
         push {r0}
@@ -553,6 +558,8 @@ lm_cond:
 lm_condno:
         pop {r0}
         strb r0, [r4, r6]
+        movs r0, #0
+        str r0, [r11, #U_LMCOND]
         b lm_s
 lm_condok:
         add sp, sp, #4
@@ -573,7 +580,8 @@ lm_none:
 lm_done:
         pop {r4-r6, pc}
 
-@ is_cond: r0 = two letters -> r0 = 1 if a condition code
+@ is_cond: r0 = two letters -> r0 = its number in CONDS + 1 if a
+@ condition code, else 0
 is_cond:
         ldrb r1, [r0]
         ldrb r2, [r0, #1]
@@ -581,13 +589,15 @@ is_cond:
         ldr r12, [r11, #U_BASE]
         ldr r0, =CONDS
         add r0, r0, r12
+        mov r3, r0
 ic_loop:
         ldrh r2, [r0], #2
         cmp r2, #0
         beq ic_no
         cmp r2, r1
         bne ic_loop
-        movs r0, #1
+        sub r0, r0, r3          @ (its number + 1)
+        lsrs r0, r0, #1
         bx lr
 ic_no:
         movs r0, #0
@@ -712,6 +722,22 @@ rw_end:
 CONDS:  .ascii "eqnecsccmiplvsvchilsgeltgtlealhslo"
         .hword 0
         .align 2
+
+@ cond_text: r0 = a condition's number + 1 (is_cond) -> r0 = what it
+@ means, for the help line
+cond_text:
+        push {r4, lr}
+        mov r4, r0
+        ldr r0, =COND_TXT
+        ldr r1, [r11, #U_BASE]
+        add r0, r0, r1
+ctx_next:
+        subs r4, #1
+        beq ctx_done
+        bl ct_next
+        b ctx_next
+ctx_done:
+        pop {r4, pc}
 
 @ ============================================================================
 @  Lists: catalog, labels, help
@@ -1624,7 +1650,7 @@ list_items:
 li_cat:
         bl cat_count
         cmp r6, r0
-        bge li_end
+        bge li_cform
         ldr r0, [r11, #U_LCAT]  @ Of the kind chosen (F2-F4)?
         cmp r0, #0
         beq li_catf
@@ -1648,6 +1674,51 @@ li_catf:
 li_catn:
         adds r6, #1
         b li_cat
+li_cform:
+        cmp r5, #0              @ Nothing starts so: an instruction's form
+        bne li_end              @ (movlt, adds.w, vcmp.f32): its entry
+        addw r1, r11, #U_LFLT
+        ldrb r0, [r1]
+        cmp r0, #0
+        beq li_end
+        sub sp, sp, #24
+        mov r2, sp
+        movs r3, #20
+li_cflow:
+        ldrb r0, [r1], #1       @ (in lower case, 20 characters at most)
+        sub r12, r0, #'A'
+        cmp r12, #26
+        it lo
+        addlo r0, #32
+        strb r0, [r2], #1
+        cmp r0, #0
+        beq li_cfnd
+        subs r3, #1
+        bne li_cflow
+        movs r0, #0
+        strb r0, [r2]
+li_cfnd:
+        mov r0, sp
+        bl lookup_mnem
+        add sp, sp, #24
+        movs r6, r0
+        bmi li_end
+        ldr r0, [r11, #U_LCAT]  @ (of the kind chosen)
+        cmp r0, #0
+        beq li_cfadd
+        mov r0, r6
+        bl cat_kind
+        cmp r0, #3
+        it eq
+        moveq r0, #1
+        ldr r1, [r11, #U_LCAT]
+        subs r1, #1
+        cmp r0, r1
+        bne li_end
+li_cfadd:
+        str r6, [r4], #8
+        adds r5, #1
+        b li_end
 li_help:
         ldr r6, [r11, #U_DATA]  @ Help: each line of its text, read from
         cmp r6, #0              @ EdData.bin into the spare room (none

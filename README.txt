@@ -41,9 +41,10 @@ For each language (see Languages)
         back on) so a big file does not stall the keyboard.
     -   Reference built in: the help line shows the syntax and a short
         description of the instruction on the cursor's line (addseq, ldr.w,
-        itte, rpl PushText… are all recognised). The catalog lists all the
-        instructions, directives and rpl API entries ASM knows, filtered as
-        you type; ENTER completes the name before the cursor.
+        itte, rpl PushText… are all recognised), and what its condition
+        means: movlt shows mov's with "if signed <" first. The catalog lists
+        all the instructions, directives and rpl API entries ASM knows,
+        filtered as you type; ENTER completes the name before the cursor.
     -   Go to the label under the cursor (or its .equ), and Back / Forward
         through the places you jumped from, like a web browser. A labels
         list (filter as you type, ENTER goes there, or in EDIT mode
@@ -493,12 +494,14 @@ Catalog and lists
 Type to filter (letters as in EDIT, + for digits), ← erases, ◀ ▶ move (held,
 they repeat as in the text), SHIFT ◀ ▶ by a page, SHIFT SHIFT ◀ ▶ to the
 first and last, ENTER, EXIT. In the help screen, which has no filter, 8 and
-2 move too and 9 and 3 page. In the catalog F1–F4 show all, instructions,
-syntax (directives, and notes on conditions, registers, immediates…), the
-rpl API. The selected entry shows at the bottom: its syntax, a one-line
-description, then what it does in more detail (flags, ranges, encodings,
-examples), read from EdARM.bin as you select it. F5 and F6 scroll that text,
-as in the snippets list; held, they repeat.
+2 move too and 9 and 3 page. In the catalog, an instruction's form finds its
+entry when no name starts so: movlt, adds.w or vcmp.f32 list mov, add or
+vcmp. F1–F4 show all, instructions, syntax (directives, and notes on
+conditions, registers, immediates…), the rpl API. The selected entry shows
+at the bottom: its syntax, a one-line description, then what it does in more
+detail (flags, ranges, encodings, examples), read from EdARM.bin as you
+select it. F5 and F6 scroll that text, as in the snippets list; held, they
+repeat.
 
 Settings
 
