@@ -277,7 +277,10 @@
         .equ U_RDST, 1908       @ read_into: where (an offset in the scratch)
         .equ U_SNLEN, 1912      @ Snippets: the length of the one read
         .equ U_LMCOND, 1916     @ lookup_mnem: the condition cut off + 1
-        .equ WORK, 1920
+        .equ U_BARF, 1920       @ Status bar: 0 8x16, 1 10x20 (a setting)
+        .equ U_TOPF, 1924       @ and its font and row height (ui_metrics):
+        .equ U_TOPH, 1928       @ every top bar, the editor's and the lists'
+        .equ WORK, 1936
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,
         .equ ACC_MS2, 360000    @ 26x after 3 s), 64x from 4.8 s
@@ -364,7 +367,9 @@ model_set:
         str r0, [r11, #U_PAIR]
         str r0, [r11, #U_INDENT]
         str r0, [r11, #U_NOBUSY]
-        str r0, [r11, #U_LISTF] @ Terminus 20
+        movs r0, #2
+        str r0, [r11, #U_LISTF] @ Terminus 24
+        movs r0, #1
         str r0, [r11, #U_REPD]  @ 380 ms
         str r0, [r11, #U_BDLY]  @ 0.9 s
         movs r0, #2

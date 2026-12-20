@@ -397,6 +397,8 @@ ra_options:
         it hi
         movhi r2, #0
         str r2, [r11, #U_LANGST]
+        ubfx r2, r1, #18, #1
+        str r2, [r11, #U_BARF]
 rao_done:
         mov r0, r4
         pop {r4, pc}
@@ -1551,13 +1553,13 @@ el_none:
 @ show_building: "build..." in the status bar while ASM runs
 show_building:
         push {r4, lr}
-        bl ui_font
+        bl top_font
         ldr r2, [r11, #D_FW]    @ 9 characters at the right
         movs r0, #10
         mul r2, r2, r0
         rsb r0, r2, #400
         movs r1, #0
-        ldr r3, [r11, #U_UIH]
+        ldr r3, [r11, #U_TOPH]
         subs r3, #1
         movs r12, #1
         bl rect
@@ -2178,6 +2180,8 @@ st_prev:
         it ne
         movne r2, #0
         orr r1, r1, r2, lsl #15
+        ldr r2, [r11, #U_BARF]  @ The status bar's size
+        orr r1, r1, r2, lsl #18
         adds r1, #1
         bl sb_num
         bl st_nl

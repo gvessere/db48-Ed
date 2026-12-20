@@ -67,47 +67,18 @@ fi_scr:
         bx lr
 
 @ ----------------------------------------------------------------------------
-@  fonts_need: -> r0 = the fonts the settings use (bit n: font n, from 1):
-@  the text's, the lists', the menus' (UIBIG + 1 when large)
+@  fonts_need: -> r0 = the fonts read (bit n: font n, from 1): all three,
+@  so that any can be chosen at once (SIN, Settings)
 @  fonts_size: r0 = fonts (bits) -> r0 = their room, each on 4 bytes
-@  fonts_room: -> r0 = the room for the fonts in use whatever the text's
-@  font: the SIN key goes through them all, each must fit
+@  fonts_room: -> r0 = the room set aside for them
 @ ----------------------------------------------------------------------------
 fonts_need:
-        ldr r1, [r11, #U_FONT]
-@ fonts_need_for: the same with r1 = the text's font
-fonts_need_for:
-        movs r0, #1
-        lsl r1, r0, r1
-        ldr r2, [r11, #U_LISTF]
-        lsl r2, r0, r2
-        orr r1, r1, r2
-        ldr r2, [r11, #U_UISZ]
-        cmp r2, #0
-        ite eq
-        moveq r2, #UIBIG + 1
-        movne r2, #UIBIG
-        lsl r2, r0, r2
-        orr r0, r1, r2
-        bic r0, r0, #1          @ (the first is in our code)
+        movs r0, #0b1110        @ All of them: any can be chosen at once
         bx lr
 
 fonts_room:
-        push {r4, r5, lr}
-        movs r4, #0             @ r4 = the most, r5 = the text's font
-        movs r5, #0
-frm_next:
-        mov r1, r5
-        bl fonts_need_for
-        bl fonts_size
-        cmp r0, r4
-        it hi
-        movhi r4, r0
-        adds r5, #1
-        cmp r5, #NFONTS
-        blt frm_next
-        mov r0, r4
-        pop {r4, r5, pc}
+        movs r0, #0b1110
+        b fonts_size
 
 fonts_size:
         movs r1, #0
@@ -251,6 +222,22 @@ ui_metrics:
         bl font_info
         adds r1, #2
         str r1, [r11, #U_MENUH]
+        ldr r0, [r11, #U_BARF]  @ The top bars: the Status bar setting
+        cmp r0, #1
+        it hi
+        movhi r0, #1
+        str r0, [r11, #U_TOPF]
+        bl font_info
+        adds r1, #2
+        str r1, [r11, #U_TOPH]
+        pop {r4, pc}
+
+@ top_font: the top bars' font as drawing font -> r0 = their height
+top_font:
+        push {r4, lr}
+        ldr r0, [r11, #U_TOPF]
+        bl set_font
+        ldr r0, [r11, #U_TOPH]
         pop {r4, pc}
 
 @ glyph_of: r0 = byte (ASCII) -> r0 = glyph index

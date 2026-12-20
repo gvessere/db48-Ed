@@ -50,7 +50,7 @@ def message(e):
         .decode('utf-8', 'replace')
 
 
-def wrapped(text, n=39):
+def wrapped(text, n=398 // 12):                # (the lists in 12x24)
     """Lines of text as wrap_lines breaks it (n characters a line)"""
     lines, t = 0, text.encode()
     while t:

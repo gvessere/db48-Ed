@@ -232,16 +232,16 @@ sheet([r.shots[k] for k in ('snips', 'snip1', 'snip2')], OUT + '/s19_snippets.pn
 
 # 20. Settings on the real runtime: change some, quit, they come back
 r = run(['wait:1500', S, S, K['SIGMA'], 'wait:300', 'shot:set',
-         K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], ENTER,
-         K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], ENTER,
+         K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'],
+         ENTER, K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], ENTER,
          EXIT, 'wait:300', 'shot:after', EXIT, 'wait:1000'],
         ['"s.txt" Ed', 'DEPTH', EDDATA], {'s.txt': 'nop\n'})
 # Menu rows 1 -> 3; smooth scrolling medium -> fast: the last line of
 # EdData's state is 1 + (3 | 380 ms << 2 | 45 ms << 4 | 0.9 s << 7 | pairs << 9
-# | indent << 10 | (assembly + 1) << 15) = 67240
+# | indent << 10 | (12x24 ^ 1) << 12 | (assembly + 1) << 15) = 79528
 lines = r.out.replace('\\n', '\n')
 check('settings: no error, kept in EdData', 'rror' not in r.out
-      and '67240' in lines and '\n3\n' in lines, r.out[-300:])
+      and '79528' in lines and '\n3\n' in lines, r.out[-300:])
 sheet([r.shots['set'], r.shots['after']], OUT + '/s20_settings.png')
 
 # 21. Leaving Ed refreshes DB48x's menu (Ed drew over it): the same

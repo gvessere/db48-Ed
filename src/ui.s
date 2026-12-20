@@ -26,11 +26,11 @@ pr_draw:
         movs r0, #0             @ The status bar: question, text, cursor
         movs r1, #0
         movw r2, #400
-        ldr r3, [r11, #U_UIH]
+        ldr r3, [r11, #U_TOPH]
         subs r3, #1
         movs r12, #1
         bl rect
-        bl ui_font
+        bl top_font
         movs r0, #1
         str r0, [r11, #D_INK]
         movs r0, #2
@@ -42,7 +42,7 @@ pr_draw:
         mov r7, r0
         movs r1, #0             @ cursor: a white bar
         movs r2, #2
-        ldr r3, [r11, #U_UIH]
+        ldr r3, [r11, #U_TOPH]
         subs r3, #1
         movs r12, #0
         bl rect
@@ -1963,11 +1963,11 @@ list_draw:
         sub sp, sp, #4
         bl list_metrics         @ (again each time: Settings may change it)
         bl clear_screen
-        bl ui_font
-        movs r0, #0             @ Title bar
+        bl top_font             @ Title bar (the Status bar setting)
+        movs r0, #0
         movs r1, #0
         movw r2, #400
-        ldr r3, [r11, #U_UIH]
+        ldr r3, [r11, #U_TOPH]
         subs r3, #1
         movs r12, #1
         bl rect
@@ -2039,10 +2039,20 @@ ld_tflt:
         ldr r1, =STR_PVKEYS
         bl sb_lbl
 ld_tdraw:
+        ldr r3, [r11, #D_FW]    @ (cut short of the mode on the right:
+        movw r0, #398 - 2       @ 5 characters)
+        sub r0, r0, r3, lsl #2
+        sub r0, r0, r3
+        udiv r3, r0, r3
+        addw r0, r11, #U_TMP
+        bl cstrlen
+        cmp r0, r3
+        it lo
+        movlo r3, r0
         movs r0, #2
         movs r1, #1
         addw r2, r11, #U_TMP
-        bl draw_str
+        bl draw_strn
         addw r0, r11, #U_TMP    @ abc/123 on the right
         bl mode_name
         ldr r0, [r11, #D_FW]    @ (4 characters from the right)
@@ -2054,9 +2064,11 @@ ld_tdraw:
         movs r0, #0
         str r0, [r11, #D_INK]
 @ How many rows: the catalog keeps CAT_DET lines for the description
+        bl ui_font              @ (the rows: the list's font)
         ldr r6, [r11, #U_UIH]   @ r6 = row height
         movs r7, #239
-        subs r7, r7, r6
+        ldr r0, [r11, #U_TOPH]
+        subs r7, r7, r0
         ldr r0, [r11, #U_LKIND]
         cmp r0, #0
         beq ld_det
@@ -2083,7 +2095,8 @@ ld_rows:
         addge r1, #1
         str r1, [r11, #U_LTOP]
         mov r4, r1
-        adds r5, r6, #1
+        ldr r5, [r11, #U_TOPH]  @ (below the title bar)
+        adds r5, #1
         movs r8, #0
 ld_item:
         cmp r8, r7
@@ -2894,12 +2907,13 @@ marq_tick:
         add r0, r0, r5
         str r0, [r11, #U_MARQAT]
         bl ui_font
-        ldr r6, [r11, #U_UIH]   @ The row: y = 1 + height * (1 + row)
+        ldr r6, [r11, #U_UIH]   @ The row: y = 1 + title + height * row
         ldr r0, [r11, #U_LSEL]
         ldr r1, [r11, #U_LTOP]
         sub r0, r0, r1
-        adds r0, #1
         mul r5, r0, r6
+        ldr r0, [r11, #U_TOPH]
+        add r5, r5, r0
         movs r0, #0             @ White, the text, inverted
         mov r1, r5
         movw r2, #400

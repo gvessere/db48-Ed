@@ -15,8 +15,11 @@ For any text
     mode steps through all eight. When lines are short enough the text flows
     in columns, like a newspaper: the next column carries on where the
     previous one ends.
--   0, 1 or 3 rows of menus, and a help line you can hide too. Bars and
-    menus are as big as DB48x's own (large, the default), medium or compact.
+-   0, 1 or 3 rows of menus, and a help line you can hide too. Menus are as
+    big as DB48x's own (large, the default) or medium; the status bar at the
+    top 8×16 or 10×20, the same everywhere (the text, the lists, Settings);
+    the lists (help, catalog, labels, snippets, files) have their own font,
+    12×24 by default.
 -   Find, find and replace (each match shown and asked: yes, skip, all,
     stop), go to line, Next for the word at the cursor.
 -   Selections and an Edit menu: select a line, word or all, cut, copy,
@@ -112,11 +115,8 @@ part checked against a CRC-32 checksum built into the same Ed:
 
 -   each time it opens a text, the pairs (0.6 KB, kept in memory while it
     runs; if the read comes back wrong, Ed reads it once more), then the
-    fonts the settings use (the text's, the lists', the menus'): with the
-    defaults 14×28 and 10×20, 12 KB; 12×24 stays on the disk. A font chosen
-    later is read then if it fits in the room set aside; if not, a message
-    says it will be used when the text is opened again, and the 8×16 stands
-    for it meanwhile;
+    three fonts (18 KB), so that any can be chosen at once, with the SIN key
+    or in Settings;
 -   the help screen when you open it (2.3 KB), into the free room Ed has to
     type in.
 
@@ -135,9 +135,9 @@ from the same release. A file from another release is refused (EdData.bin as
 
 Keeping these out of Ed saves their size twice: once in the variable or
 library file, once more in the copy DB48x makes to run it. While Ed runs,
-what it reads of them stays at the end of its scratch: with the default
-fonts 17 KB (0.6 KB of pairs, 4.2 KB of catalog, 12 KB of fonts), 10 KB with
-only the 10×20; when Ed isn't running, nothing.
+what it reads of them stays at the end of its scratch: with the 23 KB (0.6
+KB of pairs, 4.2 KB of catalog, 18 KB of fonts); when Ed isn't running,
+nothing.
 
 EdARM.bin
 
@@ -231,8 +231,8 @@ once: you see the screen blink. Files are the better choice for big sources,
 and they are on the flash disk if anything goes wrong.
 
 Memory: a file is read, saved and assembled in place, in Ed's buffer
-(ReadFile, WriteFile, Assemble), so it needs about its size plus Ed (32 KB
-for the running code, 17 KB of fonts and catalog, room to type and undo) and
+(ReadFile, WriteFile, Assemble), so it needs about its size plus Ed (33 KB
+for the running code, 23 KB of fonts and catalog, room to type and undo) and
 what ASM needs to build it. The tests open, build and save a 145 KB file on
 a simulated calculator with 335 KB of RPL memory. A variable is read without
 a copy too, but storing it on the way out needs a second copy of the text.
@@ -328,11 +328,13 @@ With SHIFT: ◀ ▶ (or 7 / 3) file start / end, 8 / 2 page up / down, ← delet
 forward, √x find and replace, ⚙ snippets, ÷ line numbers, × build as you
 type on/off, − help line on/off, X⇆Y duplicate line, ×10ⁿ comment /
 uncomment, TAN help screen. SHIFT SHIFT ⚙: settings. SHIFT SHIFT SIN: menu
-and bar size, two sizes (kept in EdState):
+size, two sizes (kept in EdState):
 
--   large (the default): menus 10×20 like DB48x's own, status bar, help line
-    and lists 8×16;
--   medium: menus and bars 8×16.
+-   large (the default): menus 10×20 like DB48x's own;
+-   medium: menus 8×16.
+
+The status bar at the top has its own size in Settings (8×16, the default,
+or 10×20), for the text and every list; the help line is 8×16.
 
 SHIFT SHIFT COS: heavier text: every character one pixel bolder, at all
 sizes (text, bars and menus), or back (kept in EdState).
@@ -514,7 +516,8 @@ before; EXIT goes back to the text. EdState keeps them.
   Language            text, ARM assembly, C, Rust, RPL: found for each text, see Languages (kept in EdState for the text being edited)
   Text font           four sizes: 8 x 16, 10 x 20, 12 x 24, 14 x 28 (SIN steps through them and their heavier forms). In the two big ones, lines sit one pixel closer when that fits one more line: five lines of 14 x 28 with three menu rows
   List font           the help screen, catalog, labels, settings, snippets and Open list: 8 x 16, 10 x 20, 12 x 24, 14 x 28
-  Menu and bar size   large, medium (as SHIFT SHIFT SIN)
+  Status bar          the bar at the top, in the text and every list: 8 x 16, 10 x 20
+  Menu size           large, medium (as SHIFT SHIFT SIN)
   Heavier text        off, on (as SHIFT SHIFT COS)
   Menu rows           1, 3, none (as TAN)
   Column width        32, 40, 48, 64 characters, whole screen, 16, 8 (as −)

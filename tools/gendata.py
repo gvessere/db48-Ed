@@ -236,7 +236,7 @@ KM_V1 = {18: 'top', 23: 'bottom', 20: 'pgup', 30: 'pgdn', 19: 'top',
 KM_V2 = {12: 'help', 33: 'quit', 10: 'uifont', 11: 'heavy', 1: 'settings'}
 
 # Settings (SHIFT SHIFT F2): (label, field, [(value, name)], hook). The
-# field holds the value; hook 1 recomputes the menu and bar metrics, 2
+# field holds the value; hook 1 recomputes the menus' and bars' metrics, 2
 # hides the busy icon.
 # Their order is the list's. tools/build.py's defaults are in head.s.
 OFFON = [(0, 'off'), (1, 'on')]
@@ -270,7 +270,8 @@ def settings(fonts):
          [(i, f'{w} x {cell}') for i, (w, cell, _, _) in enumerate(fonts)], 0),
         ('List font', 'U_LISTF',
          [(i, f'{w} x {cell}') for i, (w, cell, _, _) in enumerate(fonts)], 0),
-        ('Menu and bar size', 'U_UISZ', [(0, 'large'), (1, 'medium')], 1),
+        ('Status bar', 'U_BARF', [(0, '8 x 16'), (1, '10 x 20')], 1),
+        ('Menu size', 'U_UISZ', [(0, 'large'), (1, 'medium')], 1),
         ('Heavier text', 'U_HEAVY', OFFON, 0),
         ('Menu rows', 'U_MENUS', [(1, '1'), (3, '3'), (0, 'none')], 0),
         ('Column width', 'U_COLW',

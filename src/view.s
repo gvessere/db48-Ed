@@ -28,9 +28,10 @@ layout:
         str r0, [r11, #L_FW]
         str r1, [r11, #L_FH]
         mov r4, r0              @ r4 = font width
-        ldr r3, [r11, #U_UIH]
-        adds r0, r3, #1
+        ldr r0, [r11, #U_TOPH]  @ (below the status bar)
+        adds r0, #1
         str r0, [r11, #L_Y0]
+        ldr r3, [r11, #U_UIH]   @ (r3: the help line's height)
         ldr r1, [r11, #U_MENUS]
         ldr r2, [r11, #U_MENUH]
         mul r1, r1, r2
@@ -1242,11 +1243,11 @@ draw_status:
         movs r0, #0
         movs r1, #0
         movw r2, #400
-        ldr r3, [r11, #U_UIH]
+        ldr r3, [r11, #U_TOPH]
         subs r3, #1
         movs r12, #1
         bl rect
-        bl ui_font
+        bl top_font
         movs r0, #1
         str r0, [r11, #D_INK]
         addw r4, r11, #U_TMP
@@ -1496,11 +1497,11 @@ dh_hidden:                      @ No help line: a message goes over the
         movs r0, #0
         movs r1, #0
         movw r2, #400
-        ldr r3, [r11, #U_UIH]
+        ldr r3, [r11, #U_TOPH]
         subs r3, #1
         movs r12, #1
         bl rect
-        bl ui_font
+        bl top_font
         movs r0, #1
         str r0, [r11, #D_INK]
         movs r0, #2

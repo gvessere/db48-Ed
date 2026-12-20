@@ -16,8 +16,9 @@ U_SMOOTH, U_REPD, U_REPR, U_BDLY, U_PAIR, U_INDENT = \
 U_DTOPLN = 1284
 SETTINGS = [K['SHIFT'], K['SHIFT'], K['SIGMA']]
 # Rows of the Settings list
-LANG, FONT, LISTF, UISZ, HEAVY, MENUS, COLW, LNUM, HELPL, SMOOTH, REPD, \
-    REPR, AUTOB, BDLY, PAIR, INDENT, NOBUSY, SLSHOW = range(18)
+LANG, FONT, LISTF, BARF, UISZ, HEAVY, MENUS, COLW, LNUM, HELPL, SMOOTH, \
+    REPD, REPR, AUTOB, BDLY, PAIR, INDENT, NOBUSY, SLSHOW = range(19)
+U_BARF, U_TOPH, L_Y0 = 1920, 1928, 196
 fails = []
 
 
@@ -44,7 +45,7 @@ check('defaults', [e.word(a) for a in (U_SMOOTH, U_REPD, U_REPR, U_BDLY,
                                          U_PAIR, U_INDENT)]
       == [2, 1, 2, 1, 1, 1])
 e.run(SETTINGS)
-check('settings open', e.word(U_LKIND) == 5 and e.word(U_LN) == 18,
+check('settings open', e.word(U_LKIND) == 5 and e.word(U_LN) == 19,
       (e.word(U_LKIND), e.word(U_LN)))
 e.run([K['DOWN']])                  # (the first row: Language)
 font = e.word(U_FONT)
@@ -56,12 +57,17 @@ check('4: back, round to the last', e.word(U_FONT) == (font - 1) % 4)
 e.run([K['K6']])
 check('6: next', e.word(U_FONT) == font)
 e.run([K['DOWN']])
-check('list font: 10 x 20 by default, used by the list',
-      e.word(U_LISTF) == 1 and e.word(U_UIH) == 22, e.word(U_UIH))
-e.run([K['K4']])
+check('list font: 12 x 24 by default, used by the list',
+      e.word(U_LISTF) == 2 and e.word(U_UIH) == 26, e.word(U_UIH))
+e.run([K['K4'], K['K4']])
 check('list font: 8 x 16 at once', e.word(U_LISTF) == 0 and e.word(U_UIH) == 18,
       e.word(U_UIH))
-e.run([K['K6']])
+e.run([K['K6'], K['K6']])
+e.run([K['DOWN'], K['ENTER']])
+check('status bar: 10 x 20, the list\'s title too', e.word(U_BARF) == 1
+      and e.word(U_TOPH) == 22, (e.word(U_BARF), e.word(U_TOPH)))
+e.run([K['ENTER']])
+check('status bar: back to 8 x 16', e.word(U_TOPH) == 18)
 e.run([K['DOWN'], K['ADD']])
 check('menu and bar size: medium, menus changed',
       e.word(U_UISZ) == 1 and e.word(U_MENUH) < 22, e.word(U_MENUH))
@@ -75,6 +81,14 @@ e.run([K['EXIT']])
 check('EXIT: back in the text', e.text() == 'x\n' and e.word(U_LKIND) == 5)
 check('EXIT: the bars in their own font again', e.word(U_UIH) == 18,
       e.word(U_UIH))
+setting(e, BARF, [K['ENTER']])
+check('status bar 10 x 20: the text below it', e.word(U_TOPH) == 22
+      and e.word(L_Y0) == 23, (e.word(U_TOPH), e.word(L_Y0)))
+e.run([K['EXIT']], idle_ms=2000)
+e2 = Ed(files=e.files, rvars=e.rvars, stack=[b'a.txt'])
+e2.start()
+check('status bar: kept in EdData', e2.word(U_BARF) == 1
+      and e2.word(U_TOPH) == 22)
 
 # Pairing and indenting off
 e = fresh(b'')
