@@ -158,33 +158,31 @@ e.run([K['ENTER']])
 e.type('a')
 check('a font damaged: still edits', e.text() == 'a' + SRC.decode())
 
-# Another text font in Settings: read at once when it fits in the room
-# set aside (that of the fonts in use at start); else a message, the 8x16
-# meanwhile, and it is there at the next start (EdData keeps it)
+# The room set aside for fonts fits any text font (the SIN key goes
+# through them all, each in turn); another list font that doesn't fit
+# gets a message, the 8x16 meanwhile, and is there at the next start
+# (EdData keeps it)
 SETTINGS = [K['SHIFT'], K['SHIFT'], K['SIGMA']]
-FONT_NEXT = SETTINGS + [K['DOWN'], K['ENTER'], K['EXIT']]  # Text font +1
+LIST_NEXT = SETTINGS + [K['DOWN'], K['DOWN'], K['ENTER'], K['EXIT']]
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.start()
-e.run(FONT_NEXT + FONT_NEXT)                    # 14x28 -> 8x16 -> 10x20
-check('font: 10x20, read', e.word(L_FW) == 10 and e.word(U_FMASK) == 0b10,
-      (e.word(L_FW), e.word(U_FMASK)))
-e.run(FONT_NEXT)                                # 12x24: fits (10x20 + 14x28)
-check('font: 12x24, fits the room, read', e.word(L_FW) == 12
-      and e.word(U_FMASK) == 0b110, (e.word(L_FW), e.word(U_FMASK)))
-e.run(FONT_NEXT + FONT_NEXT + FONT_NEXT)        # 14x28, 8x16, 10x20
+check('fonts: room for 10x20 and the biggest text font',
+      e.word(U_FRES) == ((F[1] + 3) & ~3) + ((F[3] + 3) & ~3), e.word(U_FRES))
+seen = []
+for k in range(8):                              # 14b, 8, 8b, 10, 10b, 12...
+    e.run([K['SIN']])
+    seen.append(e.word(L_FW))
+check('SIN: every text font, in order', seen == [14, 8, 8, 10, 10, 12, 12, 14],
+      seen)
+check('SIN: no message', e.word(U_MSG) == 0, message(e))
+e.run(LIST_NEXT)                                # lists 12x24: no room
+check('list font 12x24, no room: said', b'No room for this font'
+      in message(e), message(e))
 e.run([K['EXIT']], idle_ms=2000)
 e2 = Ed(files=e.files, rvars=e.rvars, stack=[b'a.txt'])
 e2.start()
-check('next start: room for 10x20 only', e2.word(L_FW) == 10
-      and e2.word(U_FRES) == (F[1] + 3) & ~3, (e2.word(L_FW), e2.word(U_FRES)))
-e2.run(FONT_NEXT)                               # 12x24: no room
-check('font: 12x24, no room: said, 8x16 meanwhile', e2.word(L_FW) == 8
-      and b'No room for this font' in message(e2), (e2.word(L_FW),
-                                                    message(e2)))
-e2.run([K['EXIT']], idle_ms=2000)
-e3 = Ed(files=e2.files, rvars=e2.rvars, stack=[b'a.txt'])
-e3.start()
-check('next start: 12x24', e3.word(L_FW) == 12, e3.word(L_FW))
+check('next start: room for it', e2.word(U_MSG) == 0
+      and e2.word(U_FMASK) == 0b1110, (e2.word(U_FMASK), message(e2)))
 
 # The help: read from the file when it opens, not before; damaged, none
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])

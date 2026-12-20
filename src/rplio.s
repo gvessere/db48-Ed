@@ -587,10 +587,10 @@ ot_free:
         subs r5, r5, r0
         movw r0, #S_UNDO
         subs r5, r5, r0
-        bl fonts_need           @ At the scratch's end: EdData.bin's and
-        bl fonts_size           @ EdARM.bin's first parts, then the fonts
-        str r0, [r11, #U_FRES]  @ the settings use (the others are read
-        movw r1, #D_RES + X_RES @ only if they fit: fonts_sync)
+        bl fonts_room           @ At the scratch's end: EdData.bin's and
+                                @ EdARM.bin's first parts, then the fonts
+        str r0, [r11, #U_FRES]  @ in use, whatever the text's (others are
+        movw r1, #D_RES + X_RES @ read only if they fit: fonts_sync)
         add r0, r0, r1
         subs r5, r5, r0
         subs r5, r5, r4         @ r5 = room after the text

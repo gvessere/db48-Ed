@@ -70,10 +70,14 @@ fi_scr:
 @  fonts_need: -> r0 = the fonts the settings use (bit n: font n, from 1):
 @  the text's, the lists', the menus' (UIBIG + 1 when large)
 @  fonts_size: r0 = fonts (bits) -> r0 = their room, each on 4 bytes
+@  fonts_room: -> r0 = the room for the fonts in use whatever the text's
+@  font: the SIN key goes through them all, each must fit
 @ ----------------------------------------------------------------------------
 fonts_need:
-        movs r0, #1
         ldr r1, [r11, #U_FONT]
+@ fonts_need_for: the same with r1 = the text's font
+fonts_need_for:
+        movs r0, #1
         lsl r1, r0, r1
         ldr r2, [r11, #U_LISTF]
         lsl r2, r0, r2
@@ -87,6 +91,23 @@ fonts_need:
         orr r0, r1, r2
         bic r0, r0, #1          @ (the first is in our code)
         bx lr
+
+fonts_room:
+        push {r4, r5, lr}
+        movs r4, #0             @ r4 = the most, r5 = the text's font
+        movs r5, #0
+frm_next:
+        mov r1, r5
+        bl fonts_need_for
+        bl fonts_size
+        cmp r0, r4
+        it hi
+        movhi r4, r0
+        adds r5, #1
+        cmp r5, #NFONTS
+        blt frm_next
+        mov r0, r4
+        pop {r4, r5, pc}
 
 fonts_size:
         movs r1, #0
