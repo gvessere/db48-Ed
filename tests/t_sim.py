@@ -3,6 +3,32 @@ import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from simrun import DATA_BIN  # noqa: E402
 from simrun import *
+import re
+import simrun
+
+# EdData (a data object) printed as its text form, decoded back into what
+# 'EdClip' RCL 'EdState' RCL printed before: the clipboard (if any), then
+# the state text
+EDDATA = "'EdData' RCL ToStr"
+
+
+def decode_eddata(out):
+    m = re.search(r'"Data ""[^"]*""(?: ([0-9A-F]*))?"', out)
+    if not m:
+        return out
+    b = bytes.fromhex(m.group(1) or '')
+    n = int.from_bytes(b[:4], 'little') if len(b) >= 4 else 0
+    state, clip = b[4:4 + n].decode(), b[4 + n:].decode()
+    text = (f'"{clip}"\n' if clip else '') + f'"{state}"'
+    return out[:m.start()] + text + out[m.end():]
+
+
+def run(*args, **kw):
+    r = simrun.run(*args, **kw)
+    r.out = decode_eddata(r.out)
+    return r
+
+
 SAMPLE = open(os.path.join(os.path.dirname(__file__), 'sample.txt')).read()
 OUT = os.path.join(os.path.dirname(__file__), 'out')
 os.makedirs(OUT, exist_ok=True)
@@ -38,9 +64,9 @@ r = run(['wait:200', 'shot:prompt'] + keys_for_text('prog.txt')[0:] + [ENTER, 'w
 check('prompt: no error', 'rror' not in r.out, r.out + r.err)
 sheet([r.shots['prompt'], r.shots['opened']], OUT + '/s4_prompt.png')
 
-# 5. Two runs: EdState brings back the file and the cursor
+# 5. Two runs: EdData brings back the file and the cursor
 r = run(['wait:100'] + [K['K2']] * 5 + [EXIT, 'wait:100', 'shot:again', EXIT],
-        ['"prog.txt" Ed', 'Ed', 'DEPTH', "'EdState' RCL"], {'prog.txt': SAMPLE})
+        ['"prog.txt" Ed', 'Ed', 'DEPTH', EDDATA], {'prog.txt': SAMPLE})
 check('state: no error', 'rror' not in r.out, r.out + r.err)
 check('state: kept', 'prog.txt' in r.out, r.out)
 r.shots['again'].save(OUT + '/s5_again.png')
@@ -178,7 +204,7 @@ cases = {
 }
 for name, (keys, want) in cases.items():
     r = run(['wait:1500'] + keys + ['wait:1500', EXIT, 'wait:1500'],
-            setup + ['"a.txt" Ed', 'DEPTH', "'EdState' RCL"], files)
+            setup + ['"a.txt" Ed', 'DEPTH', EDDATA], files)
     out = r.out.strip().split('\n')
     check(f'open {name}: {want}, stack clean',
           out[:1] == ['0'] and '"' + want + '\n' in r.out, r.out[-200:])
@@ -209,12 +235,12 @@ r = run(['wait:1500', S, S, K['SIGMA'], 'wait:300', 'shot:set',
          K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], ENTER,
          K['DOWN'], K['DOWN'], K['DOWN'], K['DOWN'], ENTER,
          EXIT, 'wait:300', 'shot:after', EXIT, 'wait:1000'],
-        ['"s.txt" Ed', 'DEPTH', "'EdState' RCL"], {'s.txt': 'nop\n'})
+        ['"s.txt" Ed', 'DEPTH', EDDATA], {'s.txt': 'nop\n'})
 # Menu rows 1 -> 3; smooth scrolling medium -> fast: the last line of
-# EdState is 1 + (3 | 380 ms << 2 | 45 ms << 4 | 0.9 s << 7 | pairs << 9
+# EdData's state is 1 + (3 | 380 ms << 2 | 45 ms << 4 | 0.9 s << 7 | pairs << 9
 # | indent << 10 | (assembly + 1) << 15) = 67240
 lines = r.out.replace('\\n', '\n')
-check('settings: no error, kept in EdState', 'rror' not in r.out
+check('settings: no error, kept in EdData', 'rror' not in r.out
       and '67240' in lines and '\n3\n' in lines, r.out[-300:])
 sheet([r.shots['set'], r.shots['after']], OUT + '/s20_settings.png')
 
@@ -226,15 +252,15 @@ for pre, want in ((['MathMenu'], 'MathMenu'), ([], '0')):
     check(f'menu refreshed on exit ({want})',
           r.out.strip().split('\n')[-2:] == [want, '1'], r.out[-200:])
 
-# 22. Started with no name and no EdState: Untitled, and Ed's Open list
+# 22. Started with no name and no EdData: Untitled, and Ed's Open list
 # at once. Its first entry, the file screen: a new file named there.
 r = run(['select:first', 'wait:1500', ENTER, 'wait:500', K['STO'],
-         'wait:500', EXIT, 'wait:1000'], ['Ed', 'DEPTH', "'EdState' RCL"], {})
+         'wait:500', EXIT, 'wait:1000'], ['Ed', 'DEPTH', EDDATA], {})
 check('first start: the Open list, then a new file', 'first.txt' in r.files
       and '"first.txt\n' in r.out, (sorted(r.files), r.out[-200:]))
 # EXIT on that list: Untitled, with Open (VAR) at hand
 r = run(['wait:1500', EXIT, 'wait:300', 'select:b.txt', K['RCL'],
-         'wait:300', ENTER, 'wait:500', EXIT, 'wait:1000'], ['Ed', 'DEPTH', "'EdState' RCL"],
+         'wait:300', ENTER, 'wait:500', EXIT, 'wait:1000'], ['Ed', 'DEPTH', EDDATA],
         {'b.txt': 'nop\n'})
 check('first start, EXIT: Untitled, then Open works',
       r.out.startswith('0\n0\n"b.txt\n') and '\nUntitled\n' in r.out,
@@ -253,24 +279,23 @@ for name, data in (('missing', None),
           and r.files.get('d.txt') == 'nop\n', r.out[-200:])
     sheet([r.shots[name]], OUT + f'/s23_data_{name}.png')
 
-# 24. The clipboard is kept in EdClip: copied in one run (a whole line),
+# 24. The clipboard is kept in EdData: copied in one run (a whole line),
 # pasted in the next, on another file, as a line
 r = run(['wait:1500', 14, 'wait:300', EXIT, 'wait:1500', 16, 'wait:300',
          K['STO'], 'wait:500', EXIT, 'wait:1000'],
-        ['"a.txt" Ed', '"b.txt" Ed', 'DEPTH', "'EdClip' RCL",
-         "'EdState' RCL"], {'a.txt': 'line one\nline two\n', 'b.txt': 'x\n'})
+        ['"a.txt" Ed', '"b.txt" Ed', 'DEPTH', EDDATA], {'a.txt': 'line one\nline two\n', 'b.txt': 'x\n'})
 st = [l for l in r.out.strip().split('\n') if l.strip('"').isdigit()]
-flags = int(st[-1]) - 1 if st else 0     # EdState's last number
+flags = int(st[-1]) - 1 if st else 0     # the state's last number
 check('clipboard kept between runs: pasted as a line', r.files.get('b.txt')
       == 'line one\nx\n' and '"line one\n' in r.out.replace('\\n', '\n')
       and flags >> 14 & 1, (r.files.get('b.txt'), r.out[-300:]))
 
 # 25. Languages on the real runtime: a variable holding assembly, one
-# holding plain text; EdState keeps the language + 1 in bits 15-17
+# holding plain text; EdData keeps the language + 1 in bits 15-17
 for var, text, want in (('MyCode', 'start:\n  movs r0, #1\n  bx lr\n', 1),
                         ('Notes', 'buy milk\n', 0)):
     r = run(['wait:1500', EXIT, 'wait:1000'],
-            [f'"{text}" \'{var}\' STO', f'"{var}" Ed', "'EdState' RCL"], {})
+            [f'"{text}" \'{var}\' STO', f'"{var}" Ed', EDDATA], {})
     st = [l for l in r.out.strip().split('\n') if l.strip('"').isdigit()]
     got = ((int(st[-1]) - 1) >> 15) - 1 if st else None
     check(f'language of {var}: {want}', got == want, r.out[-200:])
@@ -296,15 +321,15 @@ check('a program with an error: not stored, Ed says so',
 sheet([r.shots['pgmerr']], OUT + '/s26_pgmerr.png')
 
 # 27. A file too big to open, chosen from inside Ed: the message, a key,
-# Ed stops; EdState names the text before it, so Ed starts again on that
+# Ed stops; EdData names the text before it, so Ed starts again on that
 # one (and not on the big one, which would stop it at every start)
 huge = 'nop\n' * (300 * 1024 // 4)
 r = run(['wait:1500', 'select:huge.txt', K['RCL'], 'wait:300', ENTER,
          'wait:3000', 'shot:toobig', ENTER, 'wait:2000', 'shot:again', EXIT,
          'wait:1500'],
-        ['"a.txt" Ed', 'Ed', 'DEPTH', "'EdState' RCL"],
+        ['"a.txt" Ed', 'Ed', 'DEPTH', EDDATA],
         {'a.txt': 'line one\n', 'huge.txt': huge}, memory=300)
-check('too big to open: EdState back on the previous text, Ed starts on it',
+check('too big to open: EdData back on the previous text, Ed starts on it',
       '"a.txt\n' in r.out and 'rror' not in r.out, r.out[-300:])
 sheet([r.shots[k] for k in ('toobig', 'again') if k in r.shots],
       OUT + '/s27_toobig.png')
