@@ -831,7 +831,7 @@ lb_run:
         pop {r4, pc}
 
 @ cmd_settings: the settings, each with its value: ENTER, 6 or + the
-@ next value, 4 or - the one before, EXIT done (kept in EdState)
+@ next value, 4 or - the one before, EXIT done (kept in EdData)
 cmd_settings:
         push {r4, lr}
         movs r0, #0

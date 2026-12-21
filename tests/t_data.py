@@ -160,7 +160,7 @@ check('a font damaged: still edits', e.text() == 'a' + SRC.decode())
 
 # Another text font in Settings: read at once when it fits in the room
 # set aside (that of the fonts in use at start); else a message, the 8x16
-# meanwhile, and it is there at the next start (EdState keeps it)
+# meanwhile, and it is there at the next start (EdData keeps it)
 SETTINGS = [K['SHIFT'], K['SHIFT'], K['SIGMA']]
 FONT_NEXT = SETTINGS + [K['DOWN'], K['ENTER'], K['EXIT']]  # Text font +1
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Settings (SHIFT SHIFT ⚙, SHIFT SHIFT F2): values change in place,
-take effect, and come back from EdState; smooth scrolling slides the
+take effect, and come back from EdData; smooth scrolling slides the
 text in pixel steps, and jumps when keys are waiting."""
 import os
 import sys
@@ -105,25 +105,25 @@ check('held 0.5 s: repeats after 250 ms, not after 700',
       one == src.index(b'line 1') and e.cursor() > src.index(b'line 3'),
       (one, e.cursor()))
 
-# EdState keeps them
+# EdData keeps them
 e = fresh()
 setting(e, SMOOTH, [K['K4']])                   # slow
 setting(e, REPR, [K['K6'], K['K6']])            # 100 ms
 setting(e, BDLY, [K['ENTER'], K['ENTER']])      # 3 s
 setting(e, PAIR, [K['ENTER']])                  # off
 e.run([K['EXIT']], idle_ms=2000)
-st = e.rvars.get('EdState')
+st = e.state()
 e2 = Ed(files=e.files, rvars=e.rvars, stack=[b''])
 e2.start()
-check('EdState brings them back',
+check('EdData brings them back',
       [e2.word(a) for a in (U_SMOOTH, U_REPR, U_BDLY, U_PAIR, U_INDENT)]
       == [1, 4, 3, 0, 1], (st, [e2.word(a) for a in (U_SMOOTH, U_REPR,
                                                       U_BDLY, U_PAIR)]))
-old = st.decode().rsplit('\n', 2)[0] + '\n' if isinstance(st, bytes) else None
-e3 = Ed(files=e.files, rvars=dict(e.rvars, EdState=old.encode()),
+old = st.rsplit('\n', 2)[0] + '\n' if st else None
+e3 = Ed(files=e.files, rvars=dict(e.rvars, EdData=ed_data(old)),
         stack=[b''])
 e3.start()
-check('an older EdState: the defaults',
+check('an older state text: the defaults',
       [e3.word(a) for a in (U_SMOOTH, U_REPR, U_PAIR)] == [2, 2, 1])
 
 # Smooth scrolling: a column's move slides in pixel steps; the screen it
@@ -227,7 +227,7 @@ for cols, name in ((0, 'two columns'), (4, 'one column')):
              if pitch < 400 else 0) == fh)
 
 # Hide busy icon: on by default, 1 FREEZE evaluated at the start (DB48x
-# then leaves its header, where the busy icon goes, alone); kept in EdState
+# then leaves its header, where the busy icon goes, alone); kept in EdData
 e = fresh()
 check('hide busy icon: on, FREEZE at the start', e.word(1744) == 1
       and any('1 FREEZE' in str(x) for x in e.rlog), e.rlog[:6])

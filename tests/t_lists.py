@@ -310,10 +310,10 @@ e.picks = ['']
 e.run([K['VAR'], K['ENTER']])
 check('EXIT on the file screen: the Open list', e.word(U_LKIND) == 3)
 e.run([K['EXIT']])
-e = Ed(files={'a.txt': b'x\n'}, stack=[b'a.txt'], api=3)
+e = Ed(files={'a.txt': b'x\n'}, stack=[b'a.txt'], api=4)
 e.start()
-check('API 3: Ed stops, saying what it needs', e.word(276) != 0
-      and b'native API 4' in bytes(e.mu.mem_read(e.r11() + 1056, 64)))
+check('API 4: Ed stops, saying what it needs', e.word(276) != 0
+      and b'native API 5' in bytes(e.mu.mem_read(e.r11() + 1056, 64)))
 
 print('FAILED:', ' '.join(fails) if fails else 'none')
 sys.exit(1 if fails else 0)

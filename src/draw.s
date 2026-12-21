@@ -109,7 +109,7 @@ fonts_size:
 @  fonts_sync: the fonts the settings use read into their room, if they
 @  are not there yet (each checked: its CRC). If they don't fit in the room
 @  set aside when the text was opened, a message: they will be used when
-@  it is opened again (EdState keeps the settings); meanwhile the first
+@  it is opened again (EdData keeps the settings); meanwhile the first
 @  font stands for the others.
 @    r4 fonts   r5 font   r6 where next   r7 room
 @ ----------------------------------------------------------------------------

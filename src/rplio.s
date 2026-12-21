@@ -1,12 +1,12 @@
 @ ============================================================================
-@  Talking to DB48x: the name, EdState, the scratch memory, loading,
+@  Talking to DB48x: the name, EdData, the scratch memory, loading,
 @  saving, building and leaving
 @ ============================================================================
 
 @ ----------------------------------------------------------------------------
 @  Calling the native API. Each call that can allocate RPL memory is
 @  followed by relocate, since a garbage collection may have moved the
-@  scratch text.
+@  scratch.
 @ ----------------------------------------------------------------------------
 @ eval_src: r0 = zero-terminated RPL source -> r0 = 0 if no error
 eval_src:
@@ -90,7 +90,7 @@ csl_loop:
         bx lr
 
 @ ----------------------------------------------------------------------------
-@  The scratch text
+@  The scratch (a data object: DataBytes gives its address)
 @  Its first 16 bytes are a signature: SIG0, r11, U_BASE, SIG1 ^ r11.
 @  None of it is a constant of the program, so only the scratch has it.
 @ ----------------------------------------------------------------------------
@@ -193,14 +193,14 @@ abort_msg:
         pop {r4, pc}
 
 @ ot_abort: r0 = label of the message: the text could not be opened. Stop
-@ with it, and leave EdState naming the previous text (see fail_state):
+@ with it, and leave EdData naming the previous text (see fail_state):
 @ else the next start would try this one again, and stop again
 ot_abort:
         movs r1, #1
         str r1, [r11, #U_OFAIL]
         b abort_msg
 
-@ fail_state: after ot_abort, push the EdState that opens the previous
+@ fail_state: after ot_abort, push the EdData that opens the previous
 @ text next time (none: the Open list) -> U_EXIT 5 if it could be pushed
 fail_state:
         push {r4, lr}
@@ -217,11 +217,8 @@ fail_state:
         movs r0, #1             @ (from its top, its language found again)
         str r0, [r11, #U_OPENED]
         bl state_text
-        addw r0, r11, #U_TMP
-        bl cstrlen
-        mov r1, r0
-        addw r0, r11, #U_TMP
-        bl push_text
+        movs r0, #1             @ (the clipboard of last time, as it was)
+        bl data_push
         cmp r0, #0
         bne fs_done
         movs r0, #5
@@ -230,7 +227,7 @@ fs_done:
         pop {r4, pc}
 
 @ ----------------------------------------------------------------------------
-@  read_args: the name at level 1 (if it is a text) and EdState
+@  read_args: the name at level 1 (if it is a text) and EdData
 @ ----------------------------------------------------------------------------
 read_args:
         push {r4-r6, lr}
@@ -258,22 +255,33 @@ read_args:
         movs r2, #0
         strb r2, [r0, r1]
 ra_state:
-        ldr r0, =SRC_STATE      @ EdState, as a text ("" if none)
-        bl eval_lbl
-        cmp r0, #0
-        bne ra_done
-        addw r0, r11, #U_TMP
-        movw r1, #TMPN - 1
-        bl pop_text
-        cmp r0, #0
-        bne ra_done
+        ldr r0, [r9]            @ No data objects before API 5 (Ed stops
+        cmp r0, #5              @ then: see start)
+        blt ra_done
+        bl data_get             @ EdData: r0 = its bytes, r1 = how many
+        cmp r1, #0
+        blt ra_done
+        cmp r1, #4
+        blt ra_drop
+        ldr r2, [r0]            @ The state text's length (at most what
+        subs r1, #4             @ follows, and what U_TMP holds)
+        cmp r2, r1
+        it hi
+        movhi r2, r1
         movw r12, #TMPN - 1
-        cmp r1, r12
+        cmp r2, r12
         it gt
-        movgt r1, r12
+        movgt r2, r12
+        mov r6, r2
+        adds r1, r0, #4
+        addw r0, r11, #U_TMP
+        bl memcopy
         addw r4, r11, #U_TMP
         movs r0, #0
-        strb r0, [r4, r1]
+        strb r0, [r4, r6]
+        ldr r0, =SRC_DROP       @ (the data object)
+        bl eval_lbl
+        mov r1, r6
         cmp r1, #0
         beq ra_done
 @ name, cursor, top, font, menus, column width, flags, previous name
@@ -312,6 +320,9 @@ ra_cursor:
         bl ra_options
         mov r1, r5              @ and the previous name of last time
         bl get_line
+ra_drop:
+        ldr r0, =SRC_DROP       @ (the data object)
+        bl eval_lbl
 ra_done:
         pop {r4-r6, pc}
 
@@ -455,7 +466,7 @@ se_no:
         bx lr
 
 @ ----------------------------------------------------------------------------
-@  open_text: load the file or variable U_NAME into a new scratch text
+@  open_text: load the file or variable U_NAME into a new scratch
 @    r4 its length   r5 free memory, then the scratch size
 @ ----------------------------------------------------------------------------
 open_text:
@@ -483,7 +494,7 @@ ot_named:
         cmp r0, #0
         beq ot_cmdname
 ot_file:
-        ldr r0, [r11, #U_GS]    @ (the cursor from EdState, kept in
+        ldr r0, [r11, #U_GS]    @ (the cursor from EdData, kept in
         str r0, [r11, #U_CX]    @ U_CX for now)
         movs r0, #0
         str r0, [r11, #U_GS]
@@ -631,14 +642,17 @@ ot_size:
         add r5, r5, r0
         ldr r0, [r11, #U_FRES]
         add r5, r5, r0
-        ldr r0, [r11, #U_BASE]  @ Push it, copied from our own code
-        mov r1, r5              @ (RAM: memory after it is at least that
-        rpl PushText            @ big), to find it by its first bytes
+        mov r0, r5              @ A data object (a runtime buffer, never
+        rpl NewData             @ stored), whose bytes DataBytes gives
         cmp r0, #0
         bne ot_nomem
-        bl find_scratch
+        movs r0, #1
+        addw r1, r11, #U_INT
+        addw r2, r11, #U_TLEN
+        rpl DataBytes
         cmp r0, #0
-        beq ot_lost
+        bne ot_lost
+        ldr r0, [r11, #U_INT]
         str r0, [r11, #U_SCR]
         str r5, [r11, #U_SCRN]
         bl sign
@@ -1033,44 +1047,8 @@ nt_end:
 nt_done:
         pop {r4-r7, pc}
 
-@ find_scratch: -> r0 = the scratch just pushed (found by our code's
-@ first 16 bytes, after our code), 0 if not found. Its length + 64K is
-@ as far as it can be: only the text loaded and a little garbage are
-@ between.
-find_scratch:
-        push {r4-r8, lr}
-        ldr r12, [r11, #U_BASE]
-        ldm r12, {r1, r2, r3, r8}
-        ldr r12, [r11, #U_BASE]
-        ldr r0, =CODE_END
-        add r12, r12, r0
-        add lr, r12, r4
-        add lr, lr, #0x10000
-fs_scan:
-        ldr r0, [r12]
-        cmp r0, r1
-        bne fs_next
-        ldr r0, [r12, #4]
-        cmp r0, r2
-        bne fs_next
-        ldr r0, [r12, #8]
-        cmp r0, r3
-        bne fs_next
-        ldr r0, [r12, #12]
-        cmp r0, r8
-        beq fs_found
-fs_next:
-        add r12, r12, #1
-        cmp r12, lr
-        blo fs_scan
-        movs r0, #0
-        pop {r4-r8, pc}
-fs_found:
-        mov r0, r12
-        pop {r4-r8, pc}
-
 @ ----------------------------------------------------------------------------
-@  lang_find: U_LANG for the text loaded. Kept in EdState for the same
+@  lang_find: U_LANG for the text loaded. Kept in EdData for the same
 @  text (U_LANGST); else a second extension in a file name (x.s.txt,
 @  x.asm.txt: assembly; x.c.txt, x.h.txt: C; x.rs.txt: Rust); else
 @  assembly for RPL, or when lines of the first 40 start with an
@@ -1876,14 +1854,12 @@ qu_stay:
 
 @ ----------------------------------------------------------------------------
 @  Leaving
-@  prepare_exit pushes what the exit command stores: EdState (and the
+@  prepare_exit pushes what the exit command stores: EdData (and the
 @  text of a variable that changed). If memory is short we stay.
 @  -> r0 = 1 to leave, 0 to stay
 @ ----------------------------------------------------------------------------
 prepare_exit:
         push {r4, lr}
-        movs r0, #0
-        str r0, [r11, #U_CLIPST]
         ldr r0, [r11, #U_EXIT]
         cmp r0, #4
         beq pe_yes              @ Leaving without storing anything
@@ -1893,12 +1869,9 @@ prepare_exit:
         bl pgm_check            @ A changed program that does not compile:
         cmp r0, #0              @ stay (nothing stored)
         beq pe_stay
-        bl state_text           @ EdState
-        addw r0, r11, #U_TMP
-        bl cstrlen
-        mov r1, r0
-        addw r0, r11, #U_TMP
-        bl push_text
+        bl state_text           @ EdData: the state and the clipboard
+        movs r0, #0
+        bl data_push
         cmp r0, #0
         bne pe_nomem
         ldr r0, [r11, #U_ISVAR] @ The variable
@@ -1911,12 +1884,11 @@ prepare_exit:
         cmp r0, #0
         bne pe_nomem2
 pe_clip:
-        bl clip_push
 pe_yes:
         movs r0, #1
         pop {r4, pc}
 pe_nomem2:
-        ldr r0, =SRC_DROP       @ (the state text)
+        ldr r0, =SRC_DROP       @ (EdData)
         bl eval_lbl
 pe_nomem:
         ldr r0, =STR_NOMEMEXIT
@@ -1957,69 +1929,170 @@ pc_yes:
         movs r0, #1
         pop {r4, pc}
 
-@ clip_push: the clipboard pushed for EdClip if not empty and there is
-@ room (it is copied first: pushing may move the scratch); U_CLIPST = 1
-@ if pushed. Without room it is just not kept.
-clip_push:
+@ ----------------------------------------------------------------------------
+@  EdData: what is kept between runs, in a data object (DB48X API 5): the
+@  length of the state text (4 bytes), the state text (see state_text),
+@  then the clipboard. Runtime buffers (the scratch) are other objects.
+@ ----------------------------------------------------------------------------
+@ data_get: EdData pushed (an empty data object if there is none) ->
+@ r0 = its bytes, r1 = how many; r1 = -1 if nothing could be pushed
+data_get:
         push {r4, lr}
-        sub sp, sp, #CLIPSZ
-        ldr r4, [r11, #U_CLEN]
-        cmp r4, #0
-        beq cp_done
-        mov r0, sp
+        ldr r0, =SRC_DATA
+        bl eval_lbl
+        cmp r0, #0
+        bne dg_none
+        movs r0, #1
+        addw r1, r11, #U_INT
+        addw r2, r11, #U_TLEN
+        rpl DataBytes
+        cmp r0, #0
+        bne dg_empty
+        ldr r0, [r11, #U_INT]
+        ldr r1, [r11, #U_TLEN]
+        pop {r4, pc}
+dg_empty:
+        movs r1, #0
+        pop {r4, pc}
+dg_none:
+        mvn r1, #0
+        pop {r4, pc}
+
+@ data_push: push a new EdData: the state text in U_TMP (from state_text),
+@ and the clipboard: r0 = 0 the one in the scratch, 1 the one in EdData
+@ now (not loaded yet) -> r0 = 0 if pushed
+@    r4 state length   r5 clipboard length   r6 where to write
+data_push:
+        push {r4-r8, lr}        @ (r8: the stack stays 8-byte aligned)
+        mov r7, r0
+        addw r0, r11, #U_TMP
+        bl cstrlen
+        mov r4, r0
+        movs r5, #0
+        cmp r7, #0
+        bne dp_old
+        ldr r0, [r11, #U_SCR]
+        cmp r0, #0
+        it ne
+        ldrne r5, [r11, #U_CLEN]
+        b dp_new
+dp_old:                         @ The clipboard of EdData now: below the
+        bl data_get             @ new one while it is copied
+        cmp r1, #0
+        blt dp_fail
+        mov r7, #2              @ (its stack level, once the new one is
+        cmp r1, #4              @ pushed)
+        blt dp_new
+        ldr r2, [r0]
+        subs r1, #4
+        cmp r2, r1
+        bhi dp_new
+        subs r5, r1, r2
+        movw r12, #CLIPSZ
+        cmp r5, r12
+        it hi
+        movhi r5, #0
+dp_new:
+        adds r0, r4, r5
+        adds r0, #4
+        rpl NewData
+        mov r6, r0
+        bl relocate             @ (the scratch may have moved)
+        cmp r6, #0
+        bne dp_drop
+        movs r0, #1
+        addw r1, r11, #U_INT
+        addw r2, r11, #U_TLEN
+        rpl DataBytes
+        cmp r0, #0
+        bne dp_drop
+        ldr r6, [r11, #U_INT]
+        str r4, [r6], #4        @ The state text
+        mov r0, r6
+        addw r1, r11, #U_TMP
+        mov r2, r4
+        bl memcopy
+        add r6, r6, r4
+        cmp r5, #0
+        beq dp_done
+        cmp r7, #2
+        beq dp_fromold
+        mov r0, r6              @ The clipboard, from the scratch
         ldr r1, [r11, #U_SCR]
         movw r12, #S_CLIP
         add r1, r1, r12
-        mov r2, r4
+        mov r2, r5
         bl memcopy
-        mov r0, sp
-        mov r1, r4
-        bl push_text
+        b dp_done
+dp_fromold:                     @ The clipboard, from the old EdData
+        movs r0, #2             @ (it may have moved: asked again)
+        addw r1, r11, #U_INT
+        addw r2, r11, #U_TLEN
+        rpl DataBytes
         cmp r0, #0
-        bne cp_err
-        movs r0, #1
-        str r0, [r11, #U_CLIPST]
-        b cp_done
-cp_err:
-        ldr r0, =SRC_CLRERR
+        bne dp_done
+        ldr r1, [r11, #U_INT]
+        ldr r2, [r11, #U_TLEN]
+        add r1, r1, r2
+        sub r1, r1, r5
+        mov r0, r6
+        mov r2, r5
+        bl memcopy
+dp_done:
+        cmp r7, #2              @ The old one goes
+        bne dp_ok
+        ldr r0, =SRC_SWAPDROP
         bl eval_lbl
-cp_done:
-        add sp, sp, #CLIPSZ
-        pop {r4, pc}
+dp_ok:
+        movs r0, #0
+        pop {r4-r8, pc}
+dp_drop:
+        cmp r7, #2              @ (the old one)
+        bne dp_fail
+        ldr r0, =SRC_DROP
+        bl eval_lbl
+dp_fail:
+        movs r0, #1
+        pop {r4-r8, pc}
 
-@ clip_load: the clipboard from EdClip (a text up to CLIPSZ bytes;
-@ none, or longer: empty)
+@ clip_load: the clipboard from EdData (up to CLIPSZ bytes; none, or
+@ longer: empty)
 clip_load:
         push {r4, lr}
+        movs r0, #0
+        str r0, [r11, #U_CLEN]
         ldr r0, [r11, #U_SCR]
         cmp r0, #0
         beq clp_done
-        ldr r0, =SRC_CLIP
-        bl eval_lbl
-        cmp r0, #0
-        bne clp_err
-        ldr r0, [r11, #U_SCR]   @ (it may have moved)
-        movw r12, #S_CLIP
-        add r0, r0, r12
-        movw r1, #CLIPSZ
-        bl pop_text
-        cmp r0, #0
-        bne clp_err
-        movw r2, #CLIPSZ
-        cmp r1, r2
-        it hi
-        movhi r1, #0
+        bl data_get
+        cmp r1, #0
+        blt clp_done
+        cmp r1, #4
+        blt clp_drop
+        ldr r2, [r0]            @ After the state text
+        subs r1, #4
+        cmp r2, r1
+        bhi clp_drop
+        subs r1, r1, r2
+        movw r12, #CLIPSZ
+        cmp r1, r12
+        bhi clp_drop
         str r1, [r11, #U_CLEN]
+        adds r0, #4
+        add r0, r0, r2
+        mov r2, r1              @ memcopy: r0 = to, r1 = from, r2 = count
+        mov r1, r0
+        ldr r0, [r11, #U_SCR]   @ (DataBytes allocates nothing: U_SCR is
+        movw r12, #S_CLIP       @ still right)
+        add r0, r0, r12
+        bl memcopy
+clp_drop:
+        ldr r0, =SRC_DROP       @ (the data object)
+        bl eval_lbl
 clp_done:
         pop {r4, pc}
-clp_err:
-        ldr r0, =SRC_CLRERR
-        bl eval_lbl
-        movs r0, #0
-        str r0, [r11, #U_CLEN]
-        pop {r4, pc}
 
-@ state_text: EdState in U_TMP: name, cursor, top, font, menus, column
+@ state_text: the state text in U_TMP: name, cursor, top, font, menus, column
 @ width, flags, previous name, one per line
 state_text:
         push {r4-r6, lr}
@@ -2096,7 +2169,7 @@ st_prev:
         ldr r2, [r11, #U_LISTF] @ (kept ^ 1 too)
         eor r2, r2, #1
         orr r1, r1, r2, lsl #12
-        ldr r2, [r11, #U_CLINE] @ (EdClip holds whole lines)
+        ldr r2, [r11, #U_CLINE] @ (the clipboard holds whole lines)
         orr r1, r1, r2, lsl #14
         ldr r2, [r11, #U_LANG]  @ The language + 1, for this text only (0
         adds r2, #1             @ when another one is opened next)
@@ -2124,7 +2197,7 @@ sb_end:
         bx lr
 
 @ exit_command: -> r0, r1 = the RPL source to evaluate last, and its
-@ length. The stack is [name] scratch [EdState [text]].
+@ length. The stack is [name] scratch [EdData [text]].
 exit_command:
         push {r4-r6, lr}
         addw r0, r11, #U_TMP
@@ -2133,17 +2206,11 @@ exit_command:
         ldr r4, [r11, #U_EXIT]
         cmp r4, #4
         beq ec_drops
-        cmp r4, #5              @ Could not open it: only EdState
+        cmp r4, #5              @ Could not open it: only EdData
         beq ec_state
         ldr r1, [r11, #U_SCR]
         cmp r1, #0
         beq ec_drops
-        ldr r1, [r11, #U_CLIPST] @ 'EdClip' STO (on top)
-        cmp r1, #0
-        beq ec_var
-        ldr r1, =SRC_STOCLIP
-        bl sb_lbl
-ec_var:
         ldr r1, [r11, #U_ISVAR] @ 'Name' STO
         cmp r1, #0
         beq ec_state

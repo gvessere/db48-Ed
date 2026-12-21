@@ -40,7 +40,7 @@ STUB0 = DMCP - 1
 API = ['Version', 'Depth', 'PushInteger', 'PopInteger', 'PushUnsigned',
        'PushReal', 'PopReal', 'PushFloat', 'PopFloat', 'PushText', 'PopText',
        'Evaluate', 'Error', 'Interrupted', 'ReadFile', 'WriteFile', 'Assemble', 'SelectFile',
-       'SelectNewFile', 'ReadFileAt']
+       'SelectNewFile', 'ReadFileAt', 'NewData', 'DataBytes', 'ResizeData']
 TABLE, ASTUB = 0x30001000, 0x30000000
 REAL = 4096                    # texts this big live in emulated memory
 
@@ -73,9 +73,31 @@ class Real:
         self.addr, self.size = addr, size
 
 
+class Data(Real):
+    """A data object (API 5) in emulated memory. Stored in a variable, it
+    is kept as ('data', bytes)"""
+
+
+def ed_data(state, clip=b''):
+    """EdData as Ed stores it: the state text's length, the state text,
+    then the clipboard"""
+    if isinstance(state, str):
+        state = state.encode()
+    return ('data', struct.pack('<I', len(state)) + state + bytes(clip))
+
+
+def ed_state(value):
+    """The state text and the clipboard in an EdData value (None if none)"""
+    if not (isinstance(value, tuple) and value[0] == 'data'):
+        return None, None
+    b = value[1]
+    n = struct.unpack('<I', b[:4])[0]
+    return b[4:4 + n].decode(), b[4 + n:]
+
+
 class Ed:
     def __init__(self, files=None, rvars=None, stack=None, free=200000,
-                 gap=37, ms_step=3, api=4):
+                 gap=37, ms_step=3, api=5):
         self.code = open(BIN, 'rb').read()
         self.mu = mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         mu.mem_map(0x08000000, 0x100000)
@@ -137,6 +159,20 @@ class Ed:
         self.alloc += len(data) + 4 + self.gap
         return Real(addr, len(data))
 
+    def new_data(self, data):
+        addr = self.alloc
+        self.mu.mem_write(addr, bytes(data))
+        self.alloc += len(data) + 4 + self.gap
+        return Data(addr, len(data))
+
+    def state(self):
+        """The state text Ed stored in EdData (None if none)"""
+        return ed_state(self.rvars.get('EdData'))[0]
+
+    def clip(self):
+        """The clipboard Ed stored in EdData (None if none)"""
+        return ed_state(self.rvars.get('EdData'))[1]
+
     def text_of(self, v):
         if isinstance(v, Real):
             return bytes(self.mu.mem_read(v.addr, v.size))
@@ -171,7 +207,8 @@ class Ed:
             assert r1 + 64 < self.free, ('no memory', r1, self.free)
             self.rpl.append(self.new_real(data) if r1 >= REAL else data)
         elif name == 'PopText':
-            if not self.rpl or not isinstance(self.rpl[-1], (bytes, Real)):
+            if not self.rpl or isinstance(self.rpl[-1], Data) or \
+                    not isinstance(self.rpl[-1], (bytes, Real)):
                 res = 1
             else:
                 b = self.text_of(self.rpl.pop())
@@ -204,6 +241,17 @@ class Ed:
             r3 = mu.reg_read(UC_ARM_REG_R3)
             mu.mem_write(r3, pick.encode()[:63] + b'\0')
             res = 0 if pick else 1
+        elif name == 'NewData':
+            assert r0 + 64 < self.free, ('no memory', r0, self.free)
+            self.rpl.append(self.new_data(bytes(r0)))
+        elif name == 'DataBytes':
+            v = self.rpl[-r0] if 0 < r0 <= len(self.rpl) else None
+            if isinstance(v, Data):
+                mu.mem_write(r1, struct.pack('<I', v.addr))
+                mu.mem_write(mu.reg_read(UC_ARM_REG_R2), struct.pack('<I', v.size))
+            else:
+                self.errm = 'Bad argument type'
+                res = 1
         elif name in ('ReadFile', 'WriteFile', 'Assemble', 'ReadFileAt'):
             res = self.api_buffer(mu, name, r0, r1)
         else:
@@ -316,6 +364,10 @@ class Ed:
                         self.exec_toks(toks[el + 1:en])
                 i = en + 1
                 continue
+            if t == 'Data' and i + 1 < len(toks) and toks[i + 1] == '""':
+                self.rpl.append(self.new_data(b''))     # An empty data object
+                i += 2
+                continue
             self.cmd(t)
             i += 1
 
@@ -338,7 +390,8 @@ class Ed:
                 st[-1], st[-2] = st[-2], st[-1]
             elif t == 'TYPE':
                 v = st.pop()
-                st.append(2 if isinstance(v, (bytes, Real)) else
+                st.append(19 if isinstance(v, Data) else
+                          2 if isinstance(v, (bytes, Real)) else
                           8 if isinstance(v, tuple) and v[0] == 'program'
                           else 0)
             elif t == 'ToText':
@@ -391,10 +444,15 @@ class Ed:
                     if n[1] not in self.rvars:
                         raise RplError('Undefined name')
                     st.pop()
-                    st.append(self.rvars[n[1]])
+                    v = self.rvars[n[1]]
+                    if isinstance(v, tuple) and v[0] == 'data':
+                        v = self.new_data(v[1])
+                    st.append(v)
             elif t == 'STO':
                 n, v = st[-1], st[-2]
-                if isinstance(v, Real):
+                if isinstance(v, Data):
+                    v = ('data', self.text_of(v))
+                elif isinstance(v, Real):
                     v = self.text_of(v)
                 if isinstance(n, bytes):
                     self.files[n.decode()] = v

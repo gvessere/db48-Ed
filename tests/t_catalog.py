@@ -37,7 +37,7 @@ def check(name, ok, info=''):
         fails.append(name)
 
 
-def ed(name=b'a.s.txt', api=4, **files):
+def ed(name=b'a.s.txt', api=5, **files):
     fs = {name.decode(): b'x\n'}
     fs.update(files)
     e = Ed(files=fs, stack=[name], api=api)

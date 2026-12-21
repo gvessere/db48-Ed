@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Languages: text, ARM assembly, C, Rust, RPL. Found from EdState
+"""Languages: text, ARM assembly, C, Rust, RPL. Found from EdData
 (the same text), a second extension (x.s.txt, x.c.txt, x.rs.txt), or the
 text itself; set in Settings. Assembly's commands (Build, Run, Catalog,
 Labels, Go def, Snippets) and auto build only in assembly; Comment with
@@ -95,7 +95,7 @@ for name, mark in ((b'c.s.txt', '@ '), (b'c.c.txt', '// '),
           one == '    ' + mark + 'x = 1;\n' and e.text() == '    x = 1;\n',
           (one, e.text()))
 
-# Settings: Language (the first row) changes it; EdState keeps it for the
+# Settings: Language (the first row) changes it; EdData keeps it for the
 # same text, another text is found again
 e = ed(b'n.txt', b'hello\n')
 e.run(SETTINGS + [K['ENTER'], K['EXIT']])
@@ -105,7 +105,7 @@ check('then Build works', e.word(U_BSTAT) != 0)
 e.run([K['EXIT']], idle_ms=2000)
 e2 = Ed(files=e.files, rvars=e.rvars, stack=[b''])
 e2.start()
-check('EdState: the same text keeps it', e2.word(U_LANG) == 1)
+check('EdData: the same text keeps it', e2.word(U_LANG) == 1)
 e3 = Ed(files=dict(e.files, **{'m.txt': b'hello\n'}), rvars=e.rvars,
         stack=[b'm.txt'])
 e3.start()

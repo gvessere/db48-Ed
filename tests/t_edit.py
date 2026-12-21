@@ -61,8 +61,8 @@ assert e.files['blink.txt'].decode().startswith('@ hello\n'), e.files['blink.txt
 print('saved ok, dirty', e.word(88))
 e.run([K['EXIT']], idle_ms=2000)       # (Ed waits for the keys to stop)
 print('done', e.done, 'tail:', e.rlog[-1], 'stack', [type(x).__name__ for x in e.rpl])
-state = e.rvars.get('EdState')
-print('EdState', state)
+state = e.state()
+print('EdData state', state)
 
 # --- start again with "": same file, cursor restored
 e2 = Ed(files=e.files, rvars=e.rvars, stack=[b''])

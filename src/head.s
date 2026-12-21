@@ -25,7 +25,7 @@
 @       DROP »
 @  "prog.txt" Ed opens a file, "" Ed (or Ed alone) the last one.
 @  EdCore always finds a text at level 1: the name, or "" for the file of
-@  last time (kept in the variable EdState with the cursor and settings).
+@  last time (kept in the variable EdData with the cursor and settings).
 @  When it ends it leaves a flag for the loop: 0 quit, 1 start again
 @  (after storing a variable, or to open another file), 2 run the object
 @  below the flag, then start again.
@@ -249,9 +249,8 @@
         .equ U_DATA, 1800       @ EdData.bin loaded: its address (0: none)
         .equ U_DOFF, 1804       @ and where in the scratch
         .equ U_DLEN, 1808       @ (bytes read)
-        .equ U_CLIPST, 1812     @ 1: the clipboard pushed, for EdClip
         .equ U_LANG, 1816       @ Language: 0 text, 1 ARM (and RPL), 2 C,
-        .equ U_LANGST, 1820     @ 3 Rust; from EdState: + 1 (0: find out)
+        .equ U_LANGST, 1820     @ 3 Rust; from EdData: + 1 (0: find out)
         .equ U_MARQ, 1824       @ The selected list row scrolled: characters
         .equ U_MARQN, 1828      @ hidden on its left, at most this many,
         .equ U_MARQAT, 1832     @ next step at this ms (0: not scrolling)
@@ -285,7 +284,7 @@
         .equ SBW, 6             @ Right of the text: the position bar
         .equ TEXTW, 400 - SBW
 
-@ The scratch text, from U_SCR
+@ The scratch, from U_SCR
         .equ S_SIG, 0           @ 16 bytes: signature (see relocate)
         .equ S_CLIP, 16         @ Clipboard
         .equ CLIPSZ, 3072
@@ -356,7 +355,7 @@ model_set:
         str r0, [r11, #U_LCD]
         mvn r0, #0
         str r0, [r11, #U_GOAL]
-        movs r0, #NFONTS - 1    @ Defaults (EdState may change them): the
+        movs r0, #NFONTS - 1    @ Defaults (EdData may change them): the
         str r0, [r11, #U_FONT]  @ biggest font, not heavier
         movs r0, #1
         str r0, [r11, #U_MENUS]
@@ -377,12 +376,12 @@ model_set:
         str r2, [r11, #U_CLKWK]
         bic r0, r0, #ST_CLK_WKUP_ENABLE
         str r0, [r1]
-        bl read_args            @ The name at level 1 and EdState
+        bl read_args            @ The name at level 1 and EdData
         bl no_busy              @ (DB48x's busy icon hidden)
         bl ui_metrics
-        ldr r0, [r9]            @ Native API 4 at least (ReadFile,
-        cmp r0, #4              @ WriteFile, Assemble, SelectNewFile,
-                                @ ReadFileAt)?
+        ldr r0, [r9]            @ Native API 5 at least (ReadFile,
+        cmp r0, #5              @ WriteFile, Assemble, SelectNewFile,
+                                @ ReadFileAt, data objects)?
         bhs st_api
         ldr r0, =STR_OLDAPI
         bl abort_msg
@@ -395,7 +394,7 @@ st_api:
         ldr r0, [r11, #U_EXIT]  @ (no name given, none typed)
         cmp r0, #0
         bne main_exit
-        bl clip_load            @ The clipboard of last time (EdClip)
+        bl clip_load            @ The clipboard of last time (EdData)
         bl flush_keys
 
 @ The main loop: draw, wait for a key (or build when they stop), act
