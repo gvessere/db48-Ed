@@ -53,8 +53,8 @@ jobs:
           files: dist/*
           body: |
             Ed for the special DB48x build with the built-in assembler
-            ([DB48X 0.10.0s](https://github.com/gvessere/db48x/releases/tag/v0.10.0s)),
-            native API 2.
+            ([DB48X 0.10.0s3](https://github.com/gvessere/db48x/releases/tag/v0.10.0s3)
+            or later), native API 5 (data objects).
 
             - `Ed.48s`: the editor, ready to run. Load it with **Merge state**, or put it in the `library` folder.
             - `EdCore_src.txt`: the source of the machine code without comments, for `ASM` on the calculator.
