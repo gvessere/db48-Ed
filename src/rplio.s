@@ -320,6 +320,7 @@ ra_cursor:
         bl ra_options
         mov r1, r5              @ and the previous name of last time
         bl get_line
+        b ra_done               @ (the data object is dropped already)
 ra_drop:
         ldr r0, =SRC_DROP       @ (the data object)
         bl eval_lbl

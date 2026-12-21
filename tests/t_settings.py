@@ -119,6 +119,14 @@ check('EdData brings them back',
       [e2.word(a) for a in (U_SMOOTH, U_REPR, U_BDLY, U_PAIR, U_INDENT)]
       == [1, 4, 3, 0, 1], (st, [e2.word(a) for a in (U_SMOOTH, U_REPR,
                                                       U_BDLY, U_PAIR)]))
+# Started with no name, on an empty stack: EdData's file again, and
+# leaving evaluates nothing that fails (EdData read and dropped once),
+# and leaves only the quit flag (0) for Ed's loop
+e4 = Ed(files=e.files, rvars=e.rvars, stack=[])
+e4.start()
+e4.run([K['EXIT']], idle_ms=2000)
+check('no name, empty stack: no RPL error, only the quit flag left',
+      not e4.rpl_errors and e4.rpl == [0], (e4.rpl_errors, e4.rpl))
 old = st.rsplit('\n', 2)[0] + '\n' if st else None
 e3 = Ed(files=e.files, rvars=dict(e.rvars, EdData=ed_data(old)),
         stack=[b''])

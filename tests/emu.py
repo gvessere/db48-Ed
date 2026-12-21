@@ -98,6 +98,7 @@ def ed_state(value):
 class Ed:
     def __init__(self, files=None, rvars=None, stack=None, free=200000,
                  gap=37, ms_step=3, api=5):
+        self.rpl_errors = []     # (source, error) of failed Evaluates
         self.code = open(BIN, 'rb').read()
         self.mu = mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         mu.mem_map(0x08000000, 0x100000)
@@ -230,6 +231,7 @@ class Ed:
                 self.run_rpl(src)
             except RplError as e:
                 self.errm = str(e)
+                self.rpl_errors.append((src, str(e)))
                 res = 1
         elif name in ('SelectFile', 'SelectNewFile'):
             r2 = mu.reg_read(UC_ARM_REG_R2)
@@ -383,6 +385,8 @@ class Ed:
             elif t == 'DUP':
                 st.append(st[-1])
             elif t == 'DROP':
+                st.pop()
+            elif t == 'FREEZE':         # (the screen: nothing to do here)
                 st.pop()
             elif t == 'OVER':
                 st.append(st[-2])
