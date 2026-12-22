@@ -79,6 +79,9 @@ vmove:
 
 cmd_up:
         push {r4, lr}
+        ldr r0, [r11, #U_WRAP]
+        cmp r0, #0
+        bne cu_wrap
         bl cursor
         bl line_start
         cmp r0, #0
@@ -90,9 +93,33 @@ cmd_up:
 cu_top:
         bl go                   @ First line: to its start
         pop {r4, pc}
+cu_wrap:                        @ Wrapping: a row up, in this line or the
+        bl cur_row              @ last row of the one before
+        subs r4, r0, #1
+        bge cuw_same
+        bl cursor
+        bl line_start
+        cmp r0, #0
+        beq cu_top
+        bl prev_line
+        mov r4, r0
+        bl line_rows
+        subs r1, r0, #1
+        mov r0, r4
+        bl wrap_go
+        pop {r4, pc}
+cuw_same:
+        bl cursor
+        bl line_start
+        mov r1, r4
+        bl wrap_go
+        pop {r4, pc}
 
 cmd_down:
         push {r4, lr}
+        ldr r0, [r11, #U_WRAP]
+        cmp r0, #0
+        bne cdn_wrap
         bl cursor
         bl next_line
         cmp r1, #0
@@ -102,6 +129,43 @@ cmd_down:
 cdn_end:
         bl go                   @ Last line: to its end
         pop {r4, pc}
+cdn_wrap:                       @ Wrapping: a row down, in this line or
+        bl cur_row              @ the first row of the next
+        mov r4, r0
+        bl cursor
+        bl line_rows
+        subs r0, #1
+        cmp r4, r0
+        bhs cdw_next
+        bl cursor
+        bl line_start
+        adds r1, r4, #1
+        bl wrap_go
+        pop {r4, pc}
+cdw_next:
+        bl cursor
+        bl next_line
+        cmp r1, #0
+        beq cdn_end
+        movs r1, #0
+        bl wrap_go
+        pop {r4, pc}
+
+@ wrap_go: r0 = line start, r1 = row of it: the cursor on that row at
+@ the column wanted, within a row (keeps it)
+wrap_go:
+        push {r4-r6, lr}
+        mov r4, r0
+        mov r5, r1
+        bl goal
+        ldr r1, [r11, #L_CCH]
+        udiv r2, r0, r1
+        mls r0, r2, r1, r0      @ goal % L_CCH
+        mla r1, r5, r1, r0
+        mov r0, r4
+        bl pos_at_col
+        bl move_gap             @ (keeps the goal)
+        pop {r4-r6, pc}
 
 @ page: -> r0 = lines in a page (all the lines on the screen, less one)
 page:

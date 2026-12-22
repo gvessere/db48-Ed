@@ -281,7 +281,10 @@
         .equ U_TOPF, 1924       @ and its font and row height (ui_metrics):
         .equ U_TOPH, 1928       @ every top bar, the editor's and the lists'
         .equ U_INLIST, 1932     @ Lists up (list_run): their fonts read
-        .equ WORK, 1936
+        .equ U_WRAP, 1936       @ Wrap long lines (a setting)
+        .equ U_TSEG, 1940       @ Wrapping: the row of U_TOP's line at the
+        .equ U_TSEGAT, 1944     @ top, if U_TSEGAT is still U_TOP
+        .equ WORK, 1952
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,
         .equ ACC_MS2, 360000    @ 26x after 3 s), 64x from 4.8 s

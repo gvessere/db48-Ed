@@ -294,6 +294,7 @@ def settings(fonts):
         ('Help line', 'U_HELPL', OFFON, 0),
         ('Smooth scrolling', 'U_SMOOTH',
          [(0, 'off'), (1, 'slow'), (2, 'medium'), (3, 'fast')], 0),
+        ('Wrap long lines', 'U_WRAP', OFFON, 0),
         ('Key repeat after', 'U_REPD',
          [(i, f'{ms} ms') for i, ms in enumerate(REPD_MS)], 0),
         ('Key repeat every', 'U_REPR',

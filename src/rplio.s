@@ -399,6 +399,8 @@ ra_options:
         str r2, [r11, #U_LANGST]
         ubfx r2, r1, #18, #1
         str r2, [r11, #U_BARF]
+        ubfx r2, r1, #19, #1
+        str r2, [r11, #U_WRAP]
 rao_done:
         mov r0, r4
         pop {r4, pc}
@@ -2182,6 +2184,8 @@ st_prev:
         orr r1, r1, r2, lsl #15
         ldr r2, [r11, #U_BARF]  @ The status bar's size
         orr r1, r1, r2, lsl #18
+        ldr r2, [r11, #U_WRAP]  @ Wrap long lines
+        orr r1, r1, r2, lsl #19
         adds r1, #1
         bl sb_num
         bl st_nl

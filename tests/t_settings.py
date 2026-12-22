@@ -17,7 +17,7 @@ U_DTOPLN = 1284
 SETTINGS = [K['SHIFT'], K['SHIFT'], K['SIGMA']]
 # Rows of the Settings list
 LANG, FONT, LISTF, BARF, UISZ, HEAVY, MENUS, COLW, LNUM, HELPL, SMOOTH, \
-    REPD, REPR, AUTOB, BDLY, PAIR, INDENT, NOBUSY, SLSHOW = range(19)
+    WRAP, REPD, REPR, AUTOB, BDLY, PAIR, INDENT, NOBUSY, SLSHOW = range(20)
 U_BARF, U_TOPH, L_Y0 = 1920, 1928, 196
 fails = []
 
@@ -45,7 +45,7 @@ check('defaults', [e.word(a) for a in (U_SMOOTH, U_REPD, U_REPR, U_BDLY,
                                          U_PAIR, U_INDENT)]
       == [2, 1, 2, 1, 1, 1])
 e.run(SETTINGS)
-check('settings open', e.word(U_LKIND) == 5 and e.word(U_LN) == 19,
+check('settings open', e.word(U_LKIND) == 5 and e.word(U_LN) == 20,
       (e.word(U_LKIND), e.word(U_LN)))
 e.run([K['DOWN']])                  # (the first row: Language)
 font = e.word(U_FONT)

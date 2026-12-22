@@ -555,6 +555,7 @@ their values. ◀ ▶ choose one, ENTER, 6 or + give it the next value, 4 or
 | Line numbers | **off**, on (as SHIFT ÷) |
 | Help line | off, **on** (as SHIFT −) |
 | Smooth scrolling | off, slow, **medium**, fast: 8, 16, 32 lines a second, see below |
+| Wrap long lines | **off**, on: a line longer than the column goes on over the rows below it (no line number there, a dotted mark at each cut); up and down move a row, at the same column; the view scrolls by rows, so a line taller than the screen can be read too. Smooth scrolling is not used while wrapping |
 | Key repeat after | 250, **380**, 500, 700 ms: how long a key is held before it repeats |
 | Key repeat every | 25, 35, **45**, 70, 100 ms: then how often (while the text slides, it goes at the scrolling speed instead) |
 | Build as you type | off, **on** (as SHIFT ×) |
@@ -744,8 +745,9 @@ again, or 2 with a program to run first.
 
 ## Limits
 
-- Lines are not wrapped: a long line is cut at the column edge (a dotted
-  mark shows it), and the cursor's line scrolls sideways.
+- Unless Wrap long lines is on (Settings), lines are not wrapped: a long
+  line is cut at the column edge (a dotted mark shows it), and the
+  cursor's line scrolls sideways.
 - Besides ASCII, the characters RPL shows have glyphs: `« » × ÷ √ ∛ → ↓
   ↔ ≤ ≥ ≠ ≈ π Π Σ Γ Δ Φ Ω α β δ θ λ μ ν ρ σ ∞ ° ± · … ∈ ∩ ∪ − ∂ ∫ ∠ ∡ ⊿
   ′ ″ ‹ › ℏ Å À é ℂ ℚ ℝ ℮ ⅈ ⅉ Ⓒ Ⓓ ⓧ`, the planets' signs of the constants

@@ -116,6 +116,9 @@ render:
         ldr r1, [r11, #U_DLAY]
         cmp r0, r1
         bne rd_draw
+        ldr r0, [r11, #U_WRAP]  @ (wrapping: the view's pixel row is not
+        cmp r0, #0              @ known without counting rows from the
+        bne rd_draw             @ start of the text: no slide)
         ldr r0, [r11, #U_SMOOTH] @ Smooth scrolling, and a move of at
         cmp r0, #0              @ most a column from where it shows
         beq rd_draw
@@ -816,6 +819,9 @@ sbr_done:
 @ ----------------------------------------------------------------------------
 scroll_view:
         push {r4-r8, lr}
+        ldr r0, [r11, #U_WRAP]
+        cmp r0, #0
+        bne sv_wrap
         bl cursor
         bl line_start
         mov r4, r0
@@ -890,6 +896,219 @@ sv_fromtop:
         str r0, [r11, #U_TOPLN]
         pop {r4-r8, pc}
 
+@ Wrapping: the view moves a row at a time, a row being a line's part
+@ that fits (L_CCH characters); its top is a line (U_TOP) and a row of it
+@ (U_TSEG). A far jump puts the cursor a third of the way down.
+@    r4 cursor line   r5 top line   r6 top row   r7 cursor row   r8 rows
+sv_wrap:
+        bl cursor
+        bl line_start
+        mov r4, r0
+        bl cur_row
+        mov r7, r0
+        bl top_seg
+        mov r6, r0
+        ldr r5, [r11, #U_TOP]
+        ldr r0, [r11, #L_ROWS]
+        ldr r1, [r11, #L_NCOL]
+        mul r8, r0, r1
+        cmp r4, r5
+        blo svw_above
+        bne svw_below
+        cmp r7, r6
+        blo svw_above
+svw_below:
+        mov r0, r5              @ Rows from the top to the cursor's
+        mov r1, r6
+        mov r2, r4
+        mov r3, r7
+        bl rows_between
+        cmp r0, r8
+        blo svw_keep
+        lsl r1, r8, #1
+        cmp r0, r1
+        bhs svw_jump
+        sub r2, r0, r8          @ Too far down by this much + 1
+        adds r2, #1
+        mov r0, r5
+        mov r1, r6
+        bl rows_down
+        b svw_set
+svw_above:
+        mov r0, r4              @ Above: its row at the top, if near
+        mov r1, r7
+        mov r2, r5
+        mov r3, r6
+        bl rows_between
+        cmp r0, r8
+        bhi svw_jump
+        mov r0, r4
+        mov r1, r7
+        b svw_set
+svw_jump:
+        ldr r2, [r11, #L_ROWS]
+        movs r1, #3
+        udiv r2, r2, r1
+        mov r0, r4
+        mov r1, r7
+        bl rows_up
+svw_set:
+        str r0, [r11, #U_TOP]
+        str r0, [r11, #U_TSEGAT]
+        str r1, [r11, #U_TSEG]
+        b sv_done
+svw_keep:
+        str r5, [r11, #U_TSEGAT]
+        str r6, [r11, #U_TSEG]
+        b sv_done
+
+@ ----------------------------------------------------------------------------
+@  Wrapping: rows of lines
+@  line_rows: r0 = pos -> r0 = rows its line takes (1 at least)
+@  cur_row: -> r0 = the row of its line the cursor is on
+@  top_seg: -> r0 = the row of U_TOP's line at the top (0 unless wrapping)
+@  rows_down, rows_up: r0 = line start, r1 = row, r2 = rows -> r0, r1:
+@  that many rows down or up (as far as the text goes)
+@  rows_between: r0, r1 = a line start and a row, r2, r3 = a later one ->
+@  r0 = rows from the first to the second (at most twice a screen + 2)
+@ ----------------------------------------------------------------------------
+line_rows:
+        push {r4, lr}
+        bl line_end
+        bl col_of
+        ldr r1, [r11, #L_CCH]
+        subs r0, #1             @ (columns - 1) / L_CCH + 1: a line of
+        it lt                   @ L_CCH characters is one row, its
+        movlt r0, #0            @ cursor at its end
+        udiv r0, r0, r1
+        adds r0, #1
+        pop {r4, pc}
+
+cur_row:
+        push {r4, lr}
+        bl cursor
+        bl line_rows
+        subs r4, r0, #1
+        bl cursor
+        bl col_of
+        ldr r1, [r11, #L_CCH]
+        udiv r0, r0, r1
+        cmp r0, r4
+        it hi
+        movhi r0, r4
+        pop {r4, pc}
+
+top_seg:
+        ldr r0, [r11, #U_WRAP]
+        cmp r0, #0
+        beq tsg_zero
+        ldr r0, [r11, #U_TSEGAT]
+        ldr r1, [r11, #U_TOP]
+        cmp r0, r1
+        bne tsg_zero
+        ldr r0, [r11, #U_TSEG]
+        bx lr
+tsg_zero:
+        movs r0, #0
+        bx lr
+
+rows_down:
+        push {r4-r6, lr}
+        mov r4, r0
+        mov r5, r1
+        mov r6, r2
+rdn_loop:
+        cmp r6, #0
+        ble rdn_done
+        mov r0, r4
+        bl line_rows
+        subs r0, #1             @ r0 = its last row
+        cmp r5, r0
+        bhs rdn_next
+        subs r0, r0, r5         @ Rows left in it
+        cmp r0, r6
+        it hi
+        movhi r0, r6
+        add r5, r5, r0
+        subs r6, r6, r0
+        b rdn_loop
+rdn_next:
+        mov r0, r4
+        bl next_line
+        cmp r1, #0
+        beq rdn_done
+        mov r4, r0
+        movs r5, #0
+        subs r6, #1
+        b rdn_loop
+rdn_done:
+        mov r0, r4
+        mov r1, r5
+        pop {r4-r6, pc}
+
+rows_up:
+        push {r4-r6, lr}
+        mov r4, r0
+        mov r5, r1
+        mov r6, r2
+rup_loop:
+        cmp r6, #0
+        ble rup_done
+        cmp r5, #0
+        beq rup_prev
+        cmp r5, r6
+        ite ls
+        movls r0, r5
+        movhi r0, r6
+        subs r5, r5, r0
+        subs r6, r6, r0
+        b rup_loop
+rup_prev:
+        cmp r4, #0
+        beq rup_done
+        mov r0, r4
+        bl prev_line
+        mov r4, r0
+        bl line_rows
+        subs r5, r0, #1
+        subs r6, #1
+        b rup_loop
+rup_done:
+        mov r0, r4
+        mov r1, r5
+        pop {r4-r6, pc}
+
+rows_between:
+        push {r4-r8, lr}
+        mov r4, r0
+        mov r6, r2
+        mov r7, r3
+        rsb r5, r1, #0          @ r5 = rows: less the first line's above
+        ldr r0, [r11, #L_ROWS]
+        ldr r1, [r11, #L_NCOL]
+        mul r8, r0, r1
+        lsl r8, r8, #1
+        adds r8, #2             @ r8 = the most worth counting
+rb_loop:
+        cmp r4, r6
+        bhs rb_last
+        mov r0, r4
+        bl line_rows
+        add r5, r5, r0
+        cmp r5, r8
+        bge rb_done
+        mov r0, r4
+        bl next_line
+        cmp r1, #0
+        beq rb_done
+        mov r4, r0
+        b rb_loop
+rb_last:
+        add r5, r5, r7
+rb_done:
+        mov r0, r5
+        pop {r4-r8, pc}
+
 @ ----------------------------------------------------------------------------
 @  draw_text: the columns of text, the cursor, the error mark
 @  Locals on the stack: [sp] column, [sp+4] row, [sp+8] column x
@@ -917,6 +1136,10 @@ dt_hl:
         mov r8, r0
         ldr r4, [r11, #U_TOP]
         ldr r5, [r11, #U_TOPLN]
+        bl top_seg              @ [sp+12]: wrapping, the column the row
+        ldr r1, [r11, #L_CCH]   @ starts at in its line
+        mul r0, r0, r1
+        str r0, [sp, #12]
         movs r0, #0
         str r0, [sp]
         str r0, [r11, #U_SHOWN]
@@ -949,14 +1172,23 @@ dt_row:
         ldr r1, [r11, #L_FH]
         ldr r6, [r11, #L_Y0]
         mla r6, r0, r1, r6      @ r6 = y
-        ldr r0, [r11, #L_GUT]   @ Line number in the gutter
-        cmp r0, #0
+        ldr r0, [r11, #L_GUT]   @ Line number in the gutter (not on the
+        cmp r0, #0              @ rows a line wraps to)
         beq dt_nonum
+        ldr r0, [sp, #12]
+        cmp r0, #0
+        bne dt_nonum
         ldr r0, [sp, #8]
         mov r1, r6
         mov r2, r5
         bl draw_lnum
 dt_nonum:
+        ldr r0, [r11, #U_WRAP]  @ Wrapping: from the row's column
+        cmp r0, #0
+        beq dt_side
+        ldr r7, [sp, #12]
+        b dt_line
+dt_side:
         movs r7, #0             @ Scrolled sideways if the cursor is
         cmp r4, r8              @ beyond the column
         bne dt_line
@@ -977,7 +1209,8 @@ dt_line:
         mov r2, r4
         mov r3, r7
         bl draw_line            @ -> r0 = next line, r1 = 1 if there is one
-        mov r10, r1
+        mov r10, r1             @ (r2 = 1: wrapped, the same line next)
+        str r2, [sp, #16]
         ldr r1, [r11, #U_BSTAT] @ The error line: underlined
         cmp r1, #2
         bne dt_noerr
@@ -997,7 +1230,19 @@ dt_line:
         mov r0, r4
 dt_noerr:
         mov r4, r0
+        ldr r0, [sp, #16]
+        cmp r0, #0
+        beq dt_nextln
+        ldr r0, [sp, #12]       @ Its next row
+        ldr r1, [r11, #L_CCH]
+        add r0, r0, r1
+        str r0, [sp, #12]
+        b dt_rowdone
+dt_nextln:
+        movs r0, #0
+        str r0, [sp, #12]
         adds r5, #1
+dt_rowdone:
         ldr r0, [r11, #U_SHOWN]
         adds r0, #1
         str r0, [r11, #U_SHOWN]
@@ -1087,7 +1332,9 @@ draw_lnum:
 @  r0 = next line start, r1 = 1 if there is a next line
 @  Draws at most L_CCH characters from column hscroll on. Tabs go to the
 @  next multiple of 8. Notes where the cursor is (U_CX, U_CY). A line
-@  that does not fit gets a dotted mark at its right end.
+@  that does not fit gets a dotted mark at its right end; wrapping, it
+@  ends there: r0 = the same line start, r1 = 1, r2 = 1 (else r2 = 0).
+@  Its next row is drawn with hscroll + L_CCH.
 @    r4 position   r5 column   r6 x   r7 y   r8 hscroll   r10 length
 @ ----------------------------------------------------------------------------
 draw_line:
@@ -1096,6 +1343,7 @@ draw_line:
         mov r6, r0
         mov r7, r1
         mov r4, r2
+        str r2, [sp]            @ (the line start)
         mov r8, r3
         movs r5, #0
         bl text_len
@@ -1195,6 +1443,13 @@ dl_over:
         ldr r2, [r11, #L_FH]
         add r2, r2, r7
         bl vdots
+        ldr r0, [r11, #U_WRAP]  @ Wrapping: the rest on the next row
+        cmp r0, #0
+        beq dl_rest
+        ldr r0, [sp]
+        movs r1, #1
+        movs r2, #1
+        b dl_ret
 dl_rest:
         cmp r4, r10             @ (the cursor may be further on)
         bhs dl_eof
@@ -1225,10 +1480,12 @@ dl_eol:
 dl_eol2:
         adds r0, r4, #1
         movs r1, #1
+        movs r2, #0
         b dl_ret
 dl_eof:
         mov r0, r10
         movs r1, #0
+        movs r2, #0
 dl_ret:
         add sp, sp, #4
         pop {r4-r8, r10, r11, pc}
