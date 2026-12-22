@@ -11,10 +11,12 @@ a Terminus glyph of the same size.
 SUPER = {'\u2070': '0', '\u2074': '4', '\u2075': '5', '\u2076': '6',
          '\u2077': '7', '\u2078': '8', '\u2079': '9'}
 SUB = {chr(0x2080 + d): str(d) for d in range(10)}
+PLANETS = '\u2641\u263e\u263f\u2643\u2644\u2646\u26e2'  # ♁☾☿♃♄♆⛢
 DOUBLE = {'\u2102': 'C', '\u211a': 'Q', '\u211d': 'R', '\u2148': 'i',
           '\u2149': 'j'}
 CHARS = (''.join(SUPER) + '\u207b\u2073' + ''.join(SUB) + ''.join(DOUBLE)
-         + '\u212e\u2202\u221b\u2220\u2221\u22bf\u24b9\u24e7')
+         + '\u212e\u2202\u221b\u2220\u2221\u22bf\u24b9\u24e7'
+         + '\u222b\u24b8' + PLANETS)
 
 
 def bbox(rows, w):
@@ -162,7 +164,19 @@ def synth(ch, w, h, gf):
             line(rows, w, 0, base - t, xr, base - t)
             line(rows, w, xr - t, top, xr - t, base)
         line(rows, w, 0, base, xr, top, thick)
-    elif ch in '\u24b9\u24e7':                # circled letters: a ring
+    elif ch == '\u222b':                      # integral: a tall stroke,
+        import math                           # hooked at both ends
+        x0 = (w - 2) // 2 - (thick - 1) // 2
+        t0, b0 = max(0, top - 2), min(h - 1, base + 2)
+        for t in range(thick):
+            line(rows, w, x0 + t, t0 + 2, x0 + t, b0 - 2)
+        line(rows, w, x0 + 1, t0 + 1, x0 + 2, t0, thick)
+        line(rows, w, x0 + 2, t0, x0 + 3 + thick // 2, t0 + 1, 1)
+        line(rows, w, x0 - 1, b0 - 1, x0 - 2, b0, thick)
+        line(rows, w, x0 - 2, b0, x0 - 3 - thick // 2 + 1, b0 - 1, 1)
+    elif ch in PLANETS:
+        planet(rows, w, h, ch, top, base, thick)
+    elif ch in '\u24b9\u24e7\u24b8':          # circled letters: a ring
         import math
         cx, cy = (w - 2) / 2, (top + base) / 2
         r = min((w - 1) / 2, (base - top + 3) / 2)
@@ -172,8 +186,103 @@ def synth(ch, w, h, gf):
                 if r - thick <= d <= r + 0.3:
                     setpx(rows, w, x, y)
         inner = max(3, round(r * 1.05))
-        small = shrink(gf('D' if ch == '\u24b9' else 'x'), w,
+        small = shrink(gf({'\u24b9': 'D', '\u24b8': 'C'}.get(ch, 'x')), w,
                        max(3, inner - 1), inner)
         paste(rows, w, small, round(cx - (inner - 1) / 2 + 0.5) - 0,
               round(cy - inner / 2 + 0.5))
     return rows
+
+
+def ring(rows, w, cx, cy, r, thick):
+    import math
+    for y in range(len(rows)):
+        for x in range(w - 1):
+            if r - thick <= math.hypot(x - cx, y - cy) <= r + 0.3:
+                setpx(rows, w, x, y)
+
+
+def planet(rows, w, h, ch, top, base, thick):
+    """The planets' signs DB48x's constants use, in the capitals' height"""
+    import math
+    W = w - 2                                 # (the last column: a gap)
+    H = base - top + 1
+    cx = W / 2
+    if ch == '\u2641':                        # ♁ Earth: a cross on a ring
+        r = min(W / 2, H * 0.3)
+        cy = base - r
+        ring(rows, w, cx, cy, r, thick)
+        xc = round(cx - (thick - 1) / 2)
+        for t in range(thick):
+            line(rows, w, xc + t, top, xc + t, round(cy - r))
+        ym = top + round((cy - r - top) / 2)
+        for t in range(thick):
+            line(rows, w, round(cx - r * 0.7), ym + t, round(cx + r * 0.7),
+                 ym + t)
+    elif ch == '\u263e':                      # ☾ Moon: a crescent
+        r = min(W / 2, H / 2)
+        cy = (top + base) / 2
+        for y in range(h):
+            for x in range(w - 1):
+                if math.hypot(x - cx, y - cy) <= r + 0.3 and \
+                        math.hypot(x - cx - r * 0.55, y - cy + r * 0.1) > \
+                        r * 0.85:
+                    setpx(rows, w, x, y)
+    elif ch == '\u263f':                      # ☿ Mercury: horns, a ring,
+        r = min(W / 3, H * 0.2)               # a cross below
+        cy = top + H * 0.42
+        ring(rows, w, cx, cy, r, thick)
+        rh = max(1.5, r * 0.75)               # (the horns: half a ring
+        hy = cy - r - rh * 0.3                # open upwards)
+        pts = [(cx + rh * math.cos(math.radians(a)),
+                hy - rh * math.sin(math.radians(a)))
+               for a in range(180, 361, 30)]
+        for (xa, ya), (xb, yb) in zip(pts, pts[1:]):
+            line(rows, w, round(xa), round(ya), round(xb), round(yb))
+        xc = round(cx - (thick - 1) / 2)
+        for t in range(thick):
+            line(rows, w, xc + t, round(cy + r), xc + t, base)
+        ym = round(cy + r + (base - cy - r) / 2)
+        line(rows, w, round(cx - r), ym, round(cx + r), ym, 1)
+    elif ch == '\u2643':                      # ♃ Jupiter: a 2-like hook
+        xb = round(W * 0.7)                   # on a cross
+        yb = top + round(H * 0.7)
+        for t in range(thick):
+            line(rows, w, 0, yb - t, W - 1, yb - t)
+            line(rows, w, xb + t, top + H // 3, xb + t, base)
+        line(rows, w, 1, top + 2, 3, top, thick)
+        line(rows, w, 3, top, round(W * 0.45), top + 2, thick)
+        line(rows, w, round(W * 0.45), top + 2, 1, yb, thick)
+    elif ch == '\u2644':                      # ♄ Saturn: a cross on top,
+        xa = round(W * 0.3)                   # a hook down
+        for t in range(thick):
+            line(rows, w, xa + t, top, xa + t, base - H // 3)
+            line(rows, w, 0, top + H // 5 + t, round(W * 0.6),
+                 top + H // 5 + t)
+        line(rows, w, xa, top + H // 2, round(W * 0.8), top + H // 2 + 2,
+             thick)
+        line(rows, w, round(W * 0.8), top + H // 2 + 2, round(W * 0.55),
+             base, thick)
+    elif ch == '\u2646':                      # ♆ Neptune: a trident
+        xc = round(cx - (thick - 1) / 2)
+        ym = top + round(H * 0.55)
+        for t in range(thick):
+            line(rows, w, xc + t, top, xc + t, base)
+            line(rows, w, 0 + t, top + 1, 0 + t, ym - 2)
+            line(rows, w, W - 1 - t, top + 1, W - 1 - t, ym - 2)
+            line(rows, w, round(cx - W * 0.3), base - H // 5 + t,
+                 round(cx + W * 0.3), base - H // 5 + t)
+        line(rows, w, 0, ym - 2, xc, ym, thick)
+        line(rows, w, W - 1, ym - 2, xc + thick - 1, ym, thick)
+    elif ch == '\u26e2':                      # ⛢ Uranus: an arrow up on
+        r = min(W / 2, H * 0.3)               # a ring with a dot
+        cy = base - r
+        ring(rows, w, cx, cy, r, thick)
+        setpx(rows, w, round(cx), round(cy))
+        if thick > 1:
+            setpx(rows, w, round(cx) - 1, round(cy))
+        xc = round(cx - (thick - 1) / 2)
+        for t in range(thick):
+            line(rows, w, xc + t, top, xc + t, round(cy - r))
+        line(rows, w, xc, top, round(cx - r * 0.7), top + round(r * 0.7))
+        line(rows, w, xc + thick - 1, top, round(cx + r * 0.7),
+             top + round(r * 0.7))

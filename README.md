@@ -115,7 +115,7 @@ or `library`, and keep its name exactly `EdData.bin`.
 
 It holds what Ed doesn't need in memory at all times: the three bigger
 fonts (10×20, 12×24, 14×28, with their bold forms), the help screen, and
-the pairs that pack Ed's texts, 21 KB in all. Ed reads from it only what
+the pairs that pack Ed's texts, 30 KB in all. Ed reads from it only what
 it uses, each part checked against a CRC-32 checksum built into the same
 Ed:
 - each time it opens a text, the pairs (0.6 KB, kept in memory while it
@@ -741,8 +741,9 @@ again, or 2 with a program to run first.
 - Lines are not wrapped: a long line is cut at the column edge (a dotted
   mark shows it), and the cursor's line scrolls sideways.
 - Besides ASCII, the characters RPL shows have glyphs: `« » × ÷ √ ∛ → ↓
-  ↔ ≤ ≥ ≠ ≈ π Π Σ Γ Δ Ω α β θ λ μ σ ∞ ° ± · … ∈ ∩ ∪ − ∂ ∠ ∡ ⊿ ′ ″ ‹ › ℏ Å
-  ℂ ℚ ℝ ℮ ⅈ ⅉ Ⓓ ⓧ`, the superscript and subscript digits and `⁻`, DB48x's
+  ↔ ≤ ≥ ≠ ≈ π Π Σ Γ Δ Φ Ω α β δ θ λ μ ν ρ σ ∞ ° ± · … ∈ ∩ ∪ − ∂ ∫ ∠ ∡ ⊿
+  ′ ″ ‹ › ℏ Å À é ℂ ℚ ℝ ℮ ⅈ ⅉ Ⓒ Ⓓ ⓧ`, the planets' signs of the constants
+  (`♀ ♂ ♁ ☾ ☿ ♃ ♄ ♆ ⛢`), the superscript and subscript digits and `⁻`, DB48x's
   exponent mark `⁳`, and the overlay's key symbols; `∑ ∏ ⋅ ⨯ ∆ Ω` and
   thin spaces use those of `Σ Π · × Δ Ω` and space. Those Terminus lacks
   are drawn from its glyphs by `tools/glyphsynth.py`. Others show as a box

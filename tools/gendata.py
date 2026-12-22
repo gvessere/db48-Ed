@@ -36,7 +36,9 @@ EXTRA = ['\xab', '\xbb', '\xd7', '\xf7', '\u221a', '\u25c0', '\u25b6', '\u2191',
          # In RPL programs too (DB48x's command names, numbers, units):
          # from Terminus, then drawn from it (glyphsynth.py)
          '\u03a0', '\u0393', '\u2212', '\u2229', '\u222a', '\u2033',
-         '\u2039', '\u203a', '\u210f', '\xb5', '\xc5'] + \
+         '\u2039', '\u203a', '\u210f', '\xb5', '\xc5', '\u03a6',
+         '\u03c1', '\u03bd', '\u03b4', '\xc0', '\xe9', '\u2640',
+         '\u2642'] + \
     list(glyphsynth.CHARS)
 # Characters drawn with another's glyph (gu_look: EXTRA_CP, EXTRA_GI)
 ALIASES = {'\u2211': '\u03a3', '\u220f': '\u03a0', '\u22c5': '\xb7',

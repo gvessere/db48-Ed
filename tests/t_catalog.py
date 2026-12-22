@@ -97,8 +97,8 @@ def at_arm(e):
 # Memory: EdData.bin and EdARM.bin's first part hold what EdData.bin did
 # (fonts, help, the catalog without details); the split costs a header
 X_CATS = int(CONSTS['X_CATS'])
-# (28000: with the glyphs of RPL's signs, about 6 KB in the 4 fonts)
-check('EdData.bin: fonts and help only', len(DATA) < 28000, len(DATA))
+# (31000: with the glyphs of RPL's signs, about 8 KB in the 4 fonts)
+check('EdData.bin: fonts and help only', len(DATA) < 31000, len(DATA))
 check('in memory: the catalog, plus a header', X_CATS - 4 * len(ENTS) <= 40,
       X_CATS - 4 * len(ENTS))
 
