@@ -37,6 +37,11 @@ PGM = ('program', SRC)
 e = Ed(rvars={'Big': PGM}, stack=[b'Big'])
 e.start()
 check('a program opens as its source', e.text() == SHOWN, repr(e.text()))
+check('... with plain fractions, the display mode then restored',
+      e.fracs == 'SmallFractions' and any(
+          'BigFractions' in last for last, _ in
+          [(s if isinstance(s, str) else s.decode(), t) for s, t in e.rlog]),
+      e.fracs)
 check('marked a program, in RPL', e.word(U_ISPGM) == 1
       and e.word(U_LANG) == 4, (e.word(U_ISPGM), e.word(U_LANG)))
 check('the cursor at its start', e.cursor() == 0, e.cursor())

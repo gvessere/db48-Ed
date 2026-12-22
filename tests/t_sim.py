@@ -320,6 +320,18 @@ check('a program with an error: not stored, Ed says so',
       out[-1:] == ['3'], r.out[-300:])
 sheet([r.shots['pgmerr']], OUT + '/s26_pgmerr.png')
 
+# 26b. A program with fractions (shown as ¹/₄ on the stack: Ed's source has
+# 1/4, which compiles) and DB48x's signs (²₃ⅈ⁳→√, each with its glyph):
+# opened without an error, stored back as it was
+r = run(['wait:1500', 'shot:pgmsigns', K['RIGHT'], 'wait:300', EXIT, EXIT,
+         ENTER, 'wait:1500'],
+        ["« 1/4 4 × 1.5E30 DROP 'x²+y₃' DROP 2+3ⅈ DROP » 'Pg' STO",
+         '"Pg" Ed', 'DEPTH', "'Pg' RCL TYPE « » TYPE ==", 'Pg'], {})
+out = r.out.strip().split('\n')
+check('program with fractions and signs: opened, stored back, runs',
+      'rror' not in r.out and out[-3:] == ['0', 'True', '1'], r.out[-300:])
+sheet([r.shots['pgmsigns']], OUT + '/s26_pgmsigns.png')
+
 # 27. A file too big to open, chosen from inside Ed: the message, a key,
 # Ed stops; EdData names the text before it, so Ed starts again on that
 # one (and not on the big one, which would stop it at every start)

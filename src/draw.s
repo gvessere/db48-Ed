@@ -562,7 +562,10 @@ gu_find:
         adds r2, #1
         b gu_find
 gu_hit:
-        add r0, r2, #95
+        ldr r1, =EXTRA_GI       @ (its glyph: its own, or another's)
+        ldr r3, [r11, #U_BASE]
+        add r1, r1, r3
+        ldrb r0, [r1, r2]
         bx lr
 gu_box:
         movs r0, #NGLYPH - 1

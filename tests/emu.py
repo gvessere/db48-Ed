@@ -150,6 +150,7 @@ class Ed:
         self.alloc = CODE + len(self.code) + 8 + gap
         self.rlog = []
         self.errm = ''
+        self.fracs = 'SmallFractions'      # (DB48x's fraction display)
         self.asm_runs = 0
         self.moves = 0
 
@@ -398,6 +399,13 @@ class Ed:
                           2 if isinstance(v, (bytes, Real)) else
                           8 if isinstance(v, tuple) and v[0] == 'program'
                           else 0)
+            elif t == 'Modes':              # (the modes: a program that
+                st.append(('modes', self.fracs))        # sets them back)
+            elif t in ('BigFractions', 'SmallFractions'):
+                self.fracs = t
+            elif t == 'EVAL' and isinstance(st[-1], tuple) and \
+                    st[-1][0] == 'modes':
+                self.fracs = st.pop()[1]
             elif t == 'ToText':
                 v = st.pop()
                 if isinstance(v, tuple) and v[0] == 'program':

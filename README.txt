@@ -276,8 +276,10 @@ The plan is to give them their own catalog, help and snippets in EdData.bin.
 RPL programs
 
 A variable that holds a program, not a text, opens as its source: DB48x's
-→Text of it, the indentation as two spaces a level. It is listed in the Open
-list with the variables that hold a text.
+→Text of it, the indentation as two spaces a level. Fractions are written
+1/4, not as the stack shows them (¹/₄, which doesn't compile back): Ed sets
+BigFractions for that, then your display modes back. It is listed in the
+Open list with the variables that hold a text.
 
 When you save it (quitting, opening another, or Run), Ed builds it first. If
 it compiles, the exit command stores it back as a program
@@ -709,8 +711,11 @@ Limits
 -   Lines are not wrapped: a long line is cut at the column edge (a dotted
     mark shows it), and the cursor's line scrolls sideways.
 -   Besides ASCII, the characters RPL shows have glyphs:
-    « » × ÷ √ → ↓ ↔ ≤ ≥ ≠ ≈ π Σ Δ Ω α β θ λ μ σ ∞ ° ± ² ³ ¹ · … ∈ ′, and the
-    overlay's key symbols. Others show as a box (they are kept as they are).
+    « » × ÷ √ ∛ → ↓ ↔ ≤ ≥ ≠ ≈ π Π Σ Γ Δ Ω α β θ λ μ σ ∞ ° ± · … ∈ ∩ ∪ − ∂ ∠ ∡ ⊿ ′ ″ ‹ › ℏ Å ℂ ℚ ℝ ℮ ⅈ ⅉ Ⓓ ⓧ,
+    the superscript and subscript digits and ⁻, DB48x's exponent mark ⁳, and
+    the overlay's key symbols; ∑ ∏ ⋅ ⨯ ∆ Ω and thin spaces use those of
+    Σ Π · × Δ Ω and space. Those Terminus lacks are drawn from its glyphs by
+    tools/glyphsynth.py. Others show as a box (they are kept as they are).
 -   Run stores and leaves: the program runs outside the editor, which comes
     back when it ends.
 

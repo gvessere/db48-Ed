@@ -17,6 +17,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import catalog        # noqa: E402
 import catdetail      # noqa: E402
+import glyphsynth     # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Characters in the fonts: ASCII 32..126, then EXTRA, then a box for
@@ -31,7 +32,17 @@ EXTRA = ['\xab', '\xbb', '\xd7', '\xf7', '\u221a', '\u25c0', '\u25b6', '\u2191',
          '\u2192', '\u2193', '\u2194', '\u2264', '\u2265', '\u2260', '\u2248',
          '\u03c0', '\u03a3', '\u0394', '\u03a9', '\u03b1', '\u03b2', '\u03b8',
          '\u03bb', '\u03bc', '\u03c3', '\u221e', '\xb0', '\xb1', '\xb2',
-         '\xb3', '\xb9', '\xb7', '\u2026', '\u2208', '\u2032']
+         '\xb3', '\xb9', '\xb7', '\u2026', '\u2208', '\u2032',
+         # In RPL programs too (DB48x's command names, numbers, units):
+         # from Terminus, then drawn from it (glyphsynth.py)
+         '\u03a0', '\u0393', '\u2212', '\u2229', '\u222a', '\u2033',
+         '\u2039', '\u203a', '\u210f', '\xb5', '\xc5'] + \
+    list(glyphsynth.CHARS)
+# Characters drawn with another's glyph (gu_look: EXTRA_CP, EXTRA_GI)
+ALIASES = {'\u2211': '\u03a3', '\u220f': '\u03a0', '\u22c5': '\xb7',
+           '\u2a2f': '\xd7', '\u2206': '\u0394', '\u2126': '\u03a9',
+           '\xa0': ' ', '\u2009': ' ', '\u2006': ' ', '\u2005': ' ',
+           '\u2004': ' ', '\u205f': ' '}
 KEYSYMS = '\u221a\u25c0\u25b6\u2191\u2699\u2190'   # drawn (draw_symbol)
 CHARS = [chr(c) for c in range(32, 127)] + EXTRA
 NGLYPH = len(CHARS) + 1          # + the box
@@ -133,8 +144,8 @@ def make_fonts():
     for name, gap in (('Terminus16b', 1), ('Terminus20b', 1),
                       ('Terminus24b', 1), ('Terminus28b', 1)):  # bold faces
         w, h, gf = bdf_font(name)
-        gl = [draw_symbol(c, w, h, gf('X')) if c in KEYSYMS else gf(c)
-              for c in CHARS]
+        gl = [draw_symbol(c, w, h, gf('X')) if c in KEYSYMS else
+              glyphsynth.synth(c, w, h, gf) or gf(c) for c in CHARS]
         assert all(any(r) for c, r in zip(CHARS, gl) if c != ' '), \
             'a character without a glyph'
         used = [r for r in range(h) if any(g[r] for g in gl)]
@@ -583,7 +594,7 @@ def main():
     consts.append(f'        .equ C_COUNT, {len(COMMANDS)}')
     consts.append(f'        .equ NGLYPH, {NGLYPH}')
     consts.append(f'        .equ NFONTS, {len(fonts)}')
-    consts.append(f'        .equ NEXTRA, {len(EXTRA)}')
+    consts.append(f'        .equ NEXTRA, {len(EXTRA) + len(ALIASES)}')
     consts.append(f'        .equ NSET, {len(settings(fonts))}')
     ents = catalog.entries()
     consts.append(f'        .equ CAT_N, {len(ents)}')
@@ -665,7 +676,13 @@ def main():
     print(f'texts packed: {raw} -> {small} bytes ({len(pairs)} pairs)')
     d.append('@ Characters drawn as glyphs 95 on (glyph_utf8)')
     d.append('        .align 1')
-    d.append('EXTRA_CP: .hword ' + ', '.join(str(ord(c)) for c in EXTRA))
+    cps = [ord(c) for c in EXTRA] + [ord(c) for c in ALIASES]
+    gis = [95 + k for k in range(len(EXTRA))] + \
+        [CHARS.index(t) for t in ALIASES.values()]
+    assert max(gis) < 256
+    d.append('EXTRA_CP: .hword ' + ', '.join(map(str, cps)))
+    d.append('EXTRA_GI: .byte ' + ', '.join(map(str, gis)))
+    d.append('        .align 1')
     sections.append(('HELP', b''.join(b + b'\0' for b in pk_help)))
 
     # Key maps
