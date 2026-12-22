@@ -61,7 +61,7 @@ def shrink(src, w, tw, th, cut=0.34):
 # Digits for the smaller sizes, where shrinking blurs them: 4 x 5, and a
 # 6th row (the middle one doubled) for 4 x 6
 TINY = {'0': '6999 6', '1': '2622 7', '2': 'E168 F', '3': 'E161 E',
-        '4': '9AF2 2', '5': 'F8E1 E', '6': '68E9 6', '7': 'F124 4',
+        '4': '99F1 1', '5': 'F8E1 E', '6': '68E9 6', '7': 'F124 4',
         '8': '6969 6', '9': '6971 6'}
 
 

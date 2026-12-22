@@ -332,6 +332,21 @@ check('program with fractions and signs: opened, stored back, runs',
       'rror' not in r.out and out[-3:] == ['0', 'True', '1'], r.out[-300:])
 sheet([r.shots['pgmsigns']], OUT + '/s26_pgmsigns.png')
 
+# 26c. Fanning, from DB48x's library (config/library.csv): laid out on
+# four lines, stored back unchanged
+FAN = open(os.path.join(os.environ.get('DB48X', '/home/claude/db48x'),
+                        'config/library.csv'), encoding='utf-8').read()
+FAN = FAN[FAN.index('«', FAN.index('"Fanning"')):]
+FAN = FAN[:FAN.index('»') + 1]
+r = run(['wait:1500', 'shot:fanning', K['K2'], K['K2'], 'wait:300',
+         'shot:fanning3', EXIT, EXIT, ENTER, 'wait:1500'],
+        [FAN + " DUP 'Fan' STO 'Fan0' STO", '"Fan" Ed', 'DEPTH',
+         "'Fan' RCL →Str 'Fan0' RCL →Str =="], {})
+out = r.out.strip().split('\n')
+check('Fanning: opened, stored back the same', 'rror' not in r.out
+      and out[-1:] == ['True'], r.out[-300:])
+sheet([r.shots['fanning'], r.shots['fanning3']], OUT + '/s26_fanning.png')
+
 # 27. A file too big to open, chosen from inside Ed: the message, a key,
 # Ed stops; EdData names the text before it, so Ed starts again on that
 # one (and not on the big one, which would stop it at every start)
