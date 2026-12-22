@@ -461,22 +461,26 @@ rc_done:
 @ vdots: r0 = x, r1 = y0, r2 = y1: dotted vertical line (every other
 @ pixel black)
 vdots:
-        push {r4-r6, lr}
+        movs r3, #0
+@ vdots_w: the same, r3 = pixels more to the right (1: 2 pixels wide)
+vdots_w:
+        push {r4-r7, lr}
         mov r4, r0
         mov r5, r1
         mov r6, r2
+        mov r7, r3
 vd_loop:
         cmp r5, r6
         bge vd_done
         mov r0, r5
         mov r1, r4
-        mov r2, r4
+        add r2, r4, r7
         movs r3, #1
         bl hspan
         adds r5, #2
         b vd_loop
 vd_done:
-        pop {r4-r6, pc}
+        pop {r4-r7, pc}
 
 @ clear_screen: all white
 clear_screen:

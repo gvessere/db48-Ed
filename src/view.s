@@ -1436,13 +1436,14 @@ dl_tab:
         adds r4, #1
         b dl_ch
 dl_over:
-        ldr r0, [r11, #L_CCH]   @ Too long: mark the end, skip the rest
-        ldr r1, [r11, #L_FW]
+        ldr r0, [r11, #L_CCH]   @ Too long: mark the end (2 pixels wide),
+        ldr r1, [r11, #L_FW]    @ skip the rest
         mla r0, r0, r1, r6
         mov r1, r7
         ldr r2, [r11, #L_FH]
         add r2, r2, r7
-        bl vdots
+        movs r3, #1
+        bl vdots_w
         ldr r0, [r11, #U_WRAP]  @ Wrapping: the rest on the next row
         cmp r0, #0
         beq dl_rest
