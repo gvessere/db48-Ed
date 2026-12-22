@@ -114,9 +114,14 @@ that pack Ed's texts, 30 KB in all. Ed reads from it only what it uses, each
 part checked against a CRC-32 checksum built into the same Ed:
 
 -   each time it opens a text, the pairs (0.6 KB, kept in memory while it
-    runs; if the read comes back wrong, Ed reads it once more), then the
-    three fonts (18 KB), so that any can be chosen at once, with the SIN key
-    or in Settings;
+    runs; if the read comes back wrong, Ed reads it once more);
+-   the fonts of the screen that is up, as it comes up: the editor's (its
+    text's and, with large menus or a 10×20 status bar, the 10×20), or a
+    list's (its rows' and its title bar's). A font another screen used is
+    read again when you come back (7 to 10 KB, a short wait); one already in
+    place is not. The room for them is the most one screen uses, 18 KB (the
+    14×28 and the 10×20), not the 27 KB of all three. A font chosen with the
+    SIN key or in Settings is read when you choose it;
 -   the help screen when you open it (2.3 KB), into the free room Ed has to
     type in.
 

@@ -1216,6 +1216,9 @@ list_run:
         ldr r8, [r11, #U_BDIRTY] @ No auto build while the list is up:
         str r0, [r11, #U_BDIRTY] @ wait_key only repeats the arrows
         ldr r5, [r11, #U_MODE]  @ (typing in the filter uses EDIT maps)
+        ldr r0, [r11, #U_INLIST] @ The list's fonts in the room of the
+        adds r0, #1             @ editor's (read back as it comes back)
+        str r0, [r11, #U_INLIST]
 lr_build:
         bl list_items
 lr_draw:
@@ -1422,6 +1425,10 @@ lr_enter:
 lr_item:
         bl list_enter
 lr_done:
+        ldr r0, [r11, #U_INLIST]
+        subs r0, #1
+        str r0, [r11, #U_INLIST]
+        bl fonts_sync           @ The editor's fonts back
         bl ui_metrics           @ The bars' font back
         str r5, [r11, #U_MODE]
         movs r0, #0
@@ -1961,6 +1968,7 @@ po_yes:
 list_draw:
         push {r4-r8, r10, r11, lr}
         sub sp, sp, #4
+        bl fonts_sync           @ Its fonts (SIN, Settings may change them)
         bl list_metrics         @ (again each time: Settings may change it)
         bl clear_screen
         bl top_font             @ Title bar (the Status bar setting)

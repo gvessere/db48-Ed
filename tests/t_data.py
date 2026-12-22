@@ -137,16 +137,18 @@ check('missing: the 8x16 font, no help', e.word(L_FW) == 8
 e.run([K['SIGMA']])
 check('missing: no catalog', e.word(U_LKIND) != 0 or e.word(U_LN) == 0, e.word(U_LN))
 
-# The fonts: all three read at start (any can be chosen at once: SIN,
-# Settings), into room set aside for them; damaged, the 8x16 instead
-U_FMASK, U_FRES = 1888, 1884
+# The fonts: those of the screen up, read as it comes up, into room set
+# aside for the most a screen uses (a font and the 10x20 of the menus
+# and bars); damaged, the 8x16 instead. The editor, by default: its text
+# in 14x28, its menus in 10x20 (the status bar's 8x16 is in our code)
+U_FMASK, U_FRES, U_INLIST = 1888, 1884, 1932
 F = {k: int(CONSTS[f'D_FNT{k}N']) for k in (1, 2, 3)}
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.start()
-check('fonts: all three, read', e.word(U_FMASK) == 0b1110
+check("fonts: the editor's, read", e.word(U_FMASK) == 0b1010
       and e.word(L_FW) == 14, (e.word(U_FMASK), e.word(L_FW)))
-check('fonts: room for all three', e.word(U_FRES) ==
-      sum((F[k] + 3) & ~3 for k in (1, 2, 3)), e.word(U_FRES))
+check('fonts: room for a screen, not all three', e.word(U_FRES) ==
+      sum((F[k] + 3) & ~3 for k in (1, 3)), e.word(U_FRES))
 D_FNT3 = int(CONSTS['D_FNT3'])
 bad = bytearray(DATA)
 bad[D_FNT3 + 50] ^= 0xFF
@@ -158,33 +160,56 @@ e.run([K['ENTER']])
 e.type('a')
 check('a font damaged: still edits', e.text() == 'a' + SRC.decode())
 
-# Every font at once: the SIN key through all the text fonts, another
-# list font in Settings, with no message and nothing more read
+# Every font, each read as it is chosen: the SIN key through all the text
+# fonts; a list (Settings) in its font only (12x24), another chosen there
+# (14x28); the editor's back when the list goes, with no message
 SETTINGS = [K['SHIFT'], K['SHIFT'], K['SIGMA']]
-LIST_NEXT = SETTINGS + [K['DOWN'], K['DOWN'], K['ENTER'], K['EXIT']]
+LIST_NEXT = [K['DOWN'], K['DOWN'], K['ENTER']]
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.start()
-n = e.reads.count(('EdData.bin', 'ReadFileAt'))
 seen = []
 for k in range(8):                              # 14b, 8, 8b, 10, 10b, 12...
     e.run([K['SIN']])
     seen.append(e.word(L_FW))
 check('SIN: every text font, in order', seen == [14, 8, 8, 10, 10, 12, 12, 14],
       seen)
+check('SIN: no message', e.word(U_MSG) == 0, message(e))
+e.run(SETTINGS)
+check("a list: its font only", e.word(U_INLIST) == 1
+      and e.word(U_FMASK) == 0b0100, (e.word(U_INLIST), e.word(U_FMASK)))
 e.run(LIST_NEXT)                                # lists 14x28
-check('list font 14x28: at once, no message', e.word(U_MSG) == 0
-      and e.word(1748) == 3, (message(e), e.word(1748)))
-check('no font read again', e.reads.count(('EdData.bin', 'ReadFileAt'))
-      == n, e.reads.count(('EdData.bin', 'ReadFileAt')) - n)
+check('list font 14x28: read at once, no message', e.word(U_MSG) == 0
+      and e.word(1748) == 3 and e.word(U_FMASK) == 0b1000,
+      (message(e), e.word(1748), e.word(U_FMASK)))
+n = e.reads.count(('EdData.bin', 'ReadFileAt'))
+e.run([K['EXIT']])
+check("the list gone: the editor's fonts back", e.word(U_INLIST) == 0
+      and e.word(U_FMASK) == 0b1010 and e.word(L_FW) == 14
+      and e.word(U_MSG) == 0, (e.word(U_FMASK), e.word(L_FW), message(e)))
+check('... read again: two', e.reads.count(('EdData.bin', 'ReadFileAt'))
+      == n + 2, e.reads.count(('EdData.bin', 'ReadFileAt')) - n)
+e.run([K['ENTER']])
+e.type('a')
+check('... and it edits', e.text() == 'a' + SRC.decode())
+# A font in place is kept: the text to 8x16 (in our code), the menus'
+# 10x20 where it was, nothing read
+e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
+e.start()
+n = e.reads.count(('EdData.bin', 'ReadFileAt'))
+e.run([K['SIN']] * 2)                           # 14x28 bold, then 8x16
+check('a font in place: not read again', e.word(L_FW) == 8
+      and e.word(U_FMASK) == 0b0010
+      and e.reads.count(('EdData.bin', 'ReadFileAt')) == n,
+      (e.word(L_FW), e.reads.count(('EdData.bin', 'ReadFileAt')) - n))
 
 # The help: read from the file when it opens, not before; damaged, none
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.start()
 reads = lambda: e.reads.count(('EdData.bin', 'ReadFileAt'))
 r0 = reads()
-check('help: not read at start (the fonts only)', r0 == 3, r0)
-check('help: read when shown', help_count(e) == hn and reads() == r0 + 1,
-      (reads() - r0, hn))
+check('help: not read at start (the fonts only)', r0 == 2, r0)
+check('help: read when shown (and the fonts of the list, the editor\'s '
+      'back)', help_count(e) == hn and reads() == r0 + 4, (reads() - r0, hn))
 bad = bytearray(DATA)
 bad[D_HELP + 100] ^= 0xFF
 e = Ed(files={'a.txt': SRC, 'EdData.bin': bytes(bad)}, stack=[b'a.txt'])

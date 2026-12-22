@@ -67,17 +67,38 @@ fi_scr:
         bx lr
 
 @ ----------------------------------------------------------------------------
-@  fonts_need: -> r0 = the fonts read (bit n: font n, from 1): all three,
-@  so that any can be chosen at once (SIN, Settings)
+@  fonts_need: -> r0 = the fonts the screen up uses (bit n: font n, from
+@  1): the editor, its text's, menus' and status bar's; a list (U_INLIST),
+@  its rows' and title bar's. (Each is read as the screen comes up, into
+@  the same room: fonts_sync.)
 @  fonts_size: r0 = fonts (bits) -> r0 = their room, each on 4 bytes
-@  fonts_room: -> r0 = the room set aside for them
+@  fonts_room: -> r0 = the room set aside for them: the most a screen can
+@  use, a font with 10x20 (menus and bars are 8x16 or 10x20)
 @ ----------------------------------------------------------------------------
 fonts_need:
-        movs r0, #0b1110        @ All of them: any can be chosen at once
+        ldr r2, [r11, #U_INLIST]
+        cmp r2, #0
+        ite eq
+        ldreq r1, [r11, #U_FONT]
+        ldrne r1, [r11, #U_LISTF]
+        mov r0, #1
+        lsl r1, r0, r1
+        ldr r3, [r11, #U_BARF]  @ The top bar: 10x20 or 8x16 (in our code)
+        cmp r3, #0
+        it ne
+        orrne r1, r1, #1 << (UIBIG + 1)
+        cmp r2, #0              @ The editor's menus: 10x20 if large
+        bne fnd_done
+        ldr r3, [r11, #U_UISZ]
+        cmp r3, #0
+        it eq
+        orreq r1, r1, #1 << (UIBIG + 1)
+fnd_done:
+        bic r0, r1, #1          @ (the first is in our code)
         bx lr
 
 fonts_room:
-        movs r0, #0b1110
+        movs r0, #(1 << (UIBIG + 1)) | (1 << (NFONTS - 1))
         b fonts_size
 
 fonts_size:
@@ -127,23 +148,29 @@ fonts_sync:
         bl set_msg
         b fsy_done
 fsy_fit:
-        movs r0, #0
-        str r0, [r11, #U_FOF1]
-        str r0, [r11, #U_FOF2]
-        str r0, [r11, #U_FOF3]
         str r4, [r11, #U_FMASK]
         ldr r6, [r11, #U_FOFF]
         movs r5, #1
 fsy_next:
+        addw r7, r11, #U_FOF1 - 4 @ r7: where font r5's place is kept
+        add r7, r7, r5, lsl #2
         lsr r0, r4, r5
         tst r0, #1
-        beq fsy_skip
-        ldr r0, =FONTN          @ Its place in EdData.bin, size, CRC
-        ldr r1, [r11, #U_BASE]
-        add r0, r0, r1
-        add r0, r0, r5, lsl #3
-        add r0, r0, r5, lsl #2
-        sub r8, r0, #12
+        bne fsy_want
+        movs r0, #0             @ Not used here: dropped (its room reused)
+        str r0, [r7]
+        b fsy_skip
+fsy_want:
+        ldr r0, [r7]            @ Read before at this place: kept there
+        cmp r0, r6              @ (the fonts before it are the same size
+        bne fsy_read            @ as before, it wasn't written over)
+        bl fsy_entry
+        ldr r0, [r8, #4]
+        b fsy_adv
+fsy_read:
+        movs r0, #0
+        str r0, [r7]
+        bl fsy_entry
         str r6, [r11, #U_RDST]
         ldr r0, =STR_DATAF
         ldr r1, [r8]
@@ -157,9 +184,9 @@ fsy_next:
         ldr r1, [r8, #8]
         cmp r0, r1
         bne fsy_bad
-        addw r0, r11, #U_FOF1 - 4
-        str r6, [r0, r5, lsl #2]
+        str r6, [r7]
         ldr r0, [r8, #4]
+fsy_adv:
         adds r0, #3
         bic r0, r0, #3
         add r6, r6, r0
@@ -174,6 +201,17 @@ fsy_skip:
         bl ui_metrics           @ (the bars' and menus' heights)
 fsy_done:
         pop {r4-r8, pc}
+
+@ fsy_entry: r5 = font -> r8 = its entry in FONTN (place in EdData.bin,
+@ size, CRC)
+fsy_entry:
+        ldr r0, =FONTN
+        ldr r1, [r11, #U_BASE]
+        add r0, r0, r1
+        add r0, r0, r5, lsl #3
+        add r0, r0, r5, lsl #2
+        sub r8, r0, #12
+        bx lr
 
 @ ui_font: the bar font as drawing font -> r0 = row height of the bars
 ui_font:

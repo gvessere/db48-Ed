@@ -280,6 +280,7 @@
         .equ U_BARF, 1920       @ Status bar: 0 8x16, 1 10x20 (a setting)
         .equ U_TOPF, 1924       @ and its font and row height (ui_metrics):
         .equ U_TOPH, 1928       @ every top bar, the editor's and the lists'
+        .equ U_INLIST, 1932     @ Lists up (list_run): their fonts read
         .equ WORK, 1936
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,
