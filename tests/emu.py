@@ -62,6 +62,22 @@ NUMS = {'[': 1, ']': 2, '{': 3, '}': 4, '(': 5, ')': 6, '=': 7, ':': 8,
         '7': 19, '8': 20, '9': 21, '/': 22, '4': 24, '5': 25, '6': 26,
         '*': 27, '1': 29, '2': 30, '3': 31, '-': 32, '0': 34}
 
+STORE = ("WHILE DUP SIZE REPEAT DUP TAIL SWAP 1 GET → n « SWAP PATH SWAP IFERR 'n' RCL RCL "
+         "THEN DROP ELSE DROP WHILE IFERR PATH 'n' RCL 1 ToList + RCL THEN DROP PATH SIZE 1 > "
+         "ELSE DROP 0 END REPEAT UPDIR END END 'n' RCL STO WHILE DUP SIZE REPEAT DUP 1 GET EVAL "
+         "TAIL END DROP » END DROP")
+
+
+def plain_sto(src):
+    """The command that stores { names } where each was found, among the
+    enclosing directories, as plain STOs: there are no directories here
+    (t_dirs.py tries it in the real DB48x)."""
+    if '→ n' not in src:
+        return src
+    m = re.search(r'\{ ([^{}]*?) \} ' + re.escape(STORE), src)
+    assert m, src
+    return src[:m.start()] + ' '.join(f"'{n}' STO" for n in m.group(1).split()) + src[m.end():]
+
 
 class RplError(Exception):
     pass
@@ -224,7 +240,7 @@ class Ed:
         elif name == 'PushInteger':
             self.rpl.append(struct.unpack('<i', struct.pack('<I', r0))[0])
         elif name == 'Evaluate':
-            src = bytes(mu.mem_read(r0, r1)).decode('utf-8')
+            src = plain_sto(bytes(mu.mem_read(r0, r1)).decode('utf-8'))
             lr = mu.reg_read(UC_ARM_REG_LR)
             tail = not (CODE <= lr < CODE + len(self.code))
             self.rlog.append((src, tail))

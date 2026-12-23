@@ -135,10 +135,20 @@ SRC_LOAD2:      .ascii " RCL 0 THEN DROP errm 1 END "
                 .asciz "IF OVER TYPE \"\" TYPE == NOT THEN DROP DROP 2 END"
 SRC_EMPTY:      .asciz "\"\""
 SRC_BUILDRPL:   .asciz "IFERR CompileToObject 0 THEN errm 1 END"
-SRC_QSTO:       .asciz "' STO "
+SRC_LIST:       .asciz "{ "
+SRC_SPACE:      .asciz " "
 SRC_COMPILE:    .asciz "CompileToObject "
 STR_PGMERR:     .asciz "Not stored: the program has an error (Build)"
-SRC_STOSTATE:   .asciz "'EdData' STO "
+@ Stores the variables of a list, the last thing pushed first: { Name
+@ EdData } (see exit_command). Each where it was found (RCL also looks in
+@ the enclosing directories, STO does not): up to that directory, STO,
+@ and back. Not found anywhere: in the current directory
+SRC_STOSTATE:   .ascii "EdData } WHILE DUP SIZE REPEAT DUP TAIL SWAP 1 GET "
+                .ascii "→ n « SWAP PATH SWAP IFERR 'n' RCL RCL THEN DROP ELSE DROP "
+                .ascii "WHILE IFERR PATH 'n' RCL 1 ToList + RCL THEN DROP "
+                .ascii "PATH SIZE 1 > ELSE DROP 0 END REPEAT UPDIR END END "
+                .ascii "'n' RCL STO WHILE DUP SIZE REPEAT DUP 1 GET EVAL TAIL END "
+                .asciz "DROP » END DROP "
 SRC_SWAPDROP:   .asciz "SWAP DROP"
 SRC_DROPSP:     .asciz "DROP "
 SRC_RUN:        .asciz " RCL ASM 2"

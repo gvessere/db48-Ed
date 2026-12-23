@@ -2209,7 +2209,7 @@ sb_end:
 @ length. The stack is [name] scratch [EdData [text]].
 exit_command:
         push {r4-r6, lr}
-        addw r0, r11, #U_TMP
+        addw r0, r11, #U_EXCMD
         movs r1, #0
         strb r1, [r0]
         ldr r4, [r11, #U_EXIT]
@@ -2220,25 +2220,32 @@ exit_command:
         ldr r1, [r11, #U_SCR]
         cmp r1, #0
         beq ec_drops
-        ldr r1, [r11, #U_ISVAR] @ 'Name' STO
+        movs r5, #0             @ r5 = 1: the variable too
+        ldr r1, [r11, #U_ISVAR]
         cmp r1, #0
-        beq ec_state
+        beq ec_list
         ldr r1, [r11, #U_DIRTY]
         cmp r1, #0
-        beq ec_state
+        beq ec_list
+        movs r5, #1
         ldr r1, [r11, #U_ISPGM] @ (a program: its source compiled)
         cmp r1, #0
-        beq ec_text
+        beq ec_list
         ldr r1, =SRC_COMPILE
         bl sb_lbl
-ec_text:
-        movs r1, #0x27          @ (U_NAME: the one being edited, also
-        strb r1, [r0], #1       @ when another is opened next)
-        addw r1, r11, #U_NAME
-        bl sb_str
-        ldr r1, =SRC_QSTO
-        bl sb_lbl
+        b ec_list
 ec_state:
+        movs r5, #0
+ec_list:                        @ { Name EdData }, and store them
+        ldr r1, =SRC_LIST
+        bl sb_lbl
+        cmp r5, #0
+        beq ec_nlist
+        addw r1, r11, #U_NAME   @ (U_NAME: the one being edited, also
+        bl sb_str               @ when another is opened next)
+        ldr r1, =SRC_SPACE
+        bl sb_lbl
+ec_nlist:
         ldr r1, =SRC_STOSTATE
         bl sb_lbl
 ec_drops:
@@ -2278,9 +2285,9 @@ ec_run:
         ldreq r1, =SRC_RUNRPL
         bl sb_lbl
 ec_len:
-        addw r0, r11, #U_TMP
+        addw r0, r11, #U_EXCMD
         bl cstrlen
         mov r1, r0
-        addw r0, r11, #U_TMP
+        addw r0, r11, #U_EXCMD
         pop {r4-r6, pc}
         .ltorg
