@@ -853,10 +853,21 @@ cmd_togglemode:
         eor r0, r0, #1
         str r0, [r11, #U_MODE]
         bx lr
+@ cmd_nummode (+): numbers, or back to lower case letters (held in EDIT:
+@ capitals, as SHIFT held; see dispatch)
 cmd_nummode:
         ldr r0, [r11, #U_NUM]
-        eor r0, r0, #1
+        ldr r1, [r11, #U_CAPS]
+        orr r2, r0, r1, lsl #1
+        str r2, [r11, #U_PNUM]
+        cmp r0, #0
+        ite eq
+        moveq r0, #1
+        movne r0, #0
+        movs r1, #0
         str r0, [r11, #U_NUM]
+        it eq                   @ (numbers -> lower case: CAPS off)
+        streq r1, [r11, #U_CAPS]
         bx lr
 cmd_caps:
         ldr r0, [r11, #U_CAPS]

@@ -373,8 +373,9 @@ Letters are where DB48x's alpha mode puts them:
     1 2 3                   x y z
     0 → :    . → ,    = → space    − → _
 
-+ switches between letters and the 123 layer (digits and the symbols of
-assembly):
++ switches between small letters and the 123 layer (digits and the symbols
+of assembly); from capitals it goes to 123 too. Hold + (in EDIT) for
+capitals, as holding SHIFT does:
 
     ⚙ [   1/x ]   √x {   yˣ }   MTH (   '() )
     STO =  VAR :   STK !   SIN "   COS @   TAN ;

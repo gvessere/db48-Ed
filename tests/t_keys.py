@@ -59,6 +59,35 @@ e.hold(LETTERS['k'], 150)
 assert e.text() == 'k', e.text()
 print('hold SHIFT for CAPS, a letter for its capital: ok')
 
+# + in EDIT: a tap goes to numbers, and from them back to small letters
+# (CAPS off); held, capitals (CAPS toggled from before the press, as SHIFT
+# held). In NAV, + held does nothing of that.
+P = K['ADD']
+U_NUM = 52
+e = fresh()
+e.run([P])
+assert (e.word(U_NUM), e.word(U_CAPS)) == (1, 0), 'tap: numbers'
+e.run([P])
+assert (e.word(U_NUM), e.word(U_CAPS)) == (0, 0), 'tap: small letters'
+e.hold(P, 900)
+assert (e.word(U_NUM), e.word(U_CAPS)) == (0, 1), ('held: capitals',
+                                                  e.word(U_NUM), e.word(U_CAPS))
+e.type('a')                                   # (type: CAPS toggled round
+assert e.text() == 'A', e.text()              # capitals only)
+e.run([P])
+assert (e.word(U_NUM), e.word(U_CAPS)) == (1, 0), 'capitals, tap: numbers'
+e.run([P])
+assert (e.word(U_NUM), e.word(U_CAPS)) == (0, 0), 'then small letters'
+e.run([P])                                    # numbers, then held:
+e.hold(P, 900)                                # capitals
+assert (e.word(U_NUM), e.word(U_CAPS)) == (0, 1), 'numbers, held: capitals'
+e.hold(P, 900)
+assert (e.word(U_NUM), e.word(U_CAPS)) == (0, 0), 'held again: CAPS off'
+e = Ed(files={'k.txt': b''}, stack=[b'k.txt']); e.start()   # NAV
+e.hold(P, 900)
+assert e.word(U_CAPS) == 0, 'NAV: + held, no CAPS'
+print('+: tap numbers / small letters, held capitals (EDIT only): ok')
+
 # Held, a SHIFTed key repeats its SHIFTed command: SHIFT ▶ in EDIT goes
 # on down line after line (not right), SHIFT ◀ up
 text = b''.join(b'line %d\n' % i for i in range(60))

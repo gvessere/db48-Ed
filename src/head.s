@@ -86,6 +86,7 @@
         .equ K_RIGHT, 23        @ the right triangle (DM42: down arrow)
         .equ K_SHIFT, 28
         .equ K_EXIT, 33
+        .equ K_ADD, 37          @ +
         .equ K_F1, 38
         .equ K_F6, 43
 
@@ -295,6 +296,7 @@
         .equ D_WID, 2192        @ Drawing font: its glyphs' widths (DB48x's
                                 @ fonts; 0: none)
         .equ D_PROP, 2196       @ 1: draw_str spaces them as they are wide
+        .equ U_PNUM, 2200       @ + pressed: CAPS << 1 | NUM before it
         .equ D_XMAX, 2220       @ draw_str: x not to go past (0: none)
         .equ U_FADV, 2224       @ Each font's step (halfwords; 0: its
                                 @ width): DB48x's, their digits' (a glyph

@@ -624,11 +624,11 @@ class Ed:
             if ch == '.':
                 keys += [K['SHIFT'], 35]; continue
             lower = ch.lower()
+            if lower in LETTERS and not (num and lower in ', ') and num:
+                keys.append(K['ADD']); num = False  # (back to small letters)
             if ch.isupper():
                 keys += caps
             if lower in LETTERS and not (num and lower in ', '):
-                if num:
-                    keys.append(K['ADD']); num = False
                 keys.append(LETTERS[lower])
             elif ch in NUMS:
                 if not num:

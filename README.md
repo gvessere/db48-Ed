@@ -392,8 +392,9 @@ X⇆Y +/- ×10ⁿ             m n o
 0 → :    . → ,    = → space    − → _
 ```
 
-**+** switches between letters and the **123** layer (digits and the
-symbols of assembly):
+**+** switches between small letters and the **123** layer (digits and
+the symbols of assembly); from capitals it goes to 123 too. **Hold +**
+(in EDIT) for capitals, as holding SHIFT does:
 
 ```
 ⚙ [   1/x ]   √x {   yˣ }   MTH (   '() )

@@ -590,6 +590,8 @@ dp_notexit:
         beq dp_key
         cmp r5, #K_SHIFT
         beq dp_capslock
+        cmp r5, #K_ADD          @ + held: letters, CAPS toggled from what
+        beq dp_pluscaps         @ it was before the press
         ldr r6, [r11, #U_LASTCMD]
         orr r0, r6, #32
         cmp r0, #'a'
@@ -601,6 +603,14 @@ dp_notexit:
         mov r0, r6
         bl type_char
         str r6, [r11, #U_LASTCMD]
+        b dp_once
+dp_pluscaps:
+        ldr r0, [r11, #U_PNUM]
+        ubfx r0, r0, #1, #1
+        eor r0, r0, #1
+        str r0, [r11, #U_CAPS]
+        movs r0, #0
+        str r0, [r11, #U_NUM]
         b dp_once
 dp_capslock:
         bl cmd_caps
@@ -672,6 +682,12 @@ dp_rep:
         cmp r0, #0
         bne dp_last
         movs r0, #0             @ Else hold the key if its command repeats
+        cmp r4, #C_NUMMODE      @ (+ in EDIT: held, capitals)
+        bne dp_repc
+        ldr r1, [r11, #U_MODE]
+        cmp r1, #0
+        bne dp_rkey
+dp_repc:
         cmp r4, #C_FIRST        @ (characters repeat too)
         blo dp_rkey
         sub r1, r4, #C_FIRST
