@@ -94,7 +94,7 @@ Download the files from the
 | `Ed.48s` | `Ed`: one RPL program, a small loop with the editor's machine code inside it |
 | `EdCore_src.txt` | The source of the machine code without comments, for `ASM` on the calculator |
 | `Ed_loop.txt` | The loop alone, calling a variable `EdCore` (for code compiled on the calculator) |
-| `EdData.bin` | Ed's [fonts and help](#eddatabin): copy it to the `DATA` folder |
+| `EdData.bin` | Ed's [fonts](#eddatabin): copy it to the `DATA` folder |
 | `EdARM.bin` | The assembly [catalog](#edarmbin), with its details: copy it to the `DATA` folder |
 | `EdSnippets.txt` | The [snippets](#snippets): copy it to the `DATA` folder |
 
@@ -113,13 +113,12 @@ mode (SETUP, then System, then Enable USB Disk; the folder shows as
 `DATA` at the top of the calculator's disk). Do not put it in `STATE`
 or `library`, and keep its name exactly `EdData.bin`.
 
-It holds what Ed doesn't need in memory at all times: the three bigger
-fonts (10×20, 12×24, 14×28, with their bold forms), the help screen, and
-the pairs that pack Ed's texts, 30 KB in all. Ed reads from it only what
-it uses, each part checked against a CRC-32 checksum built into the same
-Ed:
-- each time it opens a text, the pairs (0.6 KB, kept in memory while it
-  runs; if the read comes back wrong, Ed reads it once more);
+It holds only fonts, the three bigger ones (10×20, 12×24, 14×28, with
+their bold forms), 27 KB in all; the help screen and the pairs that pack
+Ed's texts are in Ed itself. Ed reads from it only what it uses, each
+part checked against a CRC-32 checksum built into the same Ed:
+- each time it opens a text, its header (if the read comes back wrong,
+  Ed reads it once more);
 - the fonts of the screen that is up, as it comes up: the editor's (its
   text's and, with large menus or a 10×20 status bar, the 10×20), or a
   list's (its rows' and its title bar's). A font another screen used is
@@ -127,15 +126,12 @@ Ed:
   already in place is not. The room for them is the most one screen
   uses, 18 KB (the 14×28 and the 10×20), not the 27 KB of all three.
   A font chosen with the SIN key or in Settings is read when you choose
-  it;
-- the help screen when you open it (2.3 KB), into the free room Ed has
-  to type in.
+  it.
 
 If the file is missing or wrong, Ed keeps working with what it has built
 in:
 - the 8×16 font only, whatever font you chose (your choice is kept);
-- no help screen, and no catalog either (its texts are packed with the
-  pairs kept in this file);
+- the help screen and the catalog as usual;
 - a message on the help line: `No EdData.bin in DATA` or `EdData.bin is
   damaged or from another Ed`.
 
@@ -710,9 +706,10 @@ free, 4–64 KB), and the undo log the rest, keeping aside what building
 needs (about half the text plus 16 KB) and 6 KB; 512 KB at most. When the
 room to type runs out, save and open the file again.
 
-The size: about 28 KB of code and strings, the 8×16 font (2 KB) and
-2 KB of tables. The other fonts (up to 8 pixels wide a glyph row is a
-byte, wider two) and the help are in `EdData.bin`, the catalog in
+The size: about 28 KB of code and strings, the 8×16 font (2 KB), the
+help screen (2.3 KB), the pairs (0.5 KB) and 2 KB of tables. The other
+fonts (up to 8 pixels wide a glyph row is a byte, wider two) are in
+`EdData.bin`, the catalog in
 `EdARM.bin`; Ed reads from them only what it shows (native API 4's
 `ReadFileAt` reads part of a file), into the end of the scratch or its
 free room. The catalog's syntax and the help screen are packed (byte
@@ -725,10 +722,10 @@ the same pairs; they are unpacked as they are shown.
 | Offset | Size | What |
 |---|---|---|
 | 0 | 4 | `EdD1` |
-| 4 | 4 | CRC-32 (as zlib's) of the first part after these 8 bytes (up to the end of `BPE `) |
+| 4 | 4 | CRC-32 (as zlib's) of the first part after these 8 bytes (the section table) |
 | 8 | 2 | Number of sections, then 2 zero bytes |
-| 12 | 12 each | Per section: its name (4 bytes: `BPE `, `FNT1`, `FNT2`, `FNT3`, `HELP`), offset and length from the file's start (4 bytes each) |
-| … | | The sections, each starting on a multiple of 4: the first part (`BPE `), then those read when used |
+| 12 | 12 each | Per section: its name (4 bytes: `FNT1`, `FNT2`, `FNT3`), offset and length from the file's start (4 bytes each) |
+| … | | The sections, each starting on a multiple of 4, each read when used |
 
 `EdARM.bin` is made the same way (`EdA1`): its first part holds `CATT`
 (per entry: the offset of its name and syntax, its kind and where its
@@ -737,7 +734,7 @@ entry: a CRC-32, then the description and the paragraphs of the details.
 
 Ed's code knows the offsets of its build (`D_*`, `X_*` in
 `src/consts.s`), the CRC of each first part (`D_CRC`, `X_CRC`) and of
-each part read later (`D_FNT1C`…, `D_HELPC`); `tools/gendata.py` writes
+each part read later (`D_FNT1C`…); `tools/gendata.py` writes
 the files and those constants.
 
 `Ed` is the RPL loop around it: EdCore leaves 0 to quit, 1 to start
@@ -772,7 +769,7 @@ again, or 2 with a program to run first.
 | `src/rplio.s` | Arguments, EdState, scratch, load, save, build, run, exit |
 | `src/ui.s` | Prompts, catalog lookup, lists |
 | `src/strings.s` | Messages and the RPL evaluated |
-| `tools/gendata.py` | Generates `src/consts.s`, `src/data.s` (the 8×16 font, key maps, menus, settings) and `build/EdData.bin` (the other fonts, help, the pairs that pack texts), `build/EdARM.bin` (the catalog and its details) |
+| `tools/gendata.py` | Generates `src/consts.s`, `src/data.s` (the 8×16 font, key maps, menus, settings) and `build/EdData.bin` (the other fonts), `build/EdARM.bin` (the catalog and its details) |
 | `tools/catalog.py` | The cheat sheet: syntax and description of each entry |
 | `tools/catdetail.py` | The catalog's details, in `build/EdARM.bin` after its first part |
 | `tools/snippets.py` | The snippets, written to `dist/EdSnippets.txt` |

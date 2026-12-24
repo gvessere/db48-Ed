@@ -357,11 +357,11 @@ cat_count:
         bx lr
 
 @ unpack: r0 = packed text (zero-terminated), r1 = where to write it ->
-@ r0 = the zero written at its end. A byte c with a pair in the BPE section
+@ r0 = the zero written at its end. A byte c with a pair in BPE_TAB (our code)
 @ stands for its two bytes, each maybe a pair again (a stack of them).
 unpack:
-        ldr r2, [r11, #U_DATA]
-        movw r3, #D_BPE
+        ldr r2, =BPE_TAB
+        ldr r3, [r11, #U_BASE]
         add r2, r2, r3
 @ unpack_with: r0, r1 as unpack, r2 = the pairs (BPE, or XBPE of EdARM.bin)
 unpack_with:
@@ -1727,21 +1727,25 @@ li_cfadd:
         adds r5, #1
         b li_end
 li_help:
-        ldr r6, [r11, #U_DATA]  @ Help: each line of its text, read from
-        cmp r6, #0              @ EdData.bin into the spare room (none
-        beq li_end              @ without it)
-        ldr r0, =STR_DATAF
-        movw r1, #D_HELP
-        movw r2, #D_HELPN
-        movw r3, #D_SIZE
-        bl fetch_part
-        movs r6, r0
-        beq li_hnone
-        movw r1, #D_HELPN
-        bl crc32
-        ldr r1, =D_HELPC
-        cmp r0, r1
-        beq li_hline
+        bl spare_room           @ Help: each line of its text (in our
+        movw r2, #HELP_N        @ code) copied into the spare room, as
+        cmp r1, r2              @ the details or snippets read there
+        blo li_hnone
+        str r0, [r11, #U_XBLK]
+        ldr r1, [r11, #U_BUFOFF]
+        add r0, r0, r1
+        ldr r1, [r11, #U_SCR]
+        add r6, r0, r1
+        ldr r1, =HELP_TXT
+        ldr r3, [r11, #U_BASE]
+        add r1, r1, r3
+        mov r3, r6
+li_hcopy:
+        ldrb r0, [r1], #1
+        strb r0, [r3], #1
+        subs r2, #1
+        bne li_hcopy
+        b li_hline
 li_hnone:
         ldr r0, =STR_NOHELP
         bl set_msg

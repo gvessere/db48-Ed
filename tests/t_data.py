@@ -42,7 +42,7 @@ class Files(dict):
         if k == 'EdData.bin':
             self.reads += 1
             if self.reads <= self.bad:
-                v = v[:300] + bytes([v[300] ^ 0x10]) + v[301:]  # (its pairs)
+                v = v[:20] + bytes([v[20] ^ 0x10]) + v[21:]  # (its header)
         return v
 
 
@@ -64,10 +64,11 @@ def help_count(e):
 
 
 # The file: its header, its sections on 4 bytes, the CRC of its first part
-# (in memory: the pairs, the fonts); the help after it, read when shown
+# (the header, in memory); only fonts, each read when used. (The pairs
+# and the help are in Ed's code.)
 CONSTS = dict(re.findall(r'\.equ (\w+), (\w+)', open(os.path.join(
     os.path.dirname(__file__), '..', 'src', 'consts.s')).read()))
-D_RES, D_HELP = int(CONSTS['D_RES']), int(CONSTS['D_HELP'])
+D_RES = int(CONSTS['D_RES'])
 check('EdData.bin: "EdD1", the CRC of its first part', DATA[:4] == b'EdD1'
       and int.from_bytes(DATA[4:8], 'little') == zlib.crc32(DATA[8:D_RES]))
 n = int.from_bytes(DATA[8:10], 'little')
@@ -75,8 +76,8 @@ secs = [(DATA[12 + 12 * i:16 + 12 * i],
          int.from_bytes(DATA[16 + 12 * i:20 + 12 * i], 'little'),
          int.from_bytes(DATA[20 + 12 * i:24 + 12 * i], 'little'))
         for i in range(n)]
-check('sections: BPE, FNT1-3, HELP (the catalog: EdARM.bin), aligned',
-      [s[0] for s in secs] == [b'BPE ', b'FNT1', b'FNT2', b'FNT3', b'HELP']
+check('sections: FNT1-3 only (the catalog: EdARM.bin), aligned',
+      [s[0] for s in secs] == [b'FNT1', b'FNT2', b'FNT3']
       and all(o % 4 == 0 and o + ln <= len(DATA) for _, o, ln in secs),
       secs)
 
@@ -115,14 +116,15 @@ e = ed(f)
 check('damaged: a message', e.word(U_DATA) == 0
       and b'damaged' in message(e), message(e))
 check('damaged: the 8x16 font', e.word(L_FW) == 8, e.word(L_FW))
-check('damaged: no help, no catalog', help_count(e) == 0)
+check('damaged: the help and the catalog still (not in it)',
+      help_count(e) == hn)
 e.run([K['ENTER']])
 e.type('a')
 check('damaged: still edits', e.text() == 'a' + SRC.decode(), e.text())
 
 # From another Ed build: a good file, but not ours
 other = bytearray(DATA)
-other[300] ^= 1
+other[D_RES - 1] ^= 1                           # (in its header)
 other[4:8] = zlib.crc32(bytes(other[8:D_RES])).to_bytes(4, 'little')
 e = ed(Files(bytes(other)))
 check('another build: refused', e.word(U_DATA) == 0
@@ -132,10 +134,11 @@ check('another build: refused', e.word(U_DATA) == 0
 e = ed({'a.txt': SRC, 'EdData.bin': None})
 check('missing: a message', e.word(U_DATA) == 0
       and b'No EdData.bin' in message(e), message(e))
-check('missing: the 8x16 font, no help', e.word(L_FW) == 8
-      and help_count(e) == 0)
+check('missing: the 8x16 font, the help still', e.word(L_FW) == 8
+      and help_count(e) == hn)
 e.run([K['SIGMA']])
-check('missing: no catalog', e.word(U_LKIND) != 0 or e.word(U_LN) == 0, e.word(U_LN))
+check('missing: the catalog still', e.word(U_LKIND) == 0
+      and e.word(U_LN) == CAT_N, e.word(U_LN))
 
 # The fonts: those of the screen up, read as it comes up, into room set
 # aside for the most a screen uses (a font and the 10x20 of the menus
@@ -202,22 +205,15 @@ check('a font in place: not read again', e.word(L_FW) == 8
       and e.reads.count(('EdData.bin', 'ReadFileAt')) == n,
       (e.word(L_FW), e.reads.count(('EdData.bin', 'ReadFileAt')) - n))
 
-# The help: read from the file when it opens, not before; damaged, none
+# The help: in Ed's code, nothing read for it (only the list's font,
+# then the editor's back)
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.start()
 reads = lambda: e.reads.count(('EdData.bin', 'ReadFileAt'))
 r0 = reads()
-check('help: not read at start (the fonts only)', r0 == 2, r0)
-check('help: read when shown (and the fonts of the list, the editor\'s '
-      'back)', help_count(e) == hn and reads() == r0 + 4, (reads() - r0, hn))
-bad = bytearray(DATA)
-bad[D_HELP + 100] ^= 0xFF
-e = Ed(files={'a.txt': SRC, 'EdData.bin': bytes(bad)}, stack=[b'a.txt'])
-e.start()
-check('help damaged: the rest is fine', e.word(U_DATA) != 0
-      and e.word(L_FW) == 14)
-check('help damaged: none, said', help_count(e) == 0
-      and b'No help' in message(e), message(e))
+check('at start: the fonts only', r0 == 2, r0)
+check('help: shown, nothing read for it', help_count(e) == hn
+      and reads() == r0 + 3, (reads() - r0, hn))
 
 print('FAILED:', ' '.join(fails) if fails else 'none')
 sys.exit(1 if fails else 0)

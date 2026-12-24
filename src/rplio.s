@@ -762,8 +762,9 @@ ot_cmdname:
 @ ----------------------------------------------------------------------------
 @  data_load: EdData.bin (DATA folder) read into the scratch's end and
 @  checked: its CRC-32 must be the one this Ed was built with (the file
-@  comes from the same build). Read once more if not; without it, Ed goes
-@  on with its first font, no catalog, help line or help screen.
+@  comes from the same build). Read once more if not. It has only fonts
+@  (its header in memory, each font read when used): without it, Ed has
+@  DB48x's.
 @    r4 tries left   r5 result, then the data
 @ ----------------------------------------------------------------------------
 data_load:
@@ -824,8 +825,8 @@ dlo_none:
 
 @ ----------------------------------------------------------------------------
 @  xdata_load: the first part of EdARM.bin (DATA), the assembly language's
-@  catalog, read into the scratch after EdData.bin (whose pairs unpack its
-@  texts) and checked as EdData.bin. Without it, no catalog (a message if
+@  catalog, read into the scratch after EdData.bin's header (the pairs in
+@  our code unpack its texts) and checked as EdData.bin. Without it, no catalog (a message if
 @  the text is assembly); its details are read one entry at a time
 @  (cat_more).
 @    r5 result, then the data
@@ -837,9 +838,6 @@ xdata_load:
         str r0, [r11, #U_XENT]
         str r0, [r11, #U_XWHY]
         str r0, [r11, #U_HDENT]
-        ldr r0, [r11, #U_DATA]
-        cmp r0, #0
-        beq xl_done
         movw r0, #X_RES
         str r0, [r11, #U_DLEN]
         ldr r0, =STR_ARMF

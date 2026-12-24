@@ -545,7 +545,7 @@ def data_file(sections, magic=b'EdD1', resident=None):
 
 def arm_file(ents, pk_cat, parts, pk_det):
     """EdARM.bin, the assembly language's data, its texts packed with
-    EdData.bin's pairs. First what Ed keeps in memory, read from the
+    the pairs in Ed's code (BPE_TAB). First what Ed keeps in memory, read from the
     file's start: as EdData.bin ("EdA1", the CRC of the rest of this part),
     the sections CATT and CATS. CATT: an entry of 2 halfwords for each
     catalog entry, sorted by name in lower case: its offset in CATS; its
@@ -672,8 +672,13 @@ def main():
     # Packed texts: byte c stands for the two bytes BPE[2c], BPE[2c+1]
     # (each maybe a pair again), or for itself if BPE[2c] is 0 (see unpack
     # in ui.s)
-    sections.append(('BPE ', b''.join(bytes(pairs[k]) if k in pairs
-                                      else b'\0\0' for k in range(256))))
+    bpe_tab = b''.join(bytes(pairs[k]) if k in pairs else b'\0\0'
+                       for k in range(256))
+    d.append('@ The pairs packed texts use (unpack): 2 bytes for each byte')
+    d.append('        .align 2')
+    d.append('BPE_TAB:')
+    for i in range(0, 512, 16):
+        d.append('        .byte ' + ', '.join(map(str, bpe_tab[i:i + 16])))
     raw = sum(len(t) + 1 for t in texts[:nc + nh])
     small = sum(len(b) + 1 for b in packed[:nc + nh]) + 512
     print(f'texts packed: {raw} -> {small} bytes ({len(pairs)} pairs)')
@@ -686,7 +691,14 @@ def main():
     d.append('EXTRA_CP: .hword ' + ', '.join(map(str, cps)))
     d.append('EXTRA_GI: .byte ' + ', '.join(map(str, gis)))
     d.append('        .align 1')
-    sections.append(('HELP', b''.join(b + b'\0' for b in pk_help)))
+    help_txt = b''.join(b + b'\0' for b in pk_help)
+    consts.append(f'        .equ HELP_N, {len(help_txt)}')
+    d.append('@ The help screen, packed: zero-terminated lines, an empty')
+    d.append('@ line twice at the end')
+    d.append('HELP_TXT:')
+    for i in range(0, len(help_txt), 16):
+        d.append('        .byte ' + ', '.join(map(str, help_txt[i:i + 16])))
+    d.append('        .align 1')
 
     # Key maps
     d += ['', '@ Key maps: the command or character for each key code',
@@ -735,10 +747,10 @@ def main():
     d.append('        .align 2')
     with open(os.path.join(ROOT, 'src', 'data.s'), 'w') as f:
         f.write('\n'.join(d) + '\n')
-    # In memory: the pairs; read when used: the fonts, the help
-    order = ['BPE ', 'FNT1', 'FNT2', 'FNT3', 'HELP']
+    # Only fonts: the header in memory, each font read when used
+    order = ['FNT1', 'FNT2', 'FNT3']
     sections.sort(key=lambda s: order.index(s[0]))
-    data, offsets, dres = data_file(sections, resident=1)
+    data, offsets, dres = data_file(sections, resident=0)
     os.makedirs(os.path.join(ROOT, 'build'), exist_ok=True)   # (fresh checkout)
     with open(os.path.join(ROOT, 'build', 'EdData.bin'), 'wb') as f:
         f.write(data)
