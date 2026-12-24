@@ -123,17 +123,20 @@ part checked against a CRC-32 checksum built into the same Ed:
     screen used is read again when you come back (3 to 10 KB, a short wait);
     one already in place is not. The room for them is the most Ed's fonts
     take on one screen, 21 KB (the 8×16, 10×20 and 14×28), not the 30 KB of
-    all four, and 2 KB more for DB48x's (below). A font chosen with the SIN
-    key or in Settings is read when you choose it.
+    all four. A font chosen with the SIN key or in Settings is read when you
+    choose it.
 
 DB48x's fonts are drawn by DB48x when a screen uses one: Ed gives it its
-characters, one per line, a few at a time, to draw with →Grob (at the font's
-size), reads the bitmap back as text (→Str), and keeps each character
-centred on a step as wide as the font's digits (a wider letter, M or W,
-spreads into its neighbours' margins), so that the text keeps its columns.
-In the bars and the menus, letters are spaced as wide as they are, as DB48x
-spaces them. A font takes 0.1 to 0.3 s to draw on the calculator, each time
-a screen needs it. The biggest (the editor font, 28×54) need more room than
+characters, one per line, up to 60 at a time, to draw with →Grob (at the
+font's size), reads the bitmap back as text (→Str) into a data object made
+for that (12 KB, less if memory is short) and dropped after, and keeps each
+character centred on a step as wide as the font's digits (a wider letter, M
+or W, spreads into its neighbours' margins), so that the text keeps its
+columns. In the bars and the menus, letters are spaced as wide as they are,
+as DB48x spaces them. A font takes 6 to 16 RPL calls to draw, each time a
+screen needs it. So that DB48x has room for them, Ed leaves 24 KB of RPL
+memory free while it runs (taken from its undo log, which still gets at
+least its minimum). The biggest (the editor font, 28×54) need more room than
 Ed set aside: Ed takes it from the room to type in (keeping at least 1 KB),
 and says so if there isn't enough (a font in memory stands for it). The
 calculator's own fonts (Mono, Skr mono, Free42) have only ASCII: DB48x draws
@@ -155,9 +158,8 @@ from the same release. A file from another release is refused (EdData.bin as
 
 Keeping these out of Ed saves their size twice: once in the variable or
 library file, once more in the copy DB48x makes to run it. While Ed runs,
-what it reads of them stays at the end of its scratch: about 27 KB (4.2 KB
-of catalog, 21 KB of fonts and 2 KB for DB48x's); when Ed isn't running,
-nothing.
+what it reads of them stays at the end of its scratch: about 25 KB (4.2 KB
+of catalog and 21 KB of fonts); when Ed isn't running, nothing.
 
 EdARM.bin
 
@@ -696,8 +698,9 @@ it.
 
 The sizes: the scratch gets the text, room to type (a quarter of what is
 free, 4–64 KB), and the undo log the rest, keeping aside what building needs
-(about half the text plus 16 KB) and 6 KB; 512 KB at most. When the room to
-type runs out, save and open the file again.
+(about half the text plus 16 KB), 6 KB, and 24 KB for DB48x to draw its
+fonts in (from the undo log, down to its minimum); 512 KB at most. When the
+room to type runs out, save and open the file again.
 
 The size: about 31 KB of code and strings, the help screen (2.3 KB), the
 pairs (0.5 KB) and 3 KB of tables (key maps, menus and their shortcuts,

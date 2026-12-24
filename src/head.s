@@ -310,7 +310,8 @@
         .equ D_GW, 2264         @ Drawing font: its glyphs' width (D_FW:
                                 @ the step)
         .equ D_MASK, 2268       @ draw_glyph: the columns of a row drawn
-        .equ WORK, 2272         @ (a multiple of 8: sp stays aligned)
+        .equ U_FWBUF, 2272      @ fw_begin: the size of the data object
+        .equ WORK, 2280         @ (a multiple of 8: sp stays aligned)
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,
         .equ ACC_MS2, 360000    @ 26x after 3 s), 64x from 4.8 s
@@ -338,7 +339,10 @@
                                 @ then the gap buffer, at U_BUFOFF
         .equ SLACKMIN, 4096     @ Room to type at least this much
         .equ GAPMIN, 1024       @ Room to type kept when fonts take some
-        .equ FWTMP, 2048        @ Room for DB48x's drawings (fw_eval)
+        .equ FWBUF, 12288       @ DB48x's drawings: read into a data
+                                @ object this big at most (fw_begin)
+        .equ FWFREE, 24576      @ RPL memory left free for DB48x to draw
+                                @ fonts in (taken from the undo log)
         .equ SLACKMAX, 65536    @ and at most this much more
         .equ SCRMAX, 0x80000    @ Scratch size at most (512K)
         .equ RESERVE, 6144      @ RPL memory always left free

@@ -264,8 +264,11 @@ class Ed:
             mu.mem_write(r3, pick.encode()[:63] + b'\0')
             res = 0 if pick else 1
         elif name == 'NewData':
-            assert r0 + 64 < self.free, ('no memory', r0, self.free)
-            self.rpl.append(self.new_data(bytes(r0)))
+            if r0 + 64 >= self.free:            # (DB48x: Out of memory)
+                self.errm = 'Out of memory'
+                res = 1
+            else:
+                self.rpl.append(self.new_data(bytes(r0)))
         elif name == 'DataBytes':
             v = self.rpl[-r0] if 0 < r0 <= len(self.rpl) else None
             if isinstance(v, Data):
@@ -434,7 +437,8 @@ class Ed:
             elif t == '→Str' and isinstance(st[-1], tuple) and \
                     st[-1][0] == 'grob':
                 g = st.pop()[1]
-                assert len(g) + 64 < self.free, ('no memory', len(g))
+                if len(g) + 64 >= self.free:
+                    raise RplError('Out of memory')
                 st.append(g)
             elif t == 'Modes':              # (the modes: a program that
                 st.append(('modes', self.fracs))        # sets them back)

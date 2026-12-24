@@ -629,8 +629,10 @@ ot_share:
         cmp r7, r0
         it gt
         movgt r7, r0
-        sub r8, r6, r7          @ the rest for undo
-        ldr r0, =SCRMAX         @ (not more than SCRMAX in all)
+        sub r8, r6, r7          @ the rest for undo, less FWFREE (RPL
+        sub r8, r8, #FWFREE     @ memory left free: DB48x draws fonts in
+        ldr r0, =SCRMAX         @ it, in a few calls; not more than
+                                @ SCRMAX in all)
         movw r1, #S_UNDO
         subs r0, r0, r1
         subs r0, r0, r4

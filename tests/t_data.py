@@ -157,7 +157,6 @@ check('missing: the catalog still', e.word(U_LKIND) == 0
 # menus in 10x20, its status line in 8x16
 U_FRES, U_INLIST = 1884, 1932
 F = {k: (int(CONSTS[f'D_FNT{k}N']) + 3) & ~3 for k in (0, 1, 2, 3)}
-FWTMP = 2048
 reads = lambda e: e.reads.count(('EdData.bin', 'ReadFileAt'))
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.start()
@@ -165,7 +164,7 @@ check("fonts: the editor's, read", e.word(U_FMASK) == 0b1011
       and e.word(L_FW) == 14 and reads(e) == 3,
       (e.word(U_FMASK), e.word(L_FW), reads(e)))
 check('fonts: room for a screen of them', e.word(U_FRES) ==
-      F[0] + F[1] + F[3] + FWTMP, e.word(U_FRES))
+      F[0] + F[1] + F[3], e.word(U_FRES))
 
 # SIN: Ed's fonts each then bold; then DB48x's 13, drawn as chosen; then
 # Ed's first again

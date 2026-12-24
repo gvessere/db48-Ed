@@ -135,8 +135,7 @@ frs_done:
 @  fonts_size: r0 = fonts (bits) -> r0 = their room, each on 4 bytes
 @  font_bytes: r0 = font -> r0 = its room, on 4 bytes (0: not known)
 @  fonts_room: -> r0 = the room set aside at first: what Ed's fonts take
-@  on a screen at most (8x16, 10x20, 14x28), and FWTMP at its end where
-@  DB48x's drawings are read (fw_eval); more as needed (scr_grow)
+@  on a screen at most (8x16, 10x20, 14x28); more as needed (scr_grow)
 @ ----------------------------------------------------------------------------
 fonts_need:
         push {r4-r6, lr}
@@ -216,7 +215,7 @@ fb_zero:
         bx lr
 
 fonts_room:
-        movw r0, #((D_FNT0N + 3) & ~3) + ((D_FNT1N + 3) & ~3) + ((D_FNT3N + 3) & ~3) + FWTMP
+        movw r0, #((D_FNT0N + 3) & ~3) + ((D_FNT1N + 3) & ~3) + ((D_FNT3N + 3) & ~3)
         bx lr
 
 @ ed_descs: Ed's fonts' sizes from FONTS if EdData.bin is there, else
@@ -287,7 +286,6 @@ fsy_pnext:
         blt fsy_probe
         mov r0, r4
         bl fonts_size
-        add r0, r0, #FWTMP      @ (its end: DB48x's drawings, read)
         ldr r1, [r11, #U_FRES]
         cmp r0, r1
         bls fsy_fit
@@ -393,45 +391,42 @@ fw_probe:
         sub r0, r0, #8
         mov sp, r0
         str r12, [sp]
-        movs r8, #0             @ r8 = widest ink   r6 = line height
-        movs r6, #0             @ r4 = which character   r7 = the 0's
-        movs r7, #0             @ step
-        movs r4, #0
-fwp_char:
-        ldr r0, =STR_FWPROBE    @ Its widest letters, one at a time
-        ldr r1, [r11, #U_BASE]
-        add r0, r0, r1
-        add r0, r0, r4
-        movs r1, #1
-        bl push_text
+        bl fw_begin
         cmp r0, #0
-        bne fwp_bad
-        mov r0, r10
-        bl fw_eval              @ -> r0 = 0, r1 = the bitmap's text
-        cmp r0, #0
-        bne fwp_bad
-        mov r0, r1
-        bl bm_head              @ -> r0 = width, r1 = height, r2 = its hex
+        bne fwp_nobuf
+        ldr r0, =STR_FWPROBE    @ Ten 0s: its step, its line height
+        bl fw_probe_text
         cmp r0, #0
         beq fwp_bad
-        mov r6, r1
-        mov r7, r0              @ (r7: the last one's width: the 0's)
-        mov r3, r1
-        mov r1, r0
-        mov r0, r2
-        movs r2, #0
+        mov r5, r0
+        movs r3, #10
+        udiv r0, r0, r3
+        push {r0, r3}           @ (the 0s' step; sp stays aligned)
+        mov r6, r1              @ r6 = line height
+        ldr r0, =STR_FWWIDE     @ Its widest letters, a line each
+        bl fw_probe_text
+        cmp r0, #0
+        beq fwp_bad1
+        mov r5, r0              @ r5 width   r7 hex   r8 widest   r4 line
+        mov r7, r2
+        movs r8, #0
+        movs r4, #0
+fwp_line:
+        mov r0, r7
+        mov r1, r5
+        mul r2, r4, r6
+        mov r3, r6
         bl bm_ink               @ -> r0 = first column, r1 = ink width
-        cmp r4, #8              @ (the 0: its step, not its ink)
-        beq fwp_next
         cmp r1, r8
         it gt
         movgt r8, r1
-fwp_next:
         adds r4, #1
-        cmp r4, #9
-        blt fwp_char
+        cmp r4, #8
+        blt fwp_line
+        pop {r7, r12}           @ r7 = the step
+        bl fw_end
         cmp r6, #4
-        blt fwp_bad
+        blt fwp_none
         adds r8, #1             @ The cell: widest + 1, 4 to 32
         cmp r8, #4
         it lt
@@ -461,7 +456,12 @@ fwp_next:
         addw r3, r11, #U_FADV
         strh r7, [r3, r10, lsl #1]
         b fwp_ret
+fwp_bad1:
+        pop {r0, r12}
 fwp_bad:
+        bl fw_end
+fwp_nobuf:
+fwp_none:
         addw r3, r11, #U_FDESC  @ Can't be drawn: left out
         add r3, r3, r10, lsl #3
         movw r0, #0xFFFF
@@ -471,10 +471,38 @@ fwp_ret:
         mov sp, r1
         pop {r4-r10, pc}
 
-@ fw_eval: r0 = font, the text to draw on the stack -> r0 = 0 (r1 = the
-@ text of its bitmap, at the font room's end, r2 = its length), 2 if it
-@ doesn't fit there, else 1 (the stack as before the text). Call with
-@ sp 8-byte aligned.
+@ fw_probe_text: r0 = label of a text, r10 = font -> r0 = the width of
+@ its bitmap (0: not drawn), r1 = its height, r2 = its hex
+fw_probe_text:
+        push {r4, lr}
+        ldr r1, [r11, #U_BASE]
+        add r4, r0, r1
+        mov r0, r4
+        bl cstrlen
+        mov r1, r0
+        mov r0, r4
+        bl push_text
+        cmp r0, #0
+        bne fpt_no
+        mov r0, r10
+        bl fw_eval
+        cmp r0, #0
+        bne fpt_no
+        mov r0, r1
+        bl bm_head
+        pop {r4, pc}
+fpt_no:
+        movs r0, #0
+        pop {r4, pc}
+
+@ fw_eval: r0 = font, the text to draw on the stack, fw_begin's data
+@ object under it -> r0 = 0 (r1 = the text of its bitmap, in that data
+@ object, until the next RPL call; r2 = its length), 2 if it doesn't fit
+@ there, else 1 (the stack as before the text). Call with sp 8-byte
+@ aligned.
+@ fw_begin: -> r0 = 0 if a data object (U_FWBUF bytes, FWBUF at most,
+@ less if memory is short) is pushed for fw_eval to read into
+@ fw_end: drops it
 fw_eval:
         push {r4-r7, lr}
         sub sp, sp, #4
@@ -496,21 +524,23 @@ fw_eval:
         bl eval_src
         cmp r0, #0
         bne fwe_bad
-        ldr r0, [r11, #U_FOFF]  @ The text into the font room's end
-        ldr r1, [r11, #U_FRES]  @ (FWTMP: no font goes there)
-        add r0, r0, r1
-        sub r7, r0, #FWTMP      @ r7 = its place in the scratch
-        movw r6, #FWTMP - 1     @ (r6: room, a byte left for a zero)
-        ldr r0, [r11, #U_SCR]
-        add r0, r0, r7
+        movs r0, #2             @ The text into the data object below it
+        addw r1, r11, #U_INT    @ (fw_begin)
+        addw r2, r11, #U_TLEN
+        rpl DataBytes
+        cmp r0, #0
+        bne fwe_bad
+        ldr r7, [r11, #U_INT]   @ r7 = where
+        ldr r6, [r11, #U_FWBUF] @ (r6: room, a byte left for a zero)
+        subs r6, #1
+        mov r0, r7
         mov r1, r6
         bl pop_text
         cmp r0, #0
         bne fwe_err
         cmp r1, r6
         bhi fwe_long
-        ldr r0, [r11, #U_SCR]
-        add r0, r0, r7
+        mov r0, r7
         movs r3, #0
         strb r3, [r0, r1]
         mov r2, r1
@@ -530,6 +560,33 @@ fwe_bad:
 fwe_ret:
         add sp, sp, #4
         pop {r4-r7, pc}
+
+fw_begin:
+        push {r4, lr}
+        movw r4, #FWBUF
+fb_try:
+        mov r0, r4
+        rpl NewData
+        cmp r0, #0
+        beq fb_ok
+        ldr r0, =SRC_CLRERR     @ (no memory: smaller)
+        bl eval_lbl
+        lsr r4, r4, #1
+        cmp r4, #1024
+        bhs fb_try
+        movs r0, #1
+        pop {r4, pc}
+fb_ok:
+        str r4, [r11, #U_FWBUF]
+        bl relocate
+        movs r0, #0
+        pop {r4, pc}
+
+fw_end:
+        push {r4, lr}
+        ldr r0, =SRC_DROP
+        bl eval_lbl
+        pop {r4, pc}
 
 @ bm_head: r0 = "bitmap W H hex" -> r0 = W (0: not one), r1 = H, r2 = the
 @ hex; U_FWBG = the bit of its first pixel (the background)
@@ -691,19 +748,23 @@ frn_zero:
         str r2, [r1], #4
         b frn_zero
 frn_zeroed:
-        ldr r0, [sp, #4]        @ Glyphs a chunk: as FWTMP allows (a
+        bl fw_begin             @ (a data object to read into)
+        cmp r0, #0
+        bne frn_nobuf
+        ldr r0, [sp, #4]        @ Glyphs a chunk: as U_FWBUF allows (a
         addw r3, r11, #U_FDESC  @ line as wide as two cells: a hex digit
-        add r3, r3, r0, lsl #3  @ for 4 pixels), 1 to 48
-        ldrh r0, [r3]
+        add r3, r3, r0, lsl #3  @ for 4 pixels), 1 to 60 (->Grob draws
+        ldrh r0, [r3]           @ 255 bytes of text at most)
         ldrh r1, [r3, #2]
         mul r4, r0, r1
         lsr r4, r4, #1          @ r4 = a glyph's text
         adds r4, #1
-        movw r1, #FWTMP - 64
+        ldr r1, [r11, #U_FWBUF]
+        subs r1, #64
         udiv r0, r1, r4
-        cmp r0, #48
+        cmp r0, #60
         it gt
-        movgt r0, #48
+        movgt r0, #60
         cmp r0, #1
         blt frn_fail
         str r0, [sp, #16]
@@ -728,10 +789,8 @@ frn_chunk:
         bne frn_fail
         ldr r0, [sp, #4]
         bl fw_eval
-        cmp r0, #2
-        beq frn_halve
-        cmp r0, #0
-        bne frn_fail
+        cmp r0, #0              @ Too long, or no memory: half as many
+        bne frn_halve
         mov r0, r1
         bl bm_head              @ r6 width   r7 hex   r8 band height
         cmp r0, #0
@@ -795,12 +854,15 @@ frn_halve:
         str r0, [sp, #16]
         b frn_chunk
 frn_box:
+        bl fw_end
         ldr r0, [sp, #4]
         ldr r1, [sp, #8]
         bl fw_box
         movs r0, #0
         b frn_ret
 frn_fail:
+        bl fw_end
+frn_nobuf:
         movs r0, #1
 frn_ret:
         ldr r1, [sp]
