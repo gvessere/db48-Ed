@@ -26,7 +26,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 MODELS = ['dm42n', 'dm42']     # CALC_MODEL for the emulator in tests/
-NEEDS = {'t_features.py': 'CHESS_SRC', 't_sim.py': 'DB50X_SIM'}
+NEEDS = {'t_features.py': 'CHESS_SRC', 't_sim.py': 'DB50X_SIM',
+         't_dirs.py': 'DB50X_SIM'}
 
 
 def run(cmd, cwd=ROOT, env=None):
@@ -73,7 +74,7 @@ def main():
             if need and not os.environ.get(need):
                 print(f'skip {os.path.basename(t)} (set {need})')
                 continue
-            models = ['dm42n'] if os.path.basename(t) == 't_sim.py' else MODELS
+            models = ['dm42n'] if need == 'DB50X_SIM' else MODELS
             for model in models:
                 run([sys.executable, t], env=dict(env, CALC_MODEL=model))
     print('dist/: ' + '  '.join(sorted(os.listdir(dist))))

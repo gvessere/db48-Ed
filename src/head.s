@@ -176,6 +176,8 @@
         .equ HISTN, 32
         .equ U_TMP, 736         @ Text being built, 320 bytes
         .equ TMPN, 320
+        .equ U_EXCMD, U_PREV    @ The exit command (at most 530 bytes): over
+                                @ U_PREV to U_MSGBUF, no longer needed
         .equ U_MSGBUF, 1056     @ Message on the help line, 64 bytes
         .equ U_TLEN, 1120       @ Length for PopText
         .equ U_INT, 1124        @ Integer for PopInteger
@@ -477,7 +479,7 @@ main_exit:
         bl exit_command         @ r0, r1 = source to evaluate, length
 @ Tail call: Evaluate returns to DB48x directly, where we were called from
 @ (db48x_native_call, which sets its own sp and registers back). The work
-@ area stays: the source is in it (U_TMP), and freed stack would be
+@ area stays: the source is in it (U_EXCMD), and freed stack would be
 @ overwritten by Evaluate's own frames while it parses it.
         ldr r12, [r9, #Evaluate]
         movw r2, #WORK + 36     @ Our return address (pushed last of
