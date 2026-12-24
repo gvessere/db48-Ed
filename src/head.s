@@ -87,6 +87,7 @@
         .equ K_SHIFT, 28
         .equ K_EXIT, 33
         .equ K_ADD, 37          @ +
+        .equ K_MREL, 50         @ (wait_key: a menu key came up)
         .equ K_F1, 38
         .equ K_F6, 43
 
@@ -297,6 +298,11 @@
                                 @ fonts; 0: none)
         .equ D_PROP, 2196       @ 1: draw_str spaces them as they are wide
         .equ U_PNUM, 2200       @ + pressed: CAPS << 1 | NUM before it
+        .equ U_MPCMD, 2204      @ A menu key down: its command, run when
+                                @ it comes up (held: its shortcut shown)
+        .equ U_MSLOT, 2208      @ and its slot (menu row * 6 + key)
+        .equ U_MSHOW, 2212      @ Held: its slot + 1, the shortcut shown
+        .equ U_KNEXT, 2216      @ A key that came while one was held
         .equ D_XMAX, 2220       @ draw_str: x not to go past (0: none)
         .equ U_FADV, 2224       @ Each font's step (halfwords; 0: its
                                 @ width): DB48x's, their digits' (a glyph

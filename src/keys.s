@@ -12,6 +12,13 @@
 @ ----------------------------------------------------------------------------
 wait_key:
         push {r4-r6, lr}
+        ldr r0, [r11, #U_KNEXT] @ A key that came while a menu key was
+        cmp r0, #0              @ held (its command ran first)
+        beq wk_noknext
+        movs r1, #0
+        str r1, [r11, #U_KNEXT]
+        pop {r4-r6, pc}
+wk_noknext:
         ldr r4, [r11, #U_HELD]  @ A key held down: repeat it until it
         cmp r4, #0              @ comes up
         beq wk_normal
@@ -40,11 +47,28 @@ wk_held:
         movs r1, #0             @ Another key
         str r1, [r11, #U_HELD]
         str r1, [r11, #U_REPN]
+        bl wk_menu              @ (a menu key held: it comes up first)
         pop {r4-r6, pc}
 wk_up:
         movs r0, #0
         str r0, [r11, #U_HELD]
-        b wk_normal
+        str r0, [r11, #U_REPN]
+        bl wk_menu
+        cmp r0, #0
+        beq wk_normal
+        pop {r4-r6, pc}
+
+@ wk_menu: r0 = the next key (0: none) -> r0 = K_MREL if a menu key was
+@ down (the key kept for the next wait_key), else r0
+wk_menu:
+        ldr r1, [r11, #U_MPCMD]
+        ldr r2, [r11, #U_MSHOW]
+        orrs r1, r1, r2
+        it eq
+        bxeq lr
+        str r0, [r11, #U_KNEXT]
+        movs r0, #K_MREL
+        bx lr
 wk_htime:
         ldr r0, [r11, #U_REPN]  @ Repeating while the text slides: the
         cmp r0, #0              @ next when the slide is nearly there
@@ -582,6 +606,53 @@ dispatch:
         str r0, [r11, #U_MARK]
         pop {r4-r6, pc}
 dp_notexit:
+        cmp r5, #K_MREL         @ A menu key up: its command, unless it
+        bne dp_nmrel            @ was held (its shortcut shown)
+        movs r1, #0
+        ldr r0, [r11, #U_MSHOW]
+        str r1, [r11, #U_MSHOW]
+        ldr r4, [r11, #U_MPCMD]
+        str r1, [r11, #U_MPCMD]
+        cmp r0, #0
+        bne dp_out
+        cmp r4, #0
+        beq dp_out
+        b dp_this
+dp_nmrel:
+        cmp r5, #K_F1           @ A menu key: down, nothing yet; held, its
+        blt dp_nmenu            @ shortcut; up, its command
+        cmp r5, #K_F6
+        bgt dp_nmenu
+        ldr r0, [r11, #U_REPN]
+        cmp r0, #0
+        beq dp_mdown
+        ldr r0, [r11, #U_MPCMD] @ Held: the shortcut shown (once)
+        cmp r0, #0
+        beq dp_out
+        movs r0, #0
+        str r0, [r11, #U_MPCMD]
+        ldr r0, [r11, #U_MSLOT]
+        adds r0, #1
+        str r0, [r11, #U_MSHOW]
+        b dp_out
+dp_mdown:
+        ldr r0, [r11, #U_MSET]  @ Its slot: menu row (with SHIFT) * 6 +
+        add r0, r0, r0, lsl #1  @ key
+        ldr r1, [r11, #U_SHIFT]
+        add r0, r0, r1
+        movs r1, #6
+        mul r0, r0, r1
+        add r0, r0, r5
+        subs r0, #K_F1
+        str r0, [r11, #U_MSLOT]
+        mov r0, r5
+        bl key_command
+        cmp r0, #0
+        beq dp_out
+        str r0, [r11, #U_MPCMD]
+        str r5, [r11, #U_HELD]  @ (to know when it comes up)
+        b dp_out
+dp_nmenu:
         ldr r0, [r11, #U_REPN]  @ A key held in EDIT: SHIFT toggles CAPS,
         cmp r0, #0              @ a letter becomes its other case
         beq dp_key
@@ -682,6 +753,8 @@ dp_rep:
         cmp r0, #0
         bne dp_last
         movs r0, #0             @ Else hold the key if its command repeats
+        cmp r5, #K_MREL         @ (not a menu key's: it came up)
+        beq dp_held
         cmp r4, #C_NUMMODE      @ (+ in EDIT: held, capitals)
         bne dp_repc
         ldr r1, [r11, #U_MODE]

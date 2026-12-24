@@ -88,6 +88,30 @@ e.hold(P, 900)
 assert e.word(U_CAPS) == 0, 'NAV: + held, no CAPS'
 print('+: tap numbers / small letters, held capitals (EDIT only): ok')
 
+# A menu key: its command when it comes up; held, its keyboard shortcut in
+# its slot (SHIFT F2 Open: VAR), nothing run
+U_MSHOW, U_INLIST, U_LKIND = 2212, 1932, 260
+F2 = 39
+e = Ed(files={'k.txt': b'x\n'}, stack=[b'k.txt']); e.start()
+e.run([S, F2])
+assert (e.word(U_INLIST), e.word(U_LKIND)) == (1, 3), 'a tap: Open'
+e.run([K['EXIT']])
+e.run([S])
+e.keys.append(F2)
+e.run([], idle_ms=900)
+assert e.word(U_MSHOW) == 6 + 1 + 1 and e.word(U_INLIST) == 0, \
+    ('held: its shortcut shown', e.word(U_MSHOW))
+e.save(os.path.join(os.path.dirname(__file__), 'out', 'menu_shortcut.png'))
+e.keys.append(0)
+e.run([])
+assert e.word(U_MSHOW) == 0 and e.word(U_INLIST) == 0, 'up: nothing run'
+e.run([S])                          # Held, then another key: Open first
+e.keys.append(F2)
+e.run([], idle_ms=100)
+e.run([K['EXIT']])
+assert e.word(U_INLIST) == 0 and e.word(U_MSHOW) == 0, 'then EXIT: closed'
+print('menu keys: run when up, held their shortcut: ok')
+
 # Held, a SHIFTed key repeats its SHIFTed command: SHIFT ▶ in EDIT goes
 # on down line after line (not right), SHIFT ◀ up
 text = b''.join(b'line %d\n' % i for i in range(60))

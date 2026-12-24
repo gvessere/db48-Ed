@@ -466,8 +466,11 @@ the column width; all three are in the settings too. ENTER and EXIT switch
 between EDIT and NAV, as before.
 
 A long label falls back to the bar font so it fits (with DB48x's fonts, its
-letters closer together too). With 3 rows the row the F keys use now is
-black. With 1 row it changes with SHIFT. With 0 rows the F keys still work.
+letters closer together too). Hold a menu key: its slot shows the key that
+does the same thing, if there is one (SHIFT F2, Open: VAR; S for SHIFT, SS
+for SHIFT SHIFT); nothing runs. A menu key's command runs when the key comes
+up. With 3 rows the row the F keys use now is black. With 1 row it changes
+with SHIFT. With 0 rows the F keys still work.
 
 The busy icon
 

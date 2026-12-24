@@ -1806,6 +1806,16 @@ draw_menus:
         mul r0, r0, r6          @ y of the first row
         rsb r5, r0, #240
         ldr r4, [r11, #U_SHIFT]
+        ldr r0, [r11, #U_MSHOW] @ (a menu key held: its row)
+        cmp r0, #0
+        beq dm_one
+        subs r0, #1
+        movs r1, #6
+        udiv r0, r0, r1
+        movs r1, #3
+        udiv r2, r0, r1
+        mls r4, r2, r1, r0
+dm_one:
         cmp r6, #1
         beq dm_row
         movs r4, #2
@@ -1942,8 +1952,27 @@ dmr_label:
         mul r0, r0, r1
         ldr r1, [r11, #U_BASE]
         ldr r2, =MENU_LBL
+        movs r3, #12            @ This key held: its shortcut, if any
+        udiv r3, r0, r3         @ (r0 = its slot * 12)
+        ldr r12, [r11, #U_MSHOW]
+        subs r12, #1
+        cmp r12, r3
+        bne dmr_lbl
+        ldr r3, [r11, #U_MODE]
+        cmp r3, #0
+        ite eq
+        ldreq r3, =MENU_SCN
+        ldrne r3, =MENU_SCE
+        add r3, r3, r1
+        ldrb r12, [r3, r0]
+        cmp r12, #0
+        beq dmr_lbl
+        add r2, r3, r0
+        b dmr_got
+dmr_lbl:
         add r2, r2, r1
         add r2, r2, r0
+dmr_got:
         push {r2, r3}
         bl menu_font            @ The menu font, or the bar font if the
         movs r0, #1             @ label is too wide for the key (DB48x's

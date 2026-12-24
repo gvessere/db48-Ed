@@ -734,6 +734,22 @@ def main():
             if b:
                 d.append('        .byte ' + ', '.join(str(x) for x in b))
             d.append(f'        .space {12 - len(b)}')
+    # Each menu key's keyboard shortcut (held, the menu shows it), in NAV
+    # and in EDIT: the key with the same command (S: SHIFT first)
+    for lbl, maps in (('MENU_SCN', ((KM_V0, ''), (KM_V1, 'S '),
+                                    (KM_V2, 'SS '))),
+                      ('MENU_SCE', ((KM_E1, 'S '), (KM_E2, 'SS ')))):
+        d.append(f"@ {lbl}: each menu key's shortcut, 12 bytes each")
+        d.append(f'{lbl}:')
+        for row in MENUS:
+            for _, c in row:
+                sc = next((pre + KEYNAMES[k] for km, pre in maps
+                           for k in sorted(km) if c and km[k] == c), '')
+                b = sc.encode()
+                assert len(b) <= 11, sc
+                if b:
+                    d.append('        .byte ' + ', '.join(str(x) for x in b))
+                d.append(f'        .space {12 - len(b)}')
     d.append('')
     d.append('@ Settings: field (halfword), number of values, hook, label; then')
     d.append('@ for each value: the value (byte) and its name. Field 0 ends them.')
