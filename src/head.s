@@ -273,9 +273,10 @@
         .equ U_FRES, 1884       @ scratch (offset, size), the fonts read
         .equ U_FMASK, 1888      @ there (bit n: font n), those last asked
         .equ U_FASK, 1892       @ for, and where each one is (offset in the
-        .equ U_FOF1, 1896       @ scratch, 0: not read: the first font
-        .equ U_FOF2, 1900       @ instead)
-        .equ U_FOF3, 1904
+        .equ U_FWBG, 1896       @ fw_render: the bitmap's background bit
+        .equ U_NOGROW, 1900     @ A list up: the font room doesn't grow
+        .equ D_STEP, 1904       @ draw_str: a step between characters
+                                @ narrower than the font's (0: its own)
         .equ U_RDST, 1908       @ read_into: where (an offset in the scratch)
         .equ U_SNLEN, 1912      @ Snippets: the length of the one read
         .equ U_LMCOND, 1916     @ lookup_mnem: the condition cut off + 1
@@ -286,7 +287,22 @@
         .equ U_WRAP, 1936       @ Wrap long lines (a setting)
         .equ U_TSEG, 1940       @ Wrapping: the row of U_TOP's line at the
         .equ U_TSEGAT, 1944     @ top, if U_TSEGAT is still U_TOP
-        .equ WORK, 1952
+        .equ U_FOFS, 1952       @ Each font's place in the scratch (0: not
+                                @ in memory), NFONTS (at most 20) words
+        .equ U_FDESC, 2032      @ Each font's width, line height, glyph
+                                @ rows, bytes a row (halfwords; width 0:
+                                @ not known yet, or none)
+        .equ D_WID, 2192        @ Drawing font: its glyphs' widths (DB48x's
+                                @ fonts; 0: none)
+        .equ D_PROP, 2196       @ 1: draw_str spaces them as they are wide
+        .equ D_XMAX, 2220       @ draw_str: x not to go past (0: none)
+        .equ U_FADV, 2224       @ Each font's step (halfwords; 0: its
+                                @ width): DB48x's, their digits' (a glyph
+                                @ wider than it overlaps its neighbours)
+        .equ D_GW, 2264         @ Drawing font: its glyphs' width (D_FW:
+                                @ the step)
+        .equ D_MASK, 2268       @ draw_glyph: the columns of a row drawn
+        .equ WORK, 2272         @ (a multiple of 8: sp stays aligned)
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,
         .equ ACC_MS2, 360000    @ 26x after 3 s), 64x from 4.8 s
@@ -313,6 +329,8 @@
         .equ UNDOMIN, 4096      @ (at least)
                                 @ then the gap buffer, at U_BUFOFF
         .equ SLACKMIN, 4096     @ Room to type at least this much
+        .equ GAPMIN, 1024       @ Room to type kept when fonts take some
+        .equ FWTMP, 2048        @ Room for DB48x's drawings (fw_eval)
         .equ SLACKMAX, 65536    @ and at most this much more
         .equ SCRMAX, 0x80000    @ Scratch size at most (512K)
         .equ RESERVE, 6144      @ RPL memory always left free
@@ -364,7 +382,7 @@ model_set:
         str r0, [r11, #U_LCD]
         mvn r0, #0
         str r0, [r11, #U_GOAL]
-        movs r0, #NFONTS - 1    @ Defaults (EdData may change them): the
+        movs r0, #NEDF - 1      @ Defaults (EdData may change them): Ed's
         str r0, [r11, #U_FONT]  @ biggest font, not heavier
         movs r0, #1
         str r0, [r11, #U_MENUS]

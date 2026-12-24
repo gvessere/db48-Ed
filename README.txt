@@ -10,11 +10,13 @@ reference.
 
 For any text
 
--   Four font sizes, Terminus bold 8×16, 10×20, 12×24 and 14×28, each in two
-    weights (bold, and heavier: every stroke one pixel wider). SIN in NAV
-    mode steps through all eight. When lines are short enough the text flows
-    in columns, like a newspaper: the next column carries on where the
-    previous one ends.
+-   Seventeen fonts: Ed's four, Terminus bold 8×16, 10×20, 12×24 and 14×28,
+    each in two weights (bold, and heavier: every stroke one pixel wider),
+    and all thirteen of DB48x's (its help, reduced, stack and editor fonts,
+    and the calculator's own: Mono 17 to 28, Skr mono 18 and 24, Free42),
+    drawn by DB48x itself when chosen. SIN in NAV mode steps through them
+    all. When lines are short enough the text flows in columns, like a
+    newspaper: the next column carries on where the previous one ends.
 -   0, 1 or 3 rows of menus, and a help line you can hide too. Menus are as
     big as DB48x's own (large, the default) or medium; the status bar at the
     top 8×16 or 10×20, the same everywhere (the text, the lists, Settings);
@@ -108,24 +110,40 @@ EdSnippets.txt and the files you edit. Copy it there in USB disk mode
 top of the calculator's disk). Do not put it in STATE or library, and keep
 its name exactly EdData.bin.
 
-It holds only fonts, the three bigger ones (10×20, 12×24, 14×28, with their
-bold forms), 27 KB in all; the help screen and the pairs that pack Ed's
-texts are in Ed itself. Ed reads from it only what it uses, each part
-checked against a CRC-32 checksum built into the same Ed:
+It holds only Ed's four fonts (8×16, 10×20, 12×24, 14×28, with their bold
+forms), 30 KB in all: Ed itself has no font. The help screen and the pairs
+that pack Ed's texts are in Ed. Ed reads from it only what it uses, each
+part checked against a CRC-32 checksum built into the same Ed:
 
 -   each time it opens a text, its header (if the read comes back wrong, Ed
     reads it once more);
 -   the fonts of the screen that is up, as it comes up: the editor's (its
-    text's and, with large menus or a 10×20 status bar, the 10×20), or a
-    list's (its rows' and its title bar's). A font another screen used is
-    read again when you come back (7 to 10 KB, a short wait); one already in
-    place is not. The room for them is the most one screen uses, 18 KB (the
-    14×28 and the 10×20), not the 27 KB of all three. A font chosen with the
-    SIN key or in Settings is read when you choose it.
+    text's, the 8×16 of the status and help lines and, with large menus, the
+    10×20), or a list's (its rows' and its title bar's). A font another
+    screen used is read again when you come back (3 to 10 KB, a short wait);
+    one already in place is not. The room for them is the most Ed's fonts
+    take on one screen, 21 KB (the 8×16, 10×20 and 14×28), not the 30 KB of
+    all four, and 2 KB more for DB48x's (below). A font chosen with the SIN
+    key or in Settings is read when you choose it.
 
-If the file is missing or wrong, Ed keeps working with what it has built in:
+DB48x's fonts are drawn by DB48x when a screen uses one: Ed gives it its
+characters, one per line, a few at a time, to draw with →Grob (at the font's
+size), reads the bitmap back as text (→Str), and keeps each character
+centred on a step as wide as the font's digits (a wider letter, M or W,
+spreads into its neighbours' margins), so that the text keeps its columns.
+In the bars and the menus, letters are spaced as wide as they are, as DB48x
+spaces them. A font takes 0.1 to 0.3 s to draw on the calculator, each time
+a screen needs it. The biggest (the editor font, 28×54) need more room than
+Ed set aside: Ed takes it from the room to type in (keeping at least 1 KB),
+and says so if there isn't enough (a font in memory stands for it). The
+calculator's own fonts (Mono, Skr mono, Free42) have only ASCII: DB48x draws
+the other characters from its fonts, as it does on its screens.
 
--   the 8×16 font only, whatever font you chose (your choice is kept);
+If the file is missing or wrong, Ed keeps working:
+
+-   with DB48x's fonts only, standing for Ed's: Mono 22 for the text (for
+    the 14×28), DB48x's help font for the bars and menus; SIN goes through
+    DB48x's fonts (your choice is kept for when the file is back);
 -   the help screen and the catalog as usual;
 -   a message on the help line: No EdData.bin in DATA or
     EdData.bin is damaged or from another Ed.
@@ -137,8 +155,8 @@ from the same release. A file from another release is refused (EdData.bin as
 
 Keeping these out of Ed saves their size twice: once in the variable or
 library file, once more in the copy DB48x makes to run it. While Ed runs,
-what it reads of them stays at the end of its scratch: with the 23 KB (0.6
-KB of pairs, 4.2 KB of catalog, 18 KB of fonts); when Ed isn't running,
+what it reads of them stays at the end of its scratch: about 27 KB (4.2 KB
+of catalog, 21 KB of fonts and 2 KB for DB48x's); when Ed isn't running,
 nothing.
 
 EdARM.bin
@@ -312,7 +330,7 @@ or in EDIT abc, ABC (CAPS) or 123.
 NAV mode
 
   Key                                                                               Key     
-  ---------- ---------------------------------------------------------------------- ------- --------------------------------------------------------
+  ---------- ---------------------------------------------------------------------- ------- -----------------------------------------------------
   8 2 4 6    up, down, left, right                                                  ◀ ▶     page up, down, faster and faster when held
   7 / 9      line start (first non-blank, again: column 0) / end                    1 / 3   word left / right
   5          go to the label under the cursor (an instruction: its catalog entry)   0 / .   back / forward
@@ -321,7 +339,7 @@ NAV mode
   SHIFT ⚙    snippets                                                                       
   MTH        go to line                                                             '()     build
   STO        save                                                                   VAR     open another file
-  STK        build and run                                                          SIN     next font: each size, then heavier, then the next size
+  STK        build and run                                                          SIN     next font: each of Ed's, then heavier; then DB48x's
   TAN        menus 1 → 3 → 0                                                        −       column width 32 / 40 / 48 / 64 / full / 16 / 8
   X⇆Y        copy line                                                              +/−     cut line
   ×10ⁿ       paste lines                                                            ←       delete back
@@ -446,9 +464,9 @@ TAN in NAV mode still changes the rows of menus (1, 3, 0), SIN the font, −
 the column width; all three are in the settings too. ENTER and EXIT switch
 between EDIT and NAV, as before.
 
-A long label falls back to the bar font so it fits. With 3 rows the row the
-F keys use now is black. With 1 row it changes with SHIFT. With 0 rows the F
-keys still work.
+A long label falls back to the bar font so it fits (with DB48x's fonts, its
+letters closer together too). With 3 rows the row the F keys use now is
+black. With 1 row it changes with SHIFT. With 0 rows the F keys still work.
 
 The busy icon
 
@@ -518,8 +536,8 @@ before; EXIT goes back to the text. EdState keeps them.
   Setting             Values (the default in bold)
   ------------------- ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
   Language            text, ARM assembly, C, Rust, RPL: found for each text, see Languages (kept in EdState for the text being edited)
-  Text font           four sizes: 8 x 16, 10 x 20, 12 x 24, 14 x 28 (SIN steps through them and their heavier forms). In the two big ones, lines sit one pixel closer when that fits one more line: five lines of 14 x 28 with three menu rows
-  List font           the help screen, catalog, labels, settings, snippets and Open list: 8 x 16, 10 x 20, 12 x 24, 14 x 28
+  Text font           Ed's four sizes: 8 x 16, 10 x 20, 12 x 24, 14 x 28, and DB48x's 13 fonts (SIN steps through them all, Ed's with their heavier forms). In Ed's two big ones, lines sit one pixel closer when that fits one more line: five lines of 14 x 28 with three menu rows
+  List font           the help screen, catalog, labels, settings, snippets and Open list: 8 x 16, 10 x 20, 12 x 24, 14 x 28, or one of DB48x's
   Status bar          the bar at the top, in the text and every list: 8 x 16, 10 x 20
   Menu size           large, medium (as SHIFT SHIFT SIN)
   Heavier text        off, on (as SHIFT SHIFT COS)
@@ -677,15 +695,16 @@ free, 4–64 KB), and the undo log the rest, keeping aside what building needs
 (about half the text plus 16 KB) and 6 KB; 512 KB at most. When the room to
 type runs out, save and open the file again.
 
-The size: about 28 KB of code and strings, the 8×16 font (2 KB), the help
-screen (2.3 KB), the pairs (0.5 KB) and 2 KB of tables. The other fonts (up
-to 8 pixels wide a glyph row is a byte, wider two) are in EdData.bin, the
-catalog in EdARM.bin; Ed reads from them only what it shows (native API 4's
-ReadFileAt reads part of a file), into the end of the scratch or its free
-room. The catalog's syntax and the help screen are packed (byte pairs: an
-unused byte stands for a frequent pair, recursively; 8 KB become 4.7 KB),
-and so are the catalog's descriptions and details with the same pairs; they
-are unpacked as they are shown.
+The size: about 31 KB of code and strings, the help screen (2.3 KB), the
+pairs (0.5 KB) and 3 KB of tables (key maps, menus and their shortcuts,
+settings). The fonts (up to 8 pixels wide a glyph row is a byte, up to 16
+two, up to 32 four) are in EdData.bin or drawn by DB48x, the catalog in
+EdARM.bin; Ed reads from them only what it shows (native API 4's ReadFileAt
+reads part of a file), into the end of the scratch or its free room. The
+catalog's syntax and the help screen are packed (byte pairs: an unused byte
+stands for a frequent pair, recursively; 8 KB become 4.7 KB), and so are the
+catalog's descriptions and details with the same pairs; they are unpacked as
+they are shown.
 
 EdData.bin's format, all numbers little-endian:
 
@@ -737,7 +756,7 @@ Source
   src/rplio.s                       Arguments, EdState, scratch, load, save, build, run, exit
   src/ui.s                          Prompts, catalog lookup, lists
   src/strings.s                     Messages and the RPL evaluated
-  tools/gendata.py                  Generates src/consts.s, src/data.s (the 8×16 font, key maps, menus, settings) and build/EdData.bin (the other fonts), build/EdARM.bin (the catalog and its details)
+  tools/gendata.py                  Generates src/consts.s, src/data.s (key maps, menus and their shortcuts, settings, the help, the pairs) and build/EdData.bin (the other fonts), build/EdARM.bin (the catalog and its details)
   tools/catalog.py                  The cheat sheet: syntax and description of each entry
   tools/catdetail.py                The catalog's details, in build/EdARM.bin after its first part
   tools/snippets.py                 The snippets, written to dist/EdSnippets.txt

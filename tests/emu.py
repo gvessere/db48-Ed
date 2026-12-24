@@ -12,6 +12,7 @@ build or save) at increasing addresses with some garbage between; ASM
 import os
 import re
 import struct
+import dbfonts
 import subprocess
 import sys
 import tempfile
@@ -167,6 +168,8 @@ class Ed:
         self.rlog = []
         self.errm = ''
         self.fracs = 'SmallFractions'      # (DB48x's fraction display)
+        self.maxh = 1280                    # (MaximumShowHeight)
+        self.grobs = 0                      # (->Grob calls)
         self.asm_runs = 0
         self.moves = 0
 
@@ -415,6 +418,24 @@ class Ed:
                           2 if isinstance(v, (bytes, Real)) else
                           8 if isinstance(v, tuple) and v[0] == 'program'
                           else 0)
+            elif t == 'RCL' and isinstance(st[-1], tuple) and \
+                    st[-1] == ('name', 'MaximumShowHeight'):
+                st.pop()
+                st.append(self.maxh)
+            elif t == 'MaximumShowHeight':
+                self.maxh = st.pop()
+            elif t == '→Grob':              # (->Str of it below)
+                n, v = st.pop(), st.pop()
+                v = self.text_of(v)
+                if len(v) > 255:            # (DB48x: nothing drawn)
+                    raise RplError('Too long')
+                self.grobs += 1
+                st.append(('grob', dbfonts.grob_text(v.decode('utf-8'), n)))
+            elif t == '→Str' and isinstance(st[-1], tuple) and \
+                    st[-1][0] == 'grob':
+                g = st.pop()[1]
+                assert len(g) + 64 < self.free, ('no memory', len(g))
+                st.append(g)
             elif t == 'Modes':              # (the modes: a program that
                 st.append(('modes', self.fracs))        # sets them back)
             elif t in ('BigFractions', 'SmallFractions'):

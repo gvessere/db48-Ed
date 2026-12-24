@@ -864,20 +864,35 @@ cmd_caps:
         str r0, [r11, #U_CAPS]
         bx lr
 
-@ cmd_fontup: each font, then it bold (heavier), then the next one, the
-@ smallest after the biggest
+@ cmd_fontup: each of Ed's fonts, then it bold (heavier); then DB48x's
+@ (not bold); then Ed's first again. Without EdData.bin, DB48x's only.
 cmd_fontup:
+        ldr r1, [r11, #U_FONT]
+        cmp r1, #NEDF
+        bhs fu_next
+        ldr r0, [r11, #U_DATA]
+        cmp r0, #0
+        beq fu_next
         ldr r0, [r11, #U_HEAVY]
         eors r0, r0, #1
         str r0, [r11, #U_HEAVY]
         it ne
         bxne lr                 @ Now bold: same size
-        ldr r0, [r11, #U_FONT]
-        adds r0, #1
-        cmp r0, #NFONTS
+fu_next:
+        movs r0, #0
+        str r0, [r11, #U_HEAVY]
+        adds r1, #1
+        cmp r1, #NFONTS
         it ge
-        movge r0, #0
-        str r0, [r11, #U_FONT]
+        movge r1, #0
+        cmp r1, #NEDF
+        bhs fu_set
+        ldr r0, [r11, #U_DATA]
+        cmp r0, #0
+        it eq
+        moveq r1, #NEDF
+fu_set:
+        str r1, [r11, #U_FONT]
         bx lr
 
 @ cmd_menus: 1 -> 3 -> 0 -> 1 rows

@@ -49,10 +49,10 @@ pr_draw:
         addw r0, r11, #U_TMP    @ abc / 123 on the right
         bl mode_name
         addw r2, r11, #U_TMP
-        ldr r0, [r11, #D_FW]    @ (4 characters from the right)
-        lsl r0, r0, #2
+        bl str_pix
         rsb r0, r0, #398
         movs r1, #1
+        addw r2, r11, #U_TMP
         bl draw_str
         movs r0, #0
         str r0, [r11, #D_INK]
@@ -1219,6 +1219,9 @@ list_run:
         ldr r0, [r11, #U_INLIST] @ The list's fonts in the room of the
         adds r0, #1             @ editor's (read back as it comes back)
         str r0, [r11, #U_INLIST]
+        bl fonts_sync           @ (its rows may be read into the gap: the
+        movs r0, #1             @ room grows now if it must, not once
+        str r0, [r11, #U_NOGROW] @ they are, until the last list goes)
 lr_build:
         bl list_items
 lr_draw:
@@ -1428,6 +1431,9 @@ lr_done:
         ldr r0, [r11, #U_INLIST]
         subs r0, #1
         str r0, [r11, #U_INLIST]
+        cmp r0, #0
+        it eq
+        streq r0, [r11, #U_NOGROW]
         bl fonts_sync           @ The editor's fonts back
         bl ui_metrics           @ The bars' font back
         str r5, [r11, #U_MODE]
@@ -2051,27 +2057,22 @@ ld_tflt:
         ldr r1, =STR_PVKEYS
         bl sb_lbl
 ld_tdraw:
-        ldr r3, [r11, #D_FW]    @ (cut short of the mode on the right:
-        movw r0, #398 - 2       @ 5 characters)
-        sub r0, r0, r3, lsl #2
-        sub r0, r0, r3
-        udiv r3, r0, r3
-        addw r0, r11, #U_TMP
-        bl cstrlen
-        cmp r0, r3
-        it lo
-        movlo r3, r0
+        addw r0, r11, #U_TMP + 300 @ abc/123 on the right (at U_TMP's
+        bl mode_name            @ end), the title cut short of it
+        addw r2, r11, #U_TMP + 300
+        bl str_pix
+        rsb r0, r0, #398 - 6
+        str r0, [r11, #D_XMAX]
         movs r0, #2
         movs r1, #1
         addw r2, r11, #U_TMP
-        bl draw_strn
-        addw r0, r11, #U_TMP    @ abc/123 on the right
-        bl mode_name
-        ldr r0, [r11, #D_FW]    @ (4 characters from the right)
-        lsl r0, r0, #2
-        rsb r0, r0, #398
+        bl draw_str
+        ldr r0, [r11, #D_XMAX]
+        adds r0, #6
+        movs r1, #0
+        str r1, [r11, #D_XMAX]
         movs r1, #1
-        addw r2, r11, #U_TMP
+        addw r2, r11, #U_TMP + 300
         bl draw_str
         movs r0, #0
         str r0, [r11, #D_INK]

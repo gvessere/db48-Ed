@@ -4,6 +4,7 @@ from DATA at start and checked (CRC-32, from the same build), with Ed
 going on without it"""
 import os
 import re
+import struct
 import sys
 import zlib
 
@@ -12,7 +13,7 @@ from emu import *                   # noqa: E402,F403
 
 U_FONT, L_FW, U_MSG, U_MSGBUF = 64, 188, 164, 1056
 U_LN, U_LKIND = 248, 260
-U_DATA = 1800
+U_DATA, U_HEAVY = 1800, 1224
 fails = []
 
 
@@ -76,8 +77,8 @@ secs = [(DATA[12 + 12 * i:16 + 12 * i],
          int.from_bytes(DATA[16 + 12 * i:20 + 12 * i], 'little'),
          int.from_bytes(DATA[20 + 12 * i:24 + 12 * i], 'little'))
         for i in range(n)]
-check('sections: FNT1-3 only (the catalog: EdARM.bin), aligned',
-      [s[0] for s in secs] == [b'FNT1', b'FNT2', b'FNT3']
+check("sections: Ed's 4 fonts only (the catalog: EdARM.bin), aligned",
+      [s[0] for s in secs] == [b'FNT0', b'FNT1', b'FNT2', b'FNT3']
       and all(o % 4 == 0 and o + ln <= len(DATA) for _, o, ln in secs),
       secs)
 
@@ -110,12 +111,18 @@ e = ed(f)
 check('damaged once: read again, used', first(e) == 2
       and e.word(U_DATA) != 0 and e.word(U_MSG) == 0, (e.reads, message(e)))
 
-# Damaged twice: a message, Ed goes on with the 8x16 font
+# Damaged twice: a message, Ed goes on with DB48x's fonts (drawn with
+# ->Grob): Mono 22 for the text (14x28), DB48x's help font for the bars
+U_FMASK, U_FOFS, U_FDESC = 1888, 1952, 2032
+DBTEXT, DBBAR = 10, 4                   # (EDSUB: 3 -> Mono 22, 0, 1 -> help)
+dbfonts = lambda e: e.word(U_FMASK) == (1 << DBTEXT) | (1 << DBBAR) \
+    and e.word(U_FOFS + 4 * DBTEXT) and e.word(U_FOFS + 4 * DBBAR)
 f = Files(DATA, bad=2)
 e = ed(f)
 check('damaged: a message', e.word(U_DATA) == 0
       and b'damaged' in message(e), message(e))
-check('damaged: the 8x16 font', e.word(L_FW) == 8, e.word(L_FW))
+check("damaged: DB48x's fonts", dbfonts(e) and e.grobs > 0,
+      (e.word(U_FMASK), e.grobs))
 check('damaged: the help and the catalog still (not in it)',
       help_count(e) == hn)
 e.run([K['ENTER']])
@@ -134,76 +141,117 @@ check('another build: refused', e.word(U_DATA) == 0
 e = ed({'a.txt': SRC, 'EdData.bin': None})
 check('missing: a message', e.word(U_DATA) == 0
       and b'No EdData.bin' in message(e), message(e))
-check('missing: the 8x16 font, the help still', e.word(L_FW) == 8
-      and help_count(e) == hn)
+check("missing: DB48x's fonts, the help still", dbfonts(e)
+      and help_count(e) == hn, e.word(U_FMASK))
+e.run([K['SIN']])
+check("missing: SIN, DB48x's only (its help font next)",
+      e.word(64) == DBBAR and e.word(U_FMASK) == 1 << DBBAR, e.word(64))
 e.run([K['SIGMA']])
 check('missing: the catalog still', e.word(U_LKIND) == 0
       and e.word(U_LN) == CAT_N, e.word(U_LN))
 
-# The fonts: those of the screen up, read as it comes up, into room set
-# aside for the most a screen uses (a font and the 10x20 of the menus
-# and bars); damaged, the 8x16 instead. The editor, by default: its text
-# in 14x28, its menus in 10x20 (the status bar's 8x16 is in our code)
-U_FMASK, U_FRES, U_INLIST = 1888, 1884, 1932
-F = {k: int(CONSTS[f'D_FNT{k}N']) for k in (1, 2, 3)}
+# The fonts: those of the screen up, read or drawn as it comes up,
+# into room set aside for the most Ed's fonts take on a screen (8x16,
+# 10x20, 14x28) and 2 KB for DB48x's drawings; more taken from the room
+# to type in if needed. The editor, by default: its text in 14x28, its
+# menus in 10x20, its status line in 8x16
+U_FRES, U_INLIST = 1884, 1932
+F = {k: (int(CONSTS[f'D_FNT{k}N']) + 3) & ~3 for k in (0, 1, 2, 3)}
+FWTMP = 2048
+reads = lambda e: e.reads.count(('EdData.bin', 'ReadFileAt'))
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.start()
-check("fonts: the editor's, read", e.word(U_FMASK) == 0b1010
-      and e.word(L_FW) == 14, (e.word(U_FMASK), e.word(L_FW)))
-check('fonts: room for a screen, not all three', e.word(U_FRES) ==
-      sum((F[k] + 3) & ~3 for k in (1, 3)), e.word(U_FRES))
-D_FNT3 = int(CONSTS['D_FNT3'])
-bad = bytearray(DATA)
-bad[D_FNT3 + 50] ^= 0xFF
-e = Ed(files={'a.txt': SRC, 'EdData.bin': bytes(bad)}, stack=[b'a.txt'])
-e.start()
-check('a font damaged: the 8x16 for it, said', e.word(L_FW) == 8
-      and b'damaged' in message(e), (e.word(L_FW), message(e)))
-e.run([K['ENTER']])
-e.type('a')
-check('a font damaged: still edits', e.text() == 'a' + SRC.decode())
+check("fonts: the editor's, read", e.word(U_FMASK) == 0b1011
+      and e.word(L_FW) == 14 and reads(e) == 3,
+      (e.word(U_FMASK), e.word(L_FW), reads(e)))
+check('fonts: room for a screen of them', e.word(U_FRES) ==
+      F[0] + F[1] + F[3] + FWTMP, e.word(U_FRES))
 
-# Every font, each read as it is chosen: the SIN key through all the text
-# fonts; a list (Settings) in its font only (12x24), another chosen there
+# SIN: Ed's fonts each then bold; then DB48x's 13, drawn as chosen; then
+# Ed's first again
+seen = []
+for k in range(16):
+    e.run([K['SIN']])
+    seen.append((e.word(64), e.word(U_HEAVY)))
+want = [(3, 1)] + [(f, 0) for f in range(4, 17)] + [(0, 0), (0, 1)]
+check('SIN: every font, in order', seen == want, seen)
+check("SIN: DB48x's drawn with ->Grob, no message", e.grobs > 13
+      and e.word(U_MSG) == 0, (e.grobs, message(e)))
+
+# Each DB48x font: its glyphs where they should be (an A: ink in its
+# middle rows), no wider than its cell
+def glyph_rows(e, font, ch):
+    w, cell, rows, bpr = struct.unpack('<4H', bytes(e.mu.mem_read(
+        e.r11() + U_FDESC + 8 * font, 8)))
+    off, scr = e.word(U_FOFS + 4 * font), e.word(16)
+    g = ord(ch) - 32
+    b = bytes(e.mu.mem_read(scr + off + g * rows * bpr, rows * bpr))
+    return w, [int.from_bytes(b[y * bpr:(y + 1) * bpr], 'little')
+               for y in range(rows)]
+e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
+e.start()
+bad = []
+for f in range(4, 17):
+    while e.word(64) != f:
+        e.run([K['SIN']])
+    w, rows = glyph_rows(e, f, 'A')
+    inked = [r for r in rows if r]
+    if not 3 <= len(inked) < len(rows) or any(r >> w for r in rows):
+        bad.append(f)
+check("DB48x's fonts: an A in each, in its cell", not bad, bad)
+w, rows = glyph_rows(e, 16, 'l')
+cols = {x for r in rows for x in range(w) if r >> (w - 1 - x) & 1}
+check("... centred (an l in DB48x's editor font)",
+      abs((min(cols) + max(cols)) / 2 - (w - 1) / 2) <= 1, (w, cols))
+
+# A list: its fonts only (12x24, the 8x16 title bar); another chosen there
 # (14x28); the editor's back when the list goes, with no message
 SETTINGS = [K['SHIFT'], K['SHIFT'], K['SIGMA']]
 LIST_NEXT = [K['DOWN'], K['DOWN'], K['ENTER']]
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.start()
-seen = []
-for k in range(8):                              # 14b, 8, 8b, 10, 10b, 12...
-    e.run([K['SIN']])
-    seen.append(e.word(L_FW))
-check('SIN: every text font, in order', seen == [14, 8, 8, 10, 10, 12, 12, 14],
-      seen)
-check('SIN: no message', e.word(U_MSG) == 0, message(e))
 e.run(SETTINGS)
-check("a list: its font only", e.word(U_INLIST) == 1
-      and e.word(U_FMASK) == 0b0100, (e.word(U_INLIST), e.word(U_FMASK)))
+check("a list: its fonts only", e.word(U_INLIST) == 1
+      and e.word(U_FMASK) == 0b0101, (e.word(U_INLIST), e.word(U_FMASK)))
 e.run(LIST_NEXT)                                # lists 14x28
 check('list font 14x28: read at once, no message', e.word(U_MSG) == 0
-      and e.word(1748) == 3 and e.word(U_FMASK) == 0b1000,
+      and e.word(1748) == 3 and e.word(U_FMASK) == 0b1001,
       (message(e), e.word(1748), e.word(U_FMASK)))
-n = e.reads.count(('EdData.bin', 'ReadFileAt'))
+n = reads(e)
 e.run([K['EXIT']])
 check("the list gone: the editor's fonts back", e.word(U_INLIST) == 0
-      and e.word(U_FMASK) == 0b1010 and e.word(L_FW) == 14
+      and e.word(U_FMASK) == 0b1011 and e.word(L_FW) == 14
       and e.word(U_MSG) == 0, (e.word(U_FMASK), e.word(L_FW), message(e)))
-check('... read again: two', e.reads.count(('EdData.bin', 'ReadFileAt'))
-      == n + 2, e.reads.count(('EdData.bin', 'ReadFileAt')) - n)
+check('... read again: two (the 8x16 kept in its place)', reads(e) == n + 2,
+      reads(e) - n)
 e.run([K['ENTER']])
 e.type('a')
 check('... and it edits', e.text() == 'a' + SRC.decode())
-# A font in place is kept: the text to 8x16 (in our code), the menus'
-# 10x20 where it was, nothing read
+
+# A font in place is kept: the text to DB48x's help font, the 8x16 and
+# 10x20 where they were, nothing read
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.start()
-n = e.reads.count(('EdData.bin', 'ReadFileAt'))
-e.run([K['SIN']] * 2)                           # 14x28 bold, then 8x16
-check('a font in place: not read again', e.word(L_FW) == 8
-      and e.word(U_FMASK) == 0b0010
-      and e.reads.count(('EdData.bin', 'ReadFileAt')) == n,
-      (e.word(L_FW), e.reads.count(('EdData.bin', 'ReadFileAt')) - n))
+n = reads(e)
+e.run([K['SIN']] * 2)                           # 14x28 bold, then DB48x's
+check('a font in place: not read again', e.word(64) == 4
+      and e.word(U_FMASK) == 0b10011 and reads(e) == n,
+      (e.word(64), e.word(U_FMASK), reads(e) - n))
+
+# A big font takes room from the room to type in: DB48x's editor font
+e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
+e.start()
+room = e.word(U_FRES)
+for f in range(14):                             # (3 bold, 4, ... 16)
+    e.run([K['SIN']])
+check("DB48x's editor font: the room grew, no message", e.word(64) == 16
+      and e.word(U_FRES) > room and e.word(U_MSG) == 0
+      and e.word(U_FOFS + 4 * 16) != 0, (e.word(64), e.word(U_FRES), room,
+                                         message(e)))
+e.run([K['ENTER']])
+e.type('typed ')
+check('... the text unchanged, it edits', e.text() == 'typed ' + SRC.decode(),
+      e.text()[:40])
 
 # The help: in Ed's code, nothing read for it (only the list's font,
 # then the editor's back)
@@ -211,9 +259,9 @@ e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.start()
 reads = lambda: e.reads.count(('EdData.bin', 'ReadFileAt'))
 r0 = reads()
-check('at start: the fonts only', r0 == 2, r0)
-check('help: shown, nothing read for it', help_count(e) == hn
-      and reads() == r0 + 3, (reads() - r0, hn))
+check('at start: the fonts only', r0 == 3, r0)
+check('help: shown, nothing read for it (the fonts: as a list)',
+      help_count(e) == hn and reads() == r0 + 3, (reads() - r0, hn))
 
 print('FAILED:', ' '.join(fails) if fails else 'none')
 sys.exit(1 if fails else 0)

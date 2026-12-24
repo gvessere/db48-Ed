@@ -276,13 +276,27 @@ def cmd_langs(n):
     return 0b11111
 
 
+# DB48x's fonts, drawn with ->Grob when used (fw_render), smallest first:
+# (its ->Grob size: settings::font_id + 1, name). Fonts NEDF on.
+DBFONTS = [(1, 'DB48x help'), (10, 'Mono 17'), (9, 'Mono 18'),
+           (12, 'Skr mono 18'), (8, 'Mono 20'), (2, 'DB48x reduced'),
+           (7, 'Mono 22'), (11, 'Skr mono 24'), (6, 'Mono 25'),
+           (5, 'Mono 28'), (13, 'Free42'), (3, 'DB48x stack'),
+           (4, 'DB48x editor')]
+# Without EdData.bin, the DB48x font that stands for each of Ed's
+EDSUB = [0, 0, 4, 6]
+
+
+def font_names(fonts):
+    return ([(i, f'{w} x {cell}') for i, (w, cell, _, _) in enumerate(fonts)]
+            + [(len(fonts) + k, n) for k, (_, n) in enumerate(DBFONTS)])
+
+
 def settings(fonts):
     return [
         ('Language', 'U_LANG', list(enumerate(LANGS)), 0),
-        ('Text font', 'U_FONT',
-         [(i, f'{w} x {cell}') for i, (w, cell, _, _) in enumerate(fonts)], 0),
-        ('List font', 'U_LISTF',
-         [(i, f'{w} x {cell}') for i, (w, cell, _, _) in enumerate(fonts)], 0),
+        ('Text font', 'U_FONT', font_names(fonts), 0),
+        ('List font', 'U_LISTF', font_names(fonts), 0),
         ('Status bar', 'U_BARF', [(0, '8 x 16'), (1, '10 x 20')], 1),
         ('Menu size', 'U_UISZ', [(0, 'large'), (1, 'medium')], 1),
         ('Heavier text', 'U_HEAVY', OFFON, 0),
@@ -596,7 +610,9 @@ def main():
     consts.append(f'        .equ C_FIRST, {0x80}')
     consts.append(f'        .equ C_COUNT, {len(COMMANDS)}')
     consts.append(f'        .equ NGLYPH, {NGLYPH}')
-    consts.append(f'        .equ NFONTS, {len(fonts)}')
+    consts.append(f'        .equ NEDF, {len(fonts)}')
+    consts.append(f'        .equ NFONTS, {len(fonts) + len(DBFONTS)}')
+    assert len(fonts) + len(DBFONTS) <= 20, 'U_FOFS, U_FDESC: 20 fonts'
     consts.append(f'        .equ NEXTRA, {len(EXTRA) + len(ALIASES)}')
     consts.append(f'        .equ NSET, {len(settings(fonts))}')
     ents = catalog.entries()
@@ -619,34 +635,30 @@ def main():
     for i in range(0, len(langs), 16):
         d.append('        .byte ' + ', '.join(map(str, langs[i:i + 16])))
 
-    # Fonts past the first, in EdData.bin: where, size, CRC (fonts_sync)
-    d += ['', '@ Fonts past the first, in EdData.bin: where, size, CRC',
+    # Ed's fonts, in EdData.bin: where, size, CRC (fonts_sync)
+    d += ['', "@ Ed's fonts, in EdData.bin: where, size, CRC",
           '        .align 2', 'FONTN:']
-    for i in range(1, len(fonts)):
+    for i in range(len(fonts)):
         d.append(f'        .word D_FNT{i}, D_FNT{i}N, D_FNT{i}C')
-    # Fonts: header of 4 halfwords + offset of the glyphs
-    d += ['', '@ Fonts: width, cell height, glyph rows, bytes a row (1 up to 8',
-          '@ wide, else 2), then the glyphs: NGLYPH glyphs of "rows" rows,',
-          '@ bit (width-1-x) is pixel x', '        .align 2', 'FONTS:']
-    # (font 0 is in the code; the others in EdData.bin: their offset
-    # there + 0x80000000)
+    d += ["@ DB48x's fonts: ->Grob size of each; the one standing for each",
+          "@ of Ed's without EdData.bin (from NEDF)",
+          'FW_ID: .byte ' + ', '.join(str(n) for n, _ in DBFONTS),
+          'EDSUB: .byte ' + ', '.join(str(k) for k in EDSUB),
+          '        .align 2']
+    # Ed's fonts: width, cell height, glyph rows, bytes a row (the
+    # glyphs: in EdData.bin)
+    d += ['', "@ Ed's fonts: width, cell height, glyph rows, bytes a row (1 up",
+          '@ to 8 wide, else 2); their glyphs in EdData.bin: NGLYPH glyphs',
+          '@ of "rows" rows, bit (width-1-x) is pixel x', '        .align 2',
+          'FONTS:']
     for i, (w, cell, rows, gl) in enumerate(fonts):
         d.append(f'        .hword {w}, {cell}, {rows}, {1 if w <= 8 else 2}')
-        d.append(f'        .word FONT{i}' if i == 0 else
-                 f'        .word 0x80000000 + D_FNT{i}')
     for i, (w, cell, rows, gl) in enumerate(fonts):
-        if i == 0:
-            d.append('        .align 1')
-            d.append(f'FONT{i}:')
-            for g in gl:
-                d.append(('        .byte ' if w <= 8 else '        .hword ')
-                         + ', '.join(str(v) for v in g))
-        else:
-            b = bytearray()
-            for g in gl:
-                for v in g:
-                    b += bytes([v]) if w <= 8 else v.to_bytes(2, 'little')
-            sections.append((f'FNT{i}', bytes(b)))
+        b = bytearray()
+        for g in gl:
+            for v in g:
+                b += bytes([v]) if w <= 8 else v.to_bytes(2, 'little')
+        sections.append((f'FNT{i}', bytes(b)))
 
     # Catalog, its details and the help screen: names as they are, the
     # rest packed (bpe) with one set of pairs, in EdData.bin. The pairs
@@ -748,7 +760,7 @@ def main():
     with open(os.path.join(ROOT, 'src', 'data.s'), 'w') as f:
         f.write('\n'.join(d) + '\n')
     # Only fonts: the header in memory, each font read when used
-    order = ['FNT1', 'FNT2', 'FNT3']
+    order = ['FNT0', 'FNT1', 'FNT2', 'FNT3']
     sections.sort(key=lambda s: order.index(s[0]))
     data, offsets, dres = data_file(sections, resident=0)
     os.makedirs(os.path.join(ROOT, 'build'), exist_ok=True)   # (fresh checkout)

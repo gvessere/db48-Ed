@@ -51,7 +51,8 @@ e.run([K['DOWN']])                  # (the first row: Language)
 font = e.word(U_FONT)
 check('default font: the biggest', font == 3 and e.word(U_HEAVY) == 0)
 e.run([K['ENTER']])
-check('ENTER: the next font', e.word(U_FONT) == (font + 1) % 4)
+check("ENTER: the next font (DB48x's help font)", e.word(U_FONT) == font + 1,
+      e.word(U_FONT))
 e.run([K['K4'], K['K4']])
 check('4: back, round to the last', e.word(U_FONT) == (font - 1) % 4)
 e.run([K['K6']])
@@ -305,16 +306,17 @@ e.lines_written = 0
 e.run([K['K2']])
 check('smooth off: no slide', e.lines_written == 0, e.lines_written)
 
-# SIN in NAV: each font, then it bold, then the next; after the
-# biggest bold, the smallest. Four fonts: Terminus 16, 20, 24, 28.
+# SIN in NAV: each of Ed's fonts, then it bold, then the next; after the
+# biggest bold, DB48x's 13 (not bold); then Ed's smallest. Ed's: Terminus
+# 16, 20, 24, 28.
 e = fresh()
 seen = []
-for _ in range(9):
+for _ in range(22):
     seen.append((e.word(U_FONT), e.word(U_HEAVY)))
     e.run([K['SIN']])
-check('SIN: 28, 28 bold, 16, 16 bold, ... 24 bold, 28', seen ==
-      [(3, 0), (3, 1), (0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1), (3, 0)],
-      seen)
+check("SIN: 28, 28 bold, DB48x's 13, 16, 16 bold, ... 24 bold, 28", seen ==
+      [(3, 0), (3, 1)] + [(f, 0) for f in range(4, 17)]
+      + [(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1), (3, 0)], seen)
 e.run([K['COS']])
 check('COS: nothing', (e.word(U_FONT), e.word(U_HEAVY)) == (3, 1))
 

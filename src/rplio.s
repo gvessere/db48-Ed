@@ -158,23 +158,8 @@ rl_scan:
         adds r5, #1
         b rl_scan
 rl_found:
-        str r5, [r11, #U_SCR]
-        ldr r12, [r11, #U_BUFOFF]
-        add r0, r5, r12
-        str r0, [r11, #U_BUF]
-        ldr r0, [r11, #U_XDATA] @ EdARM.bin moved with it
-        cmp r0, #0
-        beq rl_data
-        ldr r12, [r11, #U_XOFF]
-        add r0, r5, r12
-        str r0, [r11, #U_XDATA]
-rl_data:
-        ldr r0, [r11, #U_DATA]  @ EdData.bin moved with it
-        cmp r0, #0
-        beq rl_done
-        ldr r12, [r11, #U_DOFF]
-        add r0, r5, r12
-        str r0, [r11, #U_DATA]
+        mov r0, r5
+        bl scr_at
         b rl_done
 rl_lost:
         movs r0, #0             @ Lost: nothing more can be done
@@ -183,6 +168,29 @@ rl_lost:
         bl abort_msg
 rl_done:
         pop {r4-r6, pc}
+
+@ scr_at: r0 = the scratch's new address (moved, or grown: scr_grow):
+@ what points into it with it
+scr_at:
+        str r0, [r11, #U_SCR]
+        ldr r12, [r11, #U_BUFOFF]
+        add r1, r0, r12
+        str r1, [r11, #U_BUF]
+        ldr r1, [r11, #U_XDATA] @ EdARM.bin moved with it
+        cmp r1, #0
+        beq sa_data
+        ldr r12, [r11, #U_XOFF]
+        add r1, r0, r12
+        str r1, [r11, #U_XDATA]
+sa_data:
+        ldr r1, [r11, #U_DATA]  @ EdData.bin moved with it
+        cmp r1, #0
+        beq sa_done
+        ldr r12, [r11, #U_DOFF]
+        add r1, r0, r12
+        str r1, [r11, #U_DATA]
+sa_done:
+        bx lr
 
 @ abort_msg: r0 = label of the message: stop with it (see main_abort)
 abort_msg:
@@ -386,7 +394,9 @@ ra_options:
         eor r2, r2, #1
         str r2, [r11, #U_NOBUSY]
         ubfx r2, r1, #12, #2    @ List font (kept ^ 1: 0, the default, is
-        eor r2, r2, #1          @ Terminus 20)
+        eor r2, r2, #1          @ Terminus 20), its 2 low bits; the
+        ubfx r3, r1, #20, #3    @ others from bit 20
+        orr r2, r2, r3, lsl #2
         cmp r2, #NFONTS
         it lo
         strlo r2, [r11, #U_LISTF]
@@ -669,9 +679,12 @@ ot_size:
         str r0, [r11, #U_XDATA]
         str r0, [r11, #U_FMASK] @ (no font read yet)
         str r0, [r11, #U_FASK]
-        str r0, [r11, #U_FOF1]
-        str r0, [r11, #U_FOF2]
-        str r0, [r11, #U_FOF3]
+        addw r1, r11, #U_FOFS   @ (no font in memory)
+        movs r2, #NFONTS
+ot_nofont:
+        str r0, [r1], #4
+        subs r2, #1
+        bne ot_nofont
         ldr r0, [r11, #U_FRES]
         sub r0, r5, r0
         str r0, [r11, #U_FOFF]
@@ -805,7 +818,8 @@ dlo_try:
         cmp r0, r1
         bne dlo_bad
         str r5, [r11, #U_DATA]
-        bl ui_metrics           @ (the bars' fonts are in it)
+        bl ed_descs             @ Ed's fonts can be read
+        bl ui_metrics
         pop {r4, r5, r6, pc}
 dlo_bad:
         subs r4, #1
@@ -820,6 +834,7 @@ dlo_none:
         bl set_msg
         movs r0, #0
         str r0, [r11, #U_DATA]
+        bl ed_descs             @ (none: DB48x's fonts instead)
         bl ui_metrics
         pop {r4, r5, r6, pc}
 
@@ -1554,10 +1569,12 @@ el_none:
 show_building:
         push {r4, lr}
         bl top_font
-        ldr r2, [r11, #D_FW]    @ 9 characters at the right
-        movs r0, #10
-        mul r2, r2, r0
-        rsb r0, r2, #400
+        ldr r2, =STR_BUILDING   @ At the right, as wide as it is
+        ldr r1, [r11, #U_BASE]
+        add r2, r2, r1
+        bl str_pix
+        rsb r4, r0, #398        @ (r4 = its x)
+        sub r0, r4, #2
         movs r1, #0
         ldr r3, [r11, #U_TOPH]
         subs r3, #1
@@ -1565,10 +1582,7 @@ show_building:
         bl rect
         movs r0, #1
         str r0, [r11, #D_INK]
-        ldr r0, [r11, #D_FW]
-        movs r1, #9
-        mul r0, r0, r1
-        rsb r0, r0, #398
+        mov r0, r4
         movs r1, #1
         ldr r2, =STR_BUILDING
         bl draw_lbl
@@ -2169,9 +2183,12 @@ st_prev:
         ldr r2, [r11, #U_NOBUSY] @ (kept inverted: 0, the default, is on)
         eor r2, r2, #1
         orr r1, r1, r2, lsl #11
-        ldr r2, [r11, #U_LISTF] @ (kept ^ 1 too)
-        eor r2, r2, #1
-        orr r1, r1, r2, lsl #12
+        ldr r2, [r11, #U_LISTF] @ (kept ^ 1 too: its 2 low bits here,
+        eor r3, r2, #1          @ the others from bit 20)
+        and r3, r3, #3
+        orr r1, r1, r3, lsl #12
+        lsr r2, r2, #2
+        orr r1, r1, r2, lsl #20
         ldr r2, [r11, #U_CLINE] @ (the clipboard holds whole lines)
         orr r1, r1, r2, lsl #14
         ldr r2, [r11, #U_LANG]  @ The language + 1, for this text only (0

@@ -1555,9 +1555,7 @@ ds_clean:
         mov r0, r4              @ Right: the build
         bl build_text
         mov r2, r4
-        bl str_width
-        ldr r1, [r11, #D_FW]
-        mul r0, r0, r1
+        bl str_pix
         rsb r0, r0, #398
         movs r1, #1
         mov r2, r4
@@ -1655,6 +1653,8 @@ draw_help:
         cmp r0, #0
         beq dh_hidden
         bl ui_font
+        movs r0, #1             @ (DB48x's fonts spaced as they are wide)
+        str r0, [r11, #D_PROP]
         ldr r4, [r11, #L_YB]
         mov r0, r4              @ A line above it
         movs r1, #0
@@ -1946,17 +1946,27 @@ dmr_label:
         add r2, r2, r0
         push {r2, r3}
         bl menu_font            @ The menu font, or the bar font if the
-        ldr r2, [sp]            @ label is too wide for the key
-        bl str_width
-        ldr r1, [r11, #D_FW]
-        mul r0, r0, r1
+        movs r0, #1             @ label is too wide for the key (DB48x's
+        str r0, [r11, #D_PROP]  @ fonts: letters as wide as they are)
+        ldr r2, [sp]
+        bl str_pix
         cmp r0, #62
         ble dmr_fits
         bl ui_font
+        movs r0, #1
+        str r0, [r11, #D_PROP]
+        ldr r2, [sp]
+        bl str_pix
+        cmp r0, #62             @ Still too wide: a narrower step, to fit
+        ble dmr_fits
+        movs r0, #0
+        str r0, [r11, #D_PROP]
         ldr r2, [sp]
         bl str_width
-        ldr r1, [r11, #D_FW]
-        mul r0, r0, r1
+        movs r2, #62
+        udiv r2, r2, r0
+        str r2, [r11, #D_STEP]
+        mul r0, r0, r2
 dmr_fits:
         movw r1, #400           @ (key width - text width) / 2
         movs r2, #6
@@ -1971,6 +1981,9 @@ dmr_fits:
         add r1, r1, r5
         pop {r2, r3}
         bl draw_str
+        movs r0, #0
+        str r0, [r11, #D_STEP]
+        str r0, [r11, #D_PROP]
 dmr_end:
         movs r0, #0
         str r0, [r11, #D_INK]
