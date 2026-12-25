@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from emu import *                   # noqa: E402,F403
 
 U_FONT, L_FW, U_MSG, U_MSGBUF = 64, 188, 164, 1056
+U_UNDOSZ = 1172
 U_LN, U_LKIND = 248, 260
 U_DATA, U_HEAVY = 1800, 1224
 fails = []
@@ -200,6 +201,24 @@ for f in range(4, 17):
 check("DB48x's fonts: an A in each, in its cell", not bad, bad)
 check("DB48x's fonts: drawn without changing MaximumShowHeight (slow)",
       e.maxh_sets == 0 and e.maxh == 1280, (e.maxh_sets, e.maxh))
+
+LINES = ''.join('line %d of the text\n' % i for i in range(300))
+e = Ed(files={'a.txt': LINES.encode()}, stack=[b'a.txt'], free=120000)
+e.start()                               # (little memory: a short gap)
+for i in range(3):
+    e.run([K['ENTER']]); e.type('ab%d' % i); e.run([K['EXIT']])
+edited, usz = e.text(), e.word(U_UNDOSZ)
+while e.word(64) != 16:
+    e.run([K['SIN']])
+check("DB48x's fonts: the biggest, room from the undo log",
+      e.word(U_FOFS + 64) and e.word(U_UNDOSZ) < usz and
+      e.word(U_MSG) == 0 and e.text() == edited,
+      (e.word(U_FOFS + 64), usz, e.word(U_UNDOSZ), message(e)))
+n = 0
+while e.text() != LINES and n < 10:
+    e.run([K['DIV']]); n += 1
+check("DB48x's fonts: the edits before it still undone", e.text() == LINES,
+      n)
 
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.maxh = 200                            # (set low: raised for each call)

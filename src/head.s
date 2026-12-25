@@ -343,7 +343,9 @@
         .equ FWBUF, 12288       @ DB48x's drawings: read into a data
                                 @ object this big at most (fw_begin)
         .equ FWFREE, 24576      @ RPL memory left free for DB48x to draw
-                                @ fonts in (taken from the undo log)
+                                @ fonts in (taken from the undo log, if
+        .equ UNDOFW, 49152      @ it keeps this much: fonts may need it,
+                                @ undo_give)
         .equ SLACKMAX, 65536    @ and at most this much more
         .equ SCRMAX, 0x80000    @ Scratch size at most (512K)
         .equ RESERVE, 6144      @ RPL memory always left free

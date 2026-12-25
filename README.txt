@@ -138,13 +138,14 @@ screen needs it. Each draws no more lines than MaximumShowHeight shows (1280
 pixels by default), so that Ed doesn't change it: DB48x takes about 0.25 s
 to change a setting while Ed runs. If it is set below 8 lines of a font, Ed
 raises it for each call and sets it back. So that DB48x has room for them,
-Ed leaves 24 KB of RPL memory free while it runs (taken from its undo log,
-which still gets at least its minimum). The biggest (the editor font, 28×54)
-need more room than Ed set aside: Ed takes it from the room to type in
-(keeping at least 1 KB), and says so if there isn't enough (a font in memory
-stands for it). The calculator's own fonts (Mono, Skr mono, Free42) have
-only ASCII: DB48x draws the other characters from its fonts, as it does on
-its screens.
+Ed leaves 24 KB of RPL memory free while it runs, if its undo log still gets
+48 KB (with less memory, DB48x draws in smaller pieces). The biggest (the
+editor font, 28×54) need more room than Ed set aside: Ed takes it from the
+room to type in (keeping at least 1 KB), then from the undo log (its oldest
+changes go, keeping 4 KB), and says so if there isn't enough (a font in
+memory stands for it). The calculator's own fonts (Mono, Skr mono, Free42)
+have only ASCII: DB48x draws the other characters from its fonts, as it does
+on its screens.
 
 If the file is missing or wrong, Ed keeps working:
 
@@ -703,7 +704,7 @@ it.
 The sizes: the scratch gets the text, room to type (a quarter of what is
 free, 4–64 KB), and the undo log the rest, keeping aside what building needs
 (about half the text plus 16 KB), 6 KB, and 24 KB for DB48x to draw its
-fonts in (from the undo log, down to its minimum); 512 KB at most. When the
+fonts in (from the undo log, if it keeps 48 KB); 512 KB at most. When the
 room to type runs out, save and open the file again.
 
 The size: about 31 KB of code and strings, the help screen (2.3 KB), the

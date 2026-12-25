@@ -893,6 +893,46 @@ urm_all:
 urm_done:
         pop {r4-r6, pc}
 
+@ undo_give: r0 = bytes the gap needs -> r0 = 0 if the undo log gave
+@ them (rounded up to 4; its oldest records dropped, the text before the
+@ gap moved down), 1 if it would keep less than UNDOMIN
+undo_give:
+        push {r4-r6, lr}
+        adds r0, #3
+        bic r4, r0, #3          @ r4 = how much
+        ldr r0, [r11, #U_UNDOSZ]
+        sub r0, r0, r4
+        movw r1, #UNDOMIN
+        cmp r0, r1
+        blt ugv_no
+        mov r0, r4
+        bl ul_room              @ (the log's end clear of it)
+        ldr r0, [r11, #U_UNDOSZ]
+        sub r0, r0, r4
+        str r0, [r11, #U_UNDOSZ]
+        ldr r5, [r11, #U_BUFOFF] @ The text before the gap moves down
+        ldr r1, [r11, #U_SCR]
+        add r1, r1, r5
+        sub r0, r1, r4
+        ldr r2, [r11, #U_GS]
+        bl memcopy              @ (r0 = to, r1 = from, r2 = count)
+        sub r5, r5, r4
+        str r5, [r11, #U_BUFOFF]
+        ldr r0, [r11, #U_SCR]
+        add r0, r0, r5
+        str r0, [r11, #U_BUF]
+        ldr r0, [r11, #U_GE]    @ (what follows the gap stays: its
+        add r0, r0, r4          @ offsets in the buffer grow)
+        str r0, [r11, #U_GE]
+        ldr r0, [r11, #U_CAP]
+        add r0, r0, r4
+        str r0, [r11, #U_CAP]
+        movs r0, #0
+        pop {r4-r6, pc}
+ugv_no:
+        movs r0, #1
+        pop {r4-r6, pc}
+
 @ cmd_undo: take back the last change
 cmd_undo:
         push {r4-r8, lr}

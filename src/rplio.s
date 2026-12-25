@@ -630,9 +630,18 @@ ot_share:
         it gt
         movgt r7, r0
         sub r8, r6, r7          @ the rest for undo, less FWFREE (RPL
-        sub r8, r8, #FWFREE     @ memory left free: DB48x draws fonts in
-        ldr r0, =SCRMAX         @ it, in a few calls; not more than
-                                @ SCRMAX in all)
+        ldr r0, =UNDOFW + FWFREE @ memory left free: DB48x draws fonts
+        cmp r8, r0              @ in it, in a few calls) if it keeps
+        bls ot_fw1              @ UNDOFW (fonts may need it); not more
+        sub r8, r8, #FWFREE     @ than SCRMAX in all
+        b ot_fw2
+ot_fw1:
+        ldr r0, =UNDOFW
+        cmp r8, r0
+        it hi
+        movhi r8, r0
+ot_fw2:
+        ldr r0, =SCRMAX
         movw r1, #S_UNDO
         subs r0, r0, r1
         subs r0, r0, r4

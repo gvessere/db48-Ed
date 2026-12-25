@@ -1143,8 +1143,12 @@ scr_grow:
         sub r0, r0, r1
         sub r0, r0, r4
         movw r1, #GAPMIN
-        cmp r0, r1
-        blt sg_fail
+        subs r0, r1, r0         @ Short of GAPMIN by r0: the undo log
+        ble sg_gap              @ gives it (its oldest records go), if it
+        bl undo_give            @ keeps UNDOMIN
+        cmp r0, #0
+        bne sg_fail
+sg_gap:
         ldr r5, [r11, #U_BUFOFF] @ r5 = what moves: from the gap's end
         ldr r0, [r11, #U_GE]
         add r5, r5, r0
