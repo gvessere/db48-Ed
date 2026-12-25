@@ -285,11 +285,20 @@ DBFONTS = [(1, 'DB48x help'), (10, 'Mono 17'), (9, 'Mono 18'),
            (4, 'DB48x editor')]
 # Without EdData.bin, the DB48x font that stands for each of Ed's
 EDSUB = [0, 0, 4, 6]
+# All fonts, smallest first (line height, then width; SIN and the
+# settings lists): Ed's 8x16, 10x20, DB48x help (20), Mono 17 (21),
+# Mono 18 (22), Mono 20 (24), Ed's 12x24, Mono 22 (27), reduced (27),
+# Ed's 14x28, Skr mono 18, Skr mono 24, Mono 25, Free42 (31), Mono 28
+# (34), stack (36), editor (54)
+BYSIZE = [0, 1, 4, 5, 6, 8, 2, 10, 9, 3, 7, 11, 12, 14, 13, 15, 16]
 
 
 def font_names(fonts):
-    return ([(i, f'{w} x {cell}') for i, (w, cell, _, _) in enumerate(fonts)]
-            + [(len(fonts) + k, n) for k, (_, n) in enumerate(DBFONTS)])
+    names = dict([(i, f'{w} x {cell}')
+                  for i, (w, cell, _, _) in enumerate(fonts)]
+                 + [(len(fonts) + k, n) for k, (_, n) in enumerate(DBFONTS)])
+    assert sorted(BYSIZE) == sorted(names), 'BYSIZE: every font once'
+    return [(i, names[i]) for i in BYSIZE]
 
 
 def settings(fonts):
@@ -645,6 +654,8 @@ def main():
           "@ of Ed's without EdData.bin (from NEDF)",
           'FW_ID: .byte ' + ', '.join(str(n) for n, _ in DBFONTS),
           'EDSUB: .byte ' + ', '.join(str(k) for k in EDSUB),
+          '@ All fonts, smallest first (SIN)',
+          'BYSIZE: .byte ' + ', '.join(str(k) for k in BYSIZE),
           '        .align 2']
     # Ed's fonts: width, cell height, glyph rows, bytes a row (the
     # glyphs: in EdData.bin)

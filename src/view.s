@@ -2101,6 +2101,8 @@ sm_end:
 
 @ set_msg: r0 = label of a message for the help line (or status)
 set_msg:
+        movs r1, #0             @ (not fonts_sync's no room message)
+        str r1, [r11, #U_FRMSG]
         mov r1, r0
         addw r0, r11, #U_MSGBUF
         push {r4, lr}

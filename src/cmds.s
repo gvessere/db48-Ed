@@ -877,6 +877,8 @@ cmd_caps:
 
 @ cmd_fontup: each of Ed's fonts, then it bold (heavier); then DB48x's
 @ (not bold); then Ed's first again. Without EdData.bin, DB48x's only.
+@ cmd_fontup: the next font in size (BYSIZE), each of Ed's normal then
+@ bold; Ed's only with EdData.bin
 cmd_fontup:
         ldr r1, [r11, #U_FONT]
         cmp r1, #NEDF
@@ -892,16 +894,29 @@ cmd_fontup:
 fu_next:
         movs r0, #0
         str r0, [r11, #U_HEAVY]
-        adds r1, #1
-        cmp r1, #NFONTS
+        ldr r2, =BYSIZE
+        ldr r0, [r11, #U_BASE]
+        add r2, r2, r0
+        movs r3, #0             @ r3 = its place (none: the first)
+fu_find:
+        ldrb r0, [r2, r3]
+        cmp r0, r1
+        beq fu_step
+        adds r3, #1
+        cmp r3, #NFONTS
+        blt fu_find
+        mov r3, #-1
+fu_step:
+        adds r3, #1
+        cmp r3, #NFONTS
         it ge
-        movge r1, #0
+        movge r3, #0
+        ldrb r1, [r2, r3]
         cmp r1, #NEDF
         bhs fu_set
         ldr r0, [r11, #U_DATA]
         cmp r0, #0
-        it eq
-        moveq r1, #NEDF
+        beq fu_step
 fu_set:
         str r1, [r11, #U_FONT]
         bx lr

@@ -145,8 +145,9 @@ check('missing: a message', e.word(U_DATA) == 0
 check("missing: DB48x's fonts, the help still", dbfonts(e)
       and help_count(e) == hn, e.word(U_FMASK))
 e.run([K['SIN']])
-check("missing: SIN, DB48x's only (its help font next)",
-      e.word(64) == DBBAR and e.word(U_FMASK) == 1 << DBBAR, e.word(64))
+check("missing: SIN, DB48x's only (the next in size: Skr mono 18)",
+      e.word(64) == 7 and e.word(U_FMASK) == 1 << 7 | 1 << DBBAR,
+      (e.word(64), e.word(U_FMASK)))
 e.run([K['SIGMA']])
 check('missing: the catalog still', e.word(U_LKIND) == 0
       and e.word(U_LN) == CAT_N, e.word(U_LN))
@@ -167,14 +168,16 @@ check("fonts: the editor's, read", e.word(U_FMASK) == 0b1011
 check('fonts: room for a screen of them', e.word(U_FRES) ==
       F[0] + F[1] + F[3], e.word(U_FRES))
 
-# SIN: Ed's fonts each then bold; then DB48x's 13, drawn as chosen; then
-# Ed's first again
+# SIN: every font from the smallest to the biggest (Ed's each then
+# bold, DB48x's drawn as chosen), then the smallest again
 seen = []
-for k in range(16):
+for k in range(22):
     e.run([K['SIN']])
     seen.append((e.word(64), e.word(U_HEAVY)))
-want = [(3, 1)] + [(f, 0) for f in range(4, 17)] + [(0, 0), (0, 1)]
-check('SIN: every font, in order', seen == want, seen)
+want = ([(3, 1), (7, 0), (11, 0), (12, 0), (14, 0), (13, 0), (15, 0),
+         (16, 0), (0, 0), (0, 1), (1, 0), (1, 1), (4, 0), (5, 0), (6, 0),
+         (8, 0), (2, 0), (2, 1), (10, 0), (9, 0), (3, 0), (3, 1)])
+check('SIN: every font, smallest to biggest', seen == want, seen)
 check("SIN: DB48x's drawn with ->Grob, no message", e.grobs > 13
       and e.word(U_MSG) == 0, (e.grobs, message(e)))
 
@@ -241,7 +244,8 @@ check("... centred (an l in DB48x's editor font)",
 # A list: its fonts only (12x24, the 8x16 title bar); another chosen there
 # (14x28); the editor's back when the list goes, with no message
 SETTINGS = [K['SHIFT'], K['SHIFT'], K['SIGMA']]
-LIST_NEXT = [K['DOWN'], K['DOWN'], K['ENTER']]
+LIST_NEXT = [K['DOWN'], K['DOWN']] + [K['ENTER']] * 3   # (12x24, Mono
+                                                        # 22, reduced)
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.start()
 e.run(SETTINGS)
@@ -268,15 +272,15 @@ e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.start()
 n = reads(e)
 e.run([K['SIN']] * 2)                           # 14x28 bold, then DB48x's
-check('a font in place: not read again', e.word(64) == 4
-      and e.word(U_FMASK) == 0b10011 and reads(e) == n,
+check('a font in place: not read again', e.word(64) == 7
+      and e.word(U_FMASK) == 1 << 7 | 0b11 and reads(e) == n,
       (e.word(64), e.word(U_FMASK), reads(e) - n))
 
 # A big font takes room from the room to type in: DB48x's editor font
 e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
 e.start()
 room = e.word(U_FRES)
-for f in range(14):                             # (3 bold, 4, ... 16)
+while e.word(64) != 16:                         # (the biggest)
     e.run([K['SIN']])
 check("DB48x's editor font: the room grew, no message", e.word(64) == 16
       and e.word(U_FRES) > room and e.word(U_MSG) == 0

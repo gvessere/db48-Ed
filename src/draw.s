@@ -297,8 +297,17 @@ fsy_pnext:
         beq fsy_fit
         ldr r0, =STR_FONTROOM
         bl set_msg
+        movs r0, #1
+        str r0, [r11, #U_FRMSG]
         b fsy_done
 fsy_fit:
+        ldr r0, [r11, #U_FRMSG] @ They fit now: no room said before, no
+        cmp r0, #0              @ more
+        beq fsy_fit1
+        movs r0, #0
+        str r0, [r11, #U_FRMSG]
+        str r0, [r11, #U_MSG]
+fsy_fit1:
         str r4, [r11, #U_FMASK]
         ldr r6, [r11, #U_FOFF]
         movs r5, #0

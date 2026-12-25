@@ -51,19 +51,20 @@ e.run([K['DOWN']])                  # (the first row: Language)
 font = e.word(U_FONT)
 check('default font: the biggest', font == 3 and e.word(U_HEAVY) == 0)
 e.run([K['ENTER']])
-check("ENTER: the next font (DB48x's help font)", e.word(U_FONT) == font + 1,
+check("ENTER: the next in size (DB48x's Skr mono 18)", e.word(U_FONT) == 7,
       e.word(U_FONT))
 e.run([K['K4'], K['K4']])
-check('4: back, round to the last', e.word(U_FONT) == (font - 1) % 4)
+check('4: back (DB48x reduced, before 14 x 28)', e.word(U_FONT) == 9,
+      e.word(U_FONT))
 e.run([K['K6']])
 check('6: next', e.word(U_FONT) == font)
 e.run([K['DOWN']])
 check('list font: 12 x 24 by default, used by the list',
       e.word(U_LISTF) == 2 and e.word(U_UIH) == 26, e.word(U_UIH))
-e.run([K['K4'], K['K4']])
+e.run([K['K4']] * 6)                # (Mono 20, 18, 17, help, 10 x 20)
 check('list font: 8 x 16 at once', e.word(U_LISTF) == 0 and e.word(U_UIH) == 18,
       e.word(U_UIH))
-e.run([K['K6'], K['K6']])
+e.run([K['K6']] * 6)
 e.run([K['DOWN'], K['ENTER']])
 check('status bar: 10 x 20, the list\'s title too', e.word(U_BARF) == 1
       and e.word(U_TOPH) == 22, (e.word(U_BARF), e.word(U_TOPH)))
@@ -306,17 +307,17 @@ e.lines_written = 0
 e.run([K['K2']])
 check('smooth off: no slide', e.lines_written == 0, e.lines_written)
 
-# SIN in NAV: each of Ed's fonts, then it bold, then the next; after the
-# biggest bold, DB48x's 13 (not bold); then Ed's smallest. Ed's: Terminus
-# 16, 20, 24, 28.
+# SIN in NAV: every font from the smallest to the biggest, Ed's (Terminus
+# 16, 20, 24, 28) each then bold, DB48x's 13 not bold; then the smallest
 e = fresh()
 seen = []
 for _ in range(22):
     seen.append((e.word(U_FONT), e.word(U_HEAVY)))
     e.run([K['SIN']])
-check("SIN: 28, 28 bold, DB48x's 13, 16, 16 bold, ... 24 bold, 28", seen ==
-      [(3, 0), (3, 1)] + [(f, 0) for f in range(4, 17)]
-      + [(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1), (3, 0)], seen)
+check("SIN: 28, 28 bold, the bigger DB48x's, 16, 16 bold, ... 28", seen ==
+      [(3, 0), (3, 1), (7, 0), (11, 0), (12, 0), (14, 0), (13, 0), (15, 0),
+       (16, 0), (0, 0), (0, 1), (1, 0), (1, 1), (4, 0), (5, 0), (6, 0),
+       (8, 0), (2, 0), (2, 1), (10, 0), (9, 0), (3, 0)], seen)
 e.run([K['COS']])
 check('COS: nothing', (e.word(U_FONT), e.word(U_HEAVY)) == (3, 1))
 

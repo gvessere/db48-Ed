@@ -313,6 +313,8 @@
         .equ U_FWBUF, 2272      @ fw_begin: the size of the data object
         .equ U_FWMAXH, 2276     @ fw_begin: DB48x's MaximumShowHeight
         .equ U_FWSLOW, 2280     @ MaximumShowHeight slowed a drawing
+        .equ U_FRMSG, 2284      @ The message: no room for a font (gone
+                                @ once they fit)
         .equ WORK, 2288         @ (a multiple of 8: sp stays aligned)
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,

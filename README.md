@@ -15,7 +15,8 @@ built-in reference.
   pixel wider), and **all thirteen of DB48x's** (its help, reduced, stack
   and editor fonts, and the calculator's own: Mono 17 to 28, Skr mono 18
   and 24, Free42), drawn by DB48x itself when chosen. SIN in NAV mode
-  steps through them all. When lines are short
+  steps through them all, from the smallest to the biggest (Ed's and
+  DB48x's mixed, by height). When lines are short
   enough the text **flows in columns**, like a newspaper: the next column
   carries on where the previous one ends.
 - **0, 1 or 3 rows of menus**, and a help line you can hide too. Menus
@@ -367,7 +368,7 @@ status bar shows `NAV`, or in EDIT `abc`, `ABC` (CAPS) or `123`.
 | SHIFT ⚙ | [snippets](#snippets) | | |
 | MTH | go to line | '() | build |
 | STO | save | VAR | open another file |
-| STK | build and run | SIN | next font: each of Ed's, then heavier; then DB48x's |
+| STK | build and run | SIN | next font in size (Ed's and DB48x's; each of Ed's, then heavier) |
 | TAN | menus 1 → 3 → 0 | − | column width 32 / 40 / 48 / 64 / full / 16 / 8 |
 | X⇆Y | copy line | +/− | cut line |
 | ×10ⁿ | paste lines | ← | delete back |
@@ -579,7 +580,7 @@ their values. ◀ ▶ choose one, ENTER, 6 or + give it the next value, 4 or
 | Setting | Values (the default in bold) |
 |---|---|
 | Language | text, ARM assembly, C, Rust, RPL: found for each text, see [Languages](#languages) (kept in EdState for the text being edited) |
-| Text font | Ed's four sizes: 8 x 16, 10 x 20, 12 x 24, **14 x 28**, and DB48x's 13 fonts (SIN steps through them all, Ed's with their heavier forms). In Ed's two big ones, lines sit one pixel closer when that fits one more line: five lines of 14 x 28 with three menu rows |
+| Text font | Ed's four sizes: 8 x 16, 10 x 20, 12 x 24, **14 x 28**, and DB48x's 13 fonts (SIN steps through them all, smallest to biggest, Ed's with their heavier forms; this list is in the same order). In Ed's two big ones, lines sit one pixel closer when that fits one more line: five lines of 14 x 28 with three menu rows |
 | List font | the help screen, catalog, labels, settings, snippets and Open list: 8 x 16, 10 x 20, **12 x 24**, 14 x 28, or one of DB48x's |
 | Status bar | the bar at the top, in the text and every list: **8 x 16**, 10 x 20 |
 | Menu size | **large**, medium (as SHIFT SHIFT SIN) |
