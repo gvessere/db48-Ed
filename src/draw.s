@@ -258,6 +258,8 @@ fonts_sync:
         cmp r0, r1
         beq fsy_done
         str r0, [r11, #U_FASK]
+        movs r0, #0
+        str r0, [r11, #U_FWSLOW]
         movs r5, #NEDF          @ DB48x's: measured if not yet; those it
 fsy_probe:                      @ can't draw are left out
         lsr r0, r4, r5
@@ -361,6 +363,14 @@ fsy_skip:
         cmp r5, #NFONTS
         blt fsy_next
         bl ui_metrics           @ (the bars' and menus' heights)
+        ldr r0, [r11, #U_FWSLOW] @ MaximumShowHeight slowed it: said, if
+        cmp r0, #0              @ nothing else is
+        beq fsy_done
+        ldr r0, [r11, #U_MSG]
+        cmp r0, #0
+        bne fsy_done
+        ldr r0, =STR_FWSLOW
+        bl set_msg
 fsy_done:
         pop {r4-r8, pc}
 
@@ -518,6 +528,8 @@ fw_eval:
         ldr r2, [r11, #U_FWMAXH] @ is raised for it, then as it was
         cmp r1, r2              @ (slow: DB48x takes about 0.25 s to
         bls fwe_src             @ change it)
+        movs r1, #1
+        str r1, [r11, #U_FWSLOW]
         ldr r1, =SRC_FWDRAW1
         bl sb_lbl
 fwe_src:
@@ -797,10 +809,16 @@ frn_zeroed:
         ldr r2, [r11, #U_FWMAXH]
         udiv r2, r2, r1
         cmp r2, #8              @ (if it shows too few, changed for it)
-        blt frn_n
+        blt frn_slow
         cmp r0, r2
-        it gt
-        movgt r0, r2
+        ble frn_n
+        mov r0, r2
+        ldr r1, [r11, #U_FWMAXH] @ (said only if below DB48x's default)
+        cmp r1, #1280
+        bhs frn_n
+frn_slow:
+        movs r1, #1             @ (fewer lines a call, or the setting
+        str r1, [r11, #U_FWSLOW] @ changed: slower)
 frn_n:
         cmp r0, #1
         blt frn_fail

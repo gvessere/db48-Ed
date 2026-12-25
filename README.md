@@ -145,8 +145,10 @@ wide as they are, as DB48x spaces them. A
 font takes 6 to 16 RPL calls to draw, each time a screen needs it. Each
 draws no more lines than `MaximumShowHeight` shows (1280 pixels by
 default), so that Ed doesn't change it: DB48x takes about 0.25 s to
-change a setting while Ed runs. If it is set below 8 lines of a font, Ed
-raises it for each call and sets it back. So
+change a setting while Ed runs. Set lower than its default, it means
+more calls; below 8 lines of a font, Ed raises it for each call and sets
+it back (much slower). Either way the help line says "MaximumShowHeight
+is low: DB48x's fonts draw slowly". So
 that DB48x has room for them, Ed leaves 24 KB of RPL memory free while
 it runs, if its undo log still gets 48 KB (with less memory, DB48x
 draws in smaller pieces). The biggest (the editor font, 28×54) need more

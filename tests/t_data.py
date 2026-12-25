@@ -201,6 +201,8 @@ for f in range(4, 17):
 check("DB48x's fonts: an A in each, in its cell", not bad, bad)
 check("DB48x's fonts: drawn without changing MaximumShowHeight (slow)",
       e.maxh_sets == 0 and e.maxh == 1280, (e.maxh_sets, e.maxh))
+check("DB48x's fonts: MaximumShowHeight as it is: nothing said",
+      b'MaximumShowHeight' not in message(e), message(e))
 
 LINES = ''.join('line %d of the text\n' % i for i in range(300))
 e = Ed(files={'a.txt': LINES.encode()}, stack=[b'a.txt'], free=120000)
@@ -229,6 +231,8 @@ w, rows = glyph_rows(e, 16, 'A')
 check("DB48x's fonts: MaximumShowHeight set low: raised, then set back",
       e.maxh_sets > 0 and e.maxh == 200 and
       3 <= len([r for r in rows if r]) < len(rows), (e.maxh_sets, e.maxh))
+check("DB48x's fonts: MaximumShowHeight set low: said (slower)",
+      b'MaximumShowHeight is low' in message(e), message(e))
 w, rows = glyph_rows(e, 16, 'l')
 cols = {x for r in rows for x in range(w) if r >> (w - 1 - x) & 1}
 check("... centred (an l in DB48x's editor font)",
