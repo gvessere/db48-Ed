@@ -198,6 +198,18 @@ for f in range(4, 17):
     if not 3 <= len(inked) < len(rows) or any(r >> w for r in rows):
         bad.append(f)
 check("DB48x's fonts: an A in each, in its cell", not bad, bad)
+check("DB48x's fonts: drawn without changing MaximumShowHeight (slow)",
+      e.maxh_sets == 0 and e.maxh == 1280, (e.maxh_sets, e.maxh))
+
+e = Ed(files={'a.txt': SRC}, stack=[b'a.txt'])
+e.maxh = 200                            # (set low: raised for each call)
+e.start()
+while e.word(64) != 16:
+    e.run([K['SIN']])
+w, rows = glyph_rows(e, 16, 'A')
+check("DB48x's fonts: MaximumShowHeight set low: raised, then set back",
+      e.maxh_sets > 0 and e.maxh == 200 and
+      3 <= len([r for r in rows if r]) < len(rows), (e.maxh_sets, e.maxh))
 w, rows = glyph_rows(e, 16, 'l')
 cols = {x for r in rows for x in range(w) if r >> (w - 1 - x) & 1}
 check("... centred (an l in DB48x's editor font)",

@@ -142,7 +142,11 @@ character centred on a step as wide as the font's digits (a wider
 letter, `M` or `W`, spreads into its neighbours' margins), so that the
 text keeps its columns. In the bars and the menus, letters are spaced as
 wide as they are, as DB48x spaces them. A
-font takes 6 to 16 RPL calls to draw, each time a screen needs it. So
+font takes 6 to 16 RPL calls to draw, each time a screen needs it. Each
+draws no more lines than `MaximumShowHeight` shows (1280 pixels by
+default), so that Ed doesn't change it: DB48x takes about 0.25 s to
+change a setting while Ed runs. If it is set below 8 lines of a font, Ed
+raises it for each call and sets it back. So
 that DB48x has room for them, Ed leaves 24 KB of RPL memory free while
 it runs (taken from its undo log, which still gets at least its
 minimum). The biggest (the editor font, 28×54) need more room than Ed set

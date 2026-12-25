@@ -311,6 +311,7 @@
                                 @ the step)
         .equ D_MASK, 2268       @ draw_glyph: the columns of a row drawn
         .equ U_FWBUF, 2272      @ fw_begin: the size of the data object
+        .equ U_FWMAXH, 2276     @ fw_begin: DB48x's MaximumShowHeight
         .equ WORK, 2280         @ (a multiple of 8: sp stays aligned)
         .equ ACC_MAX, 64        @ Held up/down: 1 + (t / 0.6 s)^2 lines a
         .equ ACC_TMAX, 4800     @ repeat (2x after 0.6 s, 5x after 1.2 s,

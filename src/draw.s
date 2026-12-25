@@ -485,6 +485,7 @@ fw_probe_text:
         cmp r0, #0
         bne fpt_no
         mov r0, r10
+        movw r1, #9 * 40        @ (9 lines, 40 px at most)
         bl fw_eval
         cmp r0, #0
         bne fpt_no
@@ -495,30 +496,43 @@ fpt_no:
         movs r0, #0
         pop {r4, pc}
 
-@ fw_eval: r0 = font, the text to draw on the stack, fw_begin's data
+@ fw_eval: r0 = font, r1 = the drawing's height at most (px), the text
+@ to draw on the stack, fw_begin's data
 @ object under it -> r0 = 0 (r1 = the text of its bitmap, in that data
 @ object, until the next RPL call; r2 = its length), 2 if it doesn't fit
 @ there, else 1 (the stack as before the text). Call with sp 8-byte
 @ aligned.
 @ fw_begin: -> r0 = 0 if a data object (U_FWBUF bytes, FWBUF at most,
-@ less if memory is short) is pushed for fw_eval to read into
+@ less if memory is short) is pushed for fw_eval to read into, and
+@ U_FWMAXH read
 @ fw_end: drops it
 fw_eval:
         push {r4-r7, lr}
         sub sp, sp, #4
         mov r4, r0
+        str r1, [sp]
         rpl Depth
         subs r5, r0, #1         @ r5 = the depth without the text
-        addw r0, r11, #U_TMP    @ MaximumShowHeight raised for it (a
-        ldr r1, =SRC_FWDRAW1    @ glyph a line: tall), then as it was
+        addw r0, r11, #U_TMP
+        ldr r1, [sp]            @ Taller than MaximumShowHeight shows: it
+        ldr r2, [r11, #U_FWMAXH] @ is raised for it, then as it was
+        cmp r1, r2              @ (slow: DB48x takes about 0.25 s to
+        bls fwe_src             @ change it)
+        ldr r1, =SRC_FWDRAW1
         bl sb_lbl
+fwe_src:
         ldr r1, =FW_ID
         ldr r2, [r11, #U_BASE]
         add r1, r1, r2
         sub r2, r4, #NEDF
         ldrb r1, [r1, r2]
         bl sb_num
-        ldr r1, =SRC_FWDRAW2
+        ldr r1, [sp]
+        ldr r2, [r11, #U_FWMAXH]
+        cmp r1, r2
+        ite ls
+        ldrls r1, =SRC_FWDRAW3
+        ldrhi r1, =SRC_FWDRAW2
         bl sb_lbl
         addw r0, r11, #U_TMP
         bl eval_src
@@ -579,6 +593,17 @@ fb_try:
 fb_ok:
         str r4, [r11, #U_FWBUF]
         bl relocate
+        movs r0, #0             @ MaximumShowHeight (0: unknown, raised
+        str r0, [r11, #U_FWMAXH] @ for each drawing)
+        ldr r0, =SRC_FWMAXH
+        bl eval_lbl
+        cmp r0, #0
+        bne fb_ret
+        bl pop_int
+        cmp r0, #0
+        it eq
+        streq r1, [r11, #U_FWMAXH]
+fb_ret:
         movs r0, #0
         pop {r4, pc}
 
@@ -765,6 +790,18 @@ frn_zeroed:
         cmp r0, #60
         it gt
         movgt r0, #60
+        ldr r1, [sp, #4]        @ and as many lines as MaximumShowHeight
+        addw r3, r11, #U_FDESC  @ shows (changing it takes DB48x long)
+        add r3, r3, r1, lsl #3
+        ldrh r1, [r3, #2]
+        ldr r2, [r11, #U_FWMAXH]
+        udiv r2, r2, r1
+        cmp r2, #8              @ (if it shows too few, changed for it)
+        blt frn_n
+        cmp r0, r2
+        it gt
+        movgt r0, r2
+frn_n:
         cmp r0, #1
         blt frn_fail
         str r0, [sp, #16]
@@ -788,6 +825,10 @@ frn_chunk:
         cmp r0, #0
         bne frn_fail
         ldr r0, [sp, #4]
+        addw r3, r11, #U_FDESC
+        add r3, r3, r0, lsl #3
+        ldrh r1, [r3, #2]
+        mul r1, r1, r5          @ (its height)
         bl fw_eval
         cmp r0, #0              @ Too long, or no memory: half as many
         bne frn_halve

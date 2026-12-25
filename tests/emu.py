@@ -169,6 +169,7 @@ class Ed:
         self.errm = ''
         self.fracs = 'SmallFractions'      # (DB48x's fraction display)
         self.maxh = 1280                    # (MaximumShowHeight)
+        self.maxh_sets = 0                  # (changes: slow on DB48x)
         self.grobs = 0                      # (->Grob calls)
         self.asm_runs = 0
         self.moves = 0
@@ -427,13 +428,17 @@ class Ed:
                 st.append(self.maxh)
             elif t == 'MaximumShowHeight':
                 self.maxh = st.pop()
+                self.maxh_sets += 1
             elif t == '→Grob':              # (->Str of it below)
                 n, v = st.pop(), st.pop()
                 v = self.text_of(v)
                 if len(v) > 255:            # (DB48x: nothing drawn)
                     raise RplError('Too long')
                 self.grobs += 1
-                st.append(('grob', dbfonts.grob_text(v.decode('utf-8'), n)))
+                g = dbfonts.grob_text(v.decode('utf-8'), n)
+                h = int(g.split(b' ')[2])
+                assert h <= self.maxh, ('cut by MaximumShowHeight', h)
+                st.append(('grob', g))
             elif t == '→Str' and isinstance(st[-1], tuple) and \
                     st[-1][0] == 'grob':
                 g = st.pop()[1]
