@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0        # git describe needs the tags
-      - name: DB48x's assembler (for db48asm, used by the tests)
+      - name: DB48x's assembler and fonts (for db48asm and the font tests)
         uses: actions/checkout@v4
         with:
           repository: gvessere/db48x
@@ -29,6 +29,8 @@ jobs:
           sparse-checkout: |
             src/assembler.h
             src/assembler.cc
+            fonts/*.cc
+            sim/dmcp_fonts.c
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
